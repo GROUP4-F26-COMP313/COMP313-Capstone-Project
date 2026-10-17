@@ -1,0 +1,320 @@
+# Public Interfaces: HolaThere
+
+_Version: 0.1 | Status: Draft | Implements: specs/specs.md_
+
+The browser calls HTTP for records and a WebSocket for the queue, invites, and WebRTC signaling. Schemas below are the contract. Prose in `specs/specs.md` wins if a schema and a requirement disagree; the schema must then be corrected.
+
+Session cookie: httpOnly, cleared on logout, expired 24 hours after issue. That duration is a draft default (decision D-007).
+
+## Web API
+
+Common error body:
+
+```json
+{ "error_code": "STRING", "message": "string", "request_id": "string" }
+```
+
+| Status | When |
+|--------|------|
+| 401 | No usable session |
+| 403 | Signed in, action refused (guidelines, ban, not a participant, not an admin) |
+| 404 | The caller's own resource does not exist |
+| 409 | Conflict with current state |
+| 422 | Body failed validation |
+| 502 | TurboScribe failed after the file was already kept |
+
+A block never uses 403 with an error code that says blocked. Invites involving a block complete as `invite.no_response`.
+
+### POST /session/google
+
+**Purpose:** Create the app session from a Google Sign-In credential.
+**Auth:** none.
+**Implements:** FR-001.
+
+| Field | Type | Required |
+|-------|------|----------|
+| `credential` | string | Yes, Google ID token |
+
+| Status | Condition |
+|--------|-----------|
+| 200 | Session cookie set. Body is the User and Profile, creating the profile shell on first sign-in with `weight` 70. |
+| 401 | Token rejected by Google |
+
+### POST /session/logout
+
+**Auth:** session. Clears the cookie. **Implements:** FR-001.
+
+### PUT /profile
+
+**Auth:** session. **Implements:** FR-002.
+
+| Field | Type | Required | Constraints |
+|-------|------|----------|-------------|
+| `native_language` | string | Yes | One BCP 47 tag |
+| `introduction` | string | No | 0–500 characters |
+| `proficient` | array | Yes | Each item: `language`, `claimed_cefr` in A1–C2. At least one row is not required. |
+| `targets` | array of language tags | Yes | May be empty. Duplicates rejected. |
+
+| Status | Condition |
+|--------|-----------|
+| 200 | Profile saved |
+| 422 | More than one native language, unknown CEFR, or introduction too long |
+
+### POST /proficient-languages/{id}/certificates
+
+**Auth:** session, and the language row belongs to the caller. **Implements:** FR-013.
+
+Multipart: `exam` (`ielts_overall`, `celpip_general`, `toefl_ibt_0_120`, `toefl_ibt_1_6`), `scores` JSON, and a `file`. The checkmark stays false until an admin approves.
+
+| Status | Condition |
+|--------|-----------|
+| 201 | Submission `pending`, body includes `module_result` |
+| 422 | Score outside the exam's scale |
+
+`module_result` is one of:
+
+```json
+{ "outcome": "proposed", "cefr": "B2", "source": "https://www.celpip.ca/test-format-scoring/" }
+```
+
+```json
+{ "outcome": "borderline", "choices": ["B2", "C1"], "source": "https://ielts.org/organisations/ielts-for-organisations/compare-ielts/ielts-and-the-cefr" }
+```
+
+```json
+{ "outcome": "unmapped", "source": "string" }
+```
+
+### POST /guidelines/accept
+
+**Auth:** session. Body: `{ "version": number }`. **Implements:** FR-003, FR-020.
+
+| Status | Condition |
+|--------|-----------|
+| 204 | Accepted version is the current published version. Clears `warning_gate_open` when the warning gate was the reason. |
+| 409 | `version` is not the current version |
+
+### POST /queue
+
+**Auth:** session, current guidelines accepted, not banned, profile has a native language. **Implements:** FR-004, FR-005.
+
+| Status | Condition |
+|--------|-----------|
+| 204 | Queue entry created |
+| 403 | Guidelines missing, or ban in force. Error code `GUIDELINES_REQUIRED` or `BANNED`. |
+| 409 | Already in a queue or a call. Error code `BUSY`. |
+
+### DELETE /queue
+
+**Auth:** session. Leaves the queue. **Implements:** FR-004.
+
+### POST /calls/{sessionId}/report
+
+**Auth:** session, caller is a participant, iteration 2. **Implements:** FR-010.
+
+Body: `{ "subject_id": "uuid" }`. Subject must be another participant. One report per reporter per subject per session.
+
+| Status | Condition |
+|--------|-----------|
+| 201 | MisconductReport stored, last-minute file retained, TurboScribe job queued |
+| 409 | Duplicate report |
+
+### POST /calls/{sessionId}/reviews
+
+**Auth:** session, caller is a participant, iteration 2. **Implements:** FR-014.
+
+| Field | Type | Required |
+|-------|------|----------|
+| `subject_id` | UUID | Yes |
+| `rating` | number | Yes, step 0.5, range 0–5 |
+| `tags` | string array | No. Each item once, from `no-show`, `inappropriate-behavior`, `good-partner`, `mvp`, `conversation-starter` |
+
+No note field. A second review by the same reviewer for the same subject returns 409.
+
+### POST /blocks
+
+**Auth:** session. Body: `{ "user_id": "uuid" }`. The target must share a past connected call with the caller. **Implements:** FR-017.
+
+### DELETE /blocks/{userId}
+
+**Auth:** session. Only the user who created the block. **Implements:** FR-017.
+
+### POST /friend-requests
+
+**Auth:** session. Body: `{ "user_id": "uuid" }`. **Implements:** FR-018.
+
+| Status | Condition |
+|--------|-----------|
+| 201 | Pending friendship |
+| 403 | No shared connected call, or a block exists. The block case still returns 403 to the requester only when they have no shared call; if a block exists, respond as if the user cannot be added, error code `UNAVAILABLE`, without the word block. |
+| 409 | Request already pending or accepted |
+
+### POST /friend-requests/{id}/accept
+
+**Auth:** the addressee. **Implements:** FR-018.
+
+### POST /invites
+
+**Auth:** session, guidelines accepted, not banned. **Implements:** FR-016, FR-018, FR-019.
+
+| Field | Type | Required |
+|-------|------|----------|
+| `kind` | `rerequest`, `friend`, `group` | Yes |
+| `user_id` | UUID | Yes |
+
+| Status | Condition |
+|--------|-----------|
+| 201 | Invite pending, 30 second expiry |
+| 429 | `kind` is `rerequest` and this sender invited this receiver less than 5 minutes ago |
+| 403 | Not friends (`friend`, `group`), or no shared history (`rerequest`), or sender banned |
+
+The receiver of a blocked pair is not told. The sender receives `invite.no_response` and HTTP 201 so the response is the same shape as a normal invite that nobody answers. The 5 minute re-request cooldown still applies so the sender cannot probe by timing.
+
+### POST /invites/{id}/accept
+
+**Auth:** the receiver, within 30 seconds. **Implements:** FR-016.
+
+### GET /sessions
+
+**Auth:** session. The caller's session history: partner display name, languages, start, duration, path, connected flag. No media. **Implements:** FR-009, FR-016.
+
+### Admin routes
+
+**Auth:** session and admin role.
+
+| Method and path | Purpose | Iteration |
+|-----------------|---------|-----------|
+| `GET /admin/certificates?status=pending` | List submissions | 1 |
+| `POST /admin/certificates/{id}/approve` | Body `{ "cefr": "B2" }`. Sets verified and `verified_cefr`. | 1 |
+| `POST /admin/certificates/{id}/reject` | Checkmark stays false | 1 |
+| `PUT /admin/guidelines` | Body `{ "body": "string" }`. Publishes version + 1. | 1 |
+| `GET /admin/sessions` | Session metadata for all calls. No media bytes. | 1 |
+| `GET /admin/reports` | Misconduct reports, reporter history, transcript when ready | 2 |
+| `GET /admin/reports/{id}/video` | The retained file | 2 |
+| `POST /admin/reports/{id}/dismiss` | Optional `{ "remove_tag_ids": [] }` | 2 |
+| `POST /admin/reports/{id}/abusive` | Sets reporter weight to `min(current, 20)` and opens the bullying warning | 2 |
+
+Non-admins receive 403 `NOT_ADMIN`.
+
+## Code interfaces
+
+### IMatchmaker
+
+**Purpose:** Choose at most one partner for a queue entry.
+**Implements:** FR-005, FR-015.
+
+| Method | Behaviour |
+|--------|-----------|
+| `tick()` | Pairs FIFO. Mutual while the entry is younger than 60 seconds, then one-way. Iteration 2 applies the lower-priority pool rules. Never pairs a blocked pair. Never pairs a user who is already in a call. |
+
+### IWeightService
+
+**Purpose:** Apply the weight table in `domain.md` under a row lock and evaluate warning and ban rules.
+**Implements:** FR-015, FR-020.
+
+### ICefrModule
+
+**Purpose:** Map an exam payload to a proposed CEFR result. Adding an exam is a new mapper registered by exam id. Callers do not change.
+**Implements:** FR-013.
+
+```typescript
+interface ICefrModule {
+  translate(exam: ExamId, scores: unknown): ModuleResult;
+}
+
+type ModuleResult =
+  | { outcome: "proposed"; cefr: Cefr; source: string }
+  | { outcome: "borderline"; choices: Cefr[]; source: string }
+  | { outcome: "unmapped"; source: string };
+```
+
+### IMediaBuffer
+
+**Purpose:** Keep the latest 60 seconds of the call's recording for that session, drop older bytes, and either delete the buffer at call end or hand the latest 60 seconds to retention.
+**Implements:** FR-010.
+
+### ITranscription
+
+**Purpose:** Send one retained video file to TurboScribe and store the returned text.
+**Implements:** FR-010.
+
+## External integration contracts
+
+### Google Sign-In
+
+| Property | Value |
+|----------|-------|
+| Use | Verify the ID token on `POST /session/google` |
+| Failure | Invalid token: 401, no session |
+| Data kept | Google subject id and display name |
+
+### TURN
+
+| Property | Value |
+|----------|-------|
+| Use | Relay only when a direct path does not connect |
+| Credentials | Short-lived, minted by the server for the participants of that session |
+| Fallback | If both direct and relay fail, `connected` stays false and the call ends with `call.ended` |
+| Cost | Relay usage is counted for the team's hosting budget |
+
+### TurboScribe
+
+| Property | Value |
+|----------|-------|
+| Use | Transcribe one pre-recorded video file after a misconduct Report has already retained that file |
+| Not used for | Live calls, ratings, or calls with no Report |
+| Failure | File stays retained. `transcript_status` becomes `failed`. An admin can retry. The browser is not given the file. |
+| Disclosure | The current guidelines say that a kept recording is sent to a transcription service |
+
+### CEFR source tables (first three exams)
+
+The module cites these sources. An admin still sets the stored level.
+
+**IELTS overall band** ([IELTS and the CEFR](https://ielts.org/organisations/ielts-for-organisations/compare-ielts/ielts-and-the-cefr)):
+
+| Overall band | Module result |
+|--------------|---------------|
+| 8.5, 9.0 | proposed C2 |
+| 8.0 | borderline C1 or C2 |
+| 7.0, 7.5 | proposed C1 |
+| 6.5 | borderline B2 or C1 |
+| any other band | unmapped |
+
+IELTS states that band scores are not a one-to-one CEFR scale. Bands it does not state in prose are unmapped so an admin chooses.
+
+**CELPIP component level** ([CELPIP scoring chart](https://www.celpip.ca/test-format-scoring/)):
+
+| Level | CEFR |
+|-------|------|
+| 12 | C2 |
+| 10, 11 | C1 |
+| 7, 8, 9 | B2 |
+| 5, 6 | B1 |
+| 3, 4 | A2 |
+| 2 | A1 |
+| 0, 1, NA | unmapped |
+
+The user enters Listening, Reading, Writing, and Speaking. The module maps each component. It does not collapse them. The admin sets the one CEFR stored on the profile.
+
+**TOEFL iBT 1–6** (ETS band scale, January 2026):
+
+| Band | CEFR |
+|------|------|
+| 6 | C2 |
+| 5, 5.5 | C1 |
+| 4, 4.5 | B2 |
+| 3, 3.5 | B1 |
+| 2, 2.5 | A2 |
+| 1, 1.5 | A1 |
+
+**TOEFL iBT 0–120 overall** ([ETS comparison](https://www.eu.ets.org/toefl/institutions/ibt/compare-scores.html)):
+
+| Total | CEFR |
+|-------|------|
+| 114–120 | C2 |
+| 95–113 | C1 |
+| 72–94 | B2 |
+| 42–71 | B1 |
+| 0–41 | unmapped |
+
+ETS does not publish an A2 total on the 0–120 comparison table used here, so those totals are unmapped.
