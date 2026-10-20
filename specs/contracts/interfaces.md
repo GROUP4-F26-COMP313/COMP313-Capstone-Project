@@ -4,7 +4,7 @@ _Version: 0.1 | Status: Draft | Implements: specs/specs.md_
 
 The browser calls HTTP for records and a WebSocket for the queue, invites, and WebRTC signaling. Schemas below are the contract. Prose in `specs/specs.md` wins if a schema and a requirement disagree; the schema must then be corrected.
 
-Session cookie: httpOnly, cleared on logout, expired 24 hours after issue. That duration is a draft default (decision D-007).
+Session cookie: `holathere_session`, httpOnly, SameSite=Lax, cleared on logout, expired 24 hours after issue. That duration is a draft default (decision D-007). Sign-up, login, and Google sign-in set the same cookie. The response user never includes `password_hash`.
 
 ## Web API
 
@@ -25,9 +25,43 @@ Common error body:
 
 A block never uses 403 with an error code that says blocked. Invites involving a block complete as `invite.no_response`.
 
+### POST /session/signup
+
+**Purpose:** Create an account and sign that person in.
+**Auth:** none.
+**Implements:** FR-001.
+
+| Field | Type | Required |
+|-------|------|----------|
+| `email` | string | Yes. Stored lowercase. One email is one account. |
+| `username` | string | Yes. 1 to 32 characters, letters, digits, and underscore, must start with a letter. Unique ignoring case. Becomes `display_name`. |
+| `password` | string | Yes. At least 12 characters, with a digit, an uppercase letter, a lowercase letter, and a character that is not a letter or digit. |
+
+| Status | Condition |
+|--------|-----------|
+| 200 | Session cookie set. One user and a profile shell with `weight` 70, misconduct count 0, and `native_language` null. `display_name` is the username. |
+| 409 | That email or username is already used. |
+| 422 | Email, username, or password failed validation. No user is created. |
+
+### POST /session/login
+
+**Purpose:** Sign in with an email or a username, plus the password.
+**Auth:** none.
+**Implements:** FR-001.
+
+| Field | Type | Required |
+|-------|------|----------|
+| `identifier` | string | Yes. An email or a username. |
+| `password` | string | Yes |
+
+| Status | Condition |
+|--------|-----------|
+| 200 | Session cookie set. Body is the User and Profile. |
+| 401 | Unknown account or wrong password. Both failures use the same `error_code` and the same `message`. |
+
 ### POST /session/google
 
-**Purpose:** Create the app session from a Google Sign-In credential.
+**Purpose:** Sign in with a Google ID token. Identity is the Gmail address on the token (`email`), not the Google account name.
 **Auth:** none.
 **Implements:** FR-001.
 
@@ -37,12 +71,40 @@ A block never uses 403 with an error code that says blocked. Invites involving a
 
 | Status | Condition |
 |--------|-----------|
-| 200 | Session cookie set. Body is the User and Profile, creating the profile shell on first sign-in with `weight` 70. |
-| 401 | Token rejected by Google |
+| 200 | Session cookie set. If the email is new, one user is created with that email and `google_subject`, no password, and an empty username. The profile shell has `weight` 70 and `native_language` null. If the email already belongs to an account, that same user is signed in and the Google subject is attached when it is free. A second user is not created. |
+| 401 | Token rejected, email missing, or `email_verified` is false. No row is created. |
+
+### POST /session/username
+
+**Purpose:** Save the username for the signed-in user who does not have one yet. Sets `display_name` to that username.
+**Auth:** session.
+**Implements:** FR-001.
+
+| Field | Type | Required |
+|-------|------|----------|
+| `username` | string | Yes. Same shape as sign-up. |
+
+| Status | Condition |
+|--------|-----------|
+| 200 | Username and `display_name` saved. Body is the User and Profile. |
+| 401 | Missing or expired session. |
+| 409 | Username is taken, or this user already has one. |
+| 422 | Username shape is invalid. |
 
 ### POST /session/logout
 
-**Auth:** session. Clears the cookie. **Implements:** FR-001.
+**Auth:** session. Clears the cookie. **204** when the session was valid. **401** when it was missing or expired; the cookie is still cleared. **Implements:** FR-001.
+
+### GET /profile
+
+**Auth:** session. **Implements:** FR-002.
+
+Returns the signed-in caller's profile using the same fields as `PUT /profile`, plus read-only `display_name`, `username`, and `verified` on each proficient language. `display_name` is the username. `username` is null until a Google-created account saves one. `verified` stays false until a later certificate approval. There is no public profile-by-id route.
+
+| Status | Condition |
+|--------|-----------|
+| 200 | Profile. Before the first save, `native_language` is null and the language lists are empty. |
+| 401 | Missing or expired session |
 
 ### PUT /profile
 
@@ -55,10 +117,12 @@ A block never uses 403 with an error code that says blocked. Invites involving a
 | `proficient` | array | Yes | Each item: `language`, `claimed_cefr` in A1–C2. At least one row is not required. |
 | `targets` | array of language tags | Yes | May be empty. Duplicates rejected. |
 
+Language tags in this demo slice are `en`, `es`, and `fr`. A `verified` value sent by the client is ignored.
+
 | Status | Condition |
 |--------|-----------|
-| 200 | Profile saved |
-| 422 | More than one native language, unknown CEFR, or introduction too long |
+| 200 | Profile saved. Body matches `GET /profile`. Each proficient row has `verified` false. |
+| 422 | More than one native language, unknown CEFR, duplicate language, tag outside `en`/`es`/`fr`, or introduction too long |
 
 ### POST /proficient-languages/{id}/certificates
 
@@ -246,7 +310,7 @@ type ModuleResult =
 |----------|-------|
 | Use | Verify the ID token on `POST /session/google` |
 | Failure | Invalid token: 401, no session |
-| Data kept | Google subject id and display name |
+| Data kept | Google subject id and the Gmail address. The Google account name is not stored as the display name. |
 
 ### TURN
 

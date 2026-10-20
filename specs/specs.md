@@ -39,7 +39,7 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 
 ### Iteration 1
 
-- Google Sign-In, logout, and an app session.
+- Account sign-up and login with email or username and a password, Google as an added sign-in, logout, and an app session.
 - Profile: one native language, many proficient languages with a self-claimed CEFR level, many target languages, short introduction.
 - Certificate upload for IELTS, CELPIP, and TOEFL, a CEFR translation module, and admin approval before a verified checkmark.
 - Community guidelines, including CEFR descriptions and the recording disclosure, accepted before the first match and again when a new version is published.
@@ -113,7 +113,7 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 
 ## 4. User Stories
 
-- When a new learner finishes Google Sign-In, the system shall create a profile shell with weight 70.
+- When a new learner signs up, or finishes Google Sign-In for a new email, the system shall create a profile shell with weight 70.
 - When a learner saves one native language, any number of proficient languages, and any number of target languages, the system shall store that profile.
 - When a learner has not accepted the current guidelines, the system shall refuse Find Partner.
 - When a learner taps Find Partner, the system shall treat them as free and place them in the queue.
@@ -136,27 +136,31 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 
 ### Iteration 1
 
-**FR-001: Google Sign-In session**
-- **Inputs:** Google ID token.
+**FR-001: Account session**
+- **Inputs:** Sign-up sends email, username, and password. Login sends an email or a username, plus a password. Google sends an ID token. Logout sends the session cookie.
 - **Preconditions:** None.
-- **Behavior:** When the token is valid, the system shall start an app session. On the first success it shall create the user and a profile with weight 70 and consecutive misconduct count 0. When the user logs out, or the session is older than 24 hours, or Google rejects the token, the system shall end the session.
-- **Outputs / side effects:** Session cookie. User and Profile rows on first sign-in.
+- **Behavior:** A person signs up with an email, a username, and a password, and the system signs them in. Login accepts that email or that username with the password. Google Sign-In is an added way in and uses the Gmail address on the ID token (`email`). If that email already belongs to an account, the system attaches the Google subject when it is free and signs in to that same account. If that email is new, the system creates the account without a password and requires a username before the rest of the app is available. Saving the username sets the display name. The Google account name is not the display name. On first account creation the system creates a profile with weight 70 and consecutive misconduct count 0. When the user logs out, or the session is older than 24 hours, the system shall end the session.
+- **Outputs / side effects:** `holathere_session` httpOnly cookie, SameSite=Lax, 24 hours. User and Profile rows on first account creation.
 - **Error cases:**
-  - If the token is invalid: 401, no row created.
+  - If the password is shorter than 12 characters or lacks a digit, an uppercase letter, a lowercase letter, or a character that is not a letter or digit: 422, no user.
+  - If the email is already used, or the username is already used ignoring case: 409.
+  - If the account is unknown or the password is wrong: the same 401 and the same message.
+  - If a Google token has no email, `email_verified` is false, or Google rejects the token: 401, no row created.
+  - If `POST /session/username` has no session: 401. If the username shape is invalid: 422. If the username is taken: 409.
 - **Priority:** Must
 - **Linked AC:** AC-001
-- **Notes:** D-007.
+- **Notes:** D-007. Email is stored lowercase and is unique. Username is 1 to 32 characters, letters, digits, and underscore, must start with a letter, and is unique case-insensitively. See `docs/proposal-deviations.md` (2026-10-20 accounts).
 
 **FR-002: Profile**
 - **Inputs:** Exactly one `native_language`. Zero or more proficient rows, each with a language and a claimed CEFR of A1, A2, B1, B2, C1, or C2. Zero or more target languages. Optional introduction of at most 500 characters.
 - **Preconditions:** Signed in.
-- **Behavior:** The system shall save the profile. A proficient language's `verified` flag shall stay false until FR-013 approval. The native language shall not require a certificate. All target languages shall be active for every later queue entry. The display name shall be the Google account name.
+- **Behavior:** The system shall save the profile. A proficient language's `verified` flag shall stay false until FR-013 approval. The native language shall not require a certificate. All target languages shall be active for every later queue entry. The display name shall be the username.
 - **Outputs / side effects:** Profile, ProficientLanguage, and TargetLanguage rows replaced by the submitted set.
 - **Error cases:**
   - If more than one native language is sent, or a CEFR value is unknown, or the introduction exceeds 500 characters: 422.
 - **Priority:** Must
 - **Linked AC:** AC-002
-- **Notes:** D-008. Time zone is not a field.
+- **Notes:** D-008 sets the 500-character introduction limit. The display name is the username (`docs/proposal-deviations.md`, 2026-10-20). Time zone is not a field.
 
 **FR-003: Guidelines gate**
 - **Inputs:** `version` integer.
@@ -790,7 +794,7 @@ Agents implementing this spec may add the application, its tests, and migrations
 
 | Item | Handling |
 |------|----------|
-| Identity | Google Sign-In only. Server verifies the token. |
+| Identity | Email and password, with Google Sign-In as an added way in that uses the Gmail address. The server verifies the Google token. One email is one account. |
 | Session | httpOnly cookie, 24-hour draft lifetime, cleared on logout. |
 | Authorization | Users read and change their own profile, reviews, blocks, and history. Admins additionally use `/admin` routes. |
 | Blocks | Not labeled as blocks on the client. |

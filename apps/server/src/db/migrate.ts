@@ -1,0 +1,49 @@
+import { readFileSync } from "fs";
+import path from "path";
+import { createPool } from "./pool";
+
+async function migrate(): Promise<void> {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    console.error("DATABASE_URL is required");
+    process.exit(1);
+  }
+  const pool = createPool(databaseUrl);
+  try {
+    const table = await pool.query<{ name: string | null }>(
+      "SELECT to_regclass('public.users') AS name",
+    );
+    const usersExist = Boolean(table.rows[0]?.name);
+    let emailColumn = false;
+    if (usersExist) {
+      const column = await pool.query(
+        `SELECT 1
+         FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'email'`,
+      );
+      emailColumn = (column.rowCount ?? 0) > 0;
+    }
+    if (!usersExist || emailColumn) {
+      await applyFile(pool, "001_init.sql");
+    }
+    await applyFile(pool, "002_accounts.sql");
+  } finally {
+    await pool.end();
+  }
+}
+
+async function applyFile(
+  pool: ReturnType<typeof createPool>,
+  fileName: string,
+): Promise<void> {
+  const sql = readFileSync(path.join(__dirname, "..", "..", "sql", fileName), "utf8");
+  await pool.query(sql);
+  console.log(`Applied sql/${fileName}`);
+}
+
+migrate().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : "Migration failed";
+  console.error("Migration failed");
+  console.error(message);
+  process.exit(1);
+});

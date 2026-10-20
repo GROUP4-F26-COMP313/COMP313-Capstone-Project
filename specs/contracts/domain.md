@@ -8,13 +8,16 @@ PostgreSQL is the system of record. Media bytes exist only on a misconduct reten
 
 **User**
 - `id` UUID
-- `google_subject` string, unique
-- `display_name` string, copied from the Google account name at sign-in
+- `email` string, required for a new account, stored lowercase, unique. One email is one account.
+- `username` string or null until a Google-created account saves one. 1 to 32 characters, letters, digits, and underscore, starting with a letter. Unique without regard to case.
+- `password_hash` string or null. Null until a password exists. A Google-created account may have none.
+- `google_subject` string or null, unique. Null when the account has not used Google sign-in.
+- `display_name` string. Equal to `username` once that is set. Empty until a Google-created account saves a username. The Google account name is not copied here.
 - `created_at` timestamp
 
 **Profile** (one per user)
 - `user_id` UUID
-- `native_language` BCP 47 language tag, exactly one
+- `native_language` BCP 47 language tag, exactly one after the first successful profile save. Null on the profile shell created at first sign-in.
 - `introduction` string, 0 to 500 characters
 - `weight` integer, 0 to 100, initial value 70
 - `consecutive_misconduct_reports` integer, initial 0

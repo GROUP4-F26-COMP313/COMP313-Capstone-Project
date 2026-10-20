@@ -1,0 +1,23 @@
+{
+  "name": "@holathere/server",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "node --env-file=../../.env --import tsx src/index.ts",
+    "dev": "node --env-file=../../.env --import tsx --watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "migrate": "node --env-file=../../.env --import tsx src/db/migrate.ts"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "google-auth-library": "9.15.1",
+    "pg": "8.16.3"
+  },
+  "devDependencies": {
+    "@types/express": "4.17.21",
+    "@types/node": "22.13.0",
+    "@types/pg": "8.11.11",
+    "tsx": "4.20.3",
+    "typescript": "5.8.3"
+  }
+}

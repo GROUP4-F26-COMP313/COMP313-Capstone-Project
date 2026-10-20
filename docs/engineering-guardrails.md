@@ -18,7 +18,8 @@ This document is the shared constitution for every feature spec. `specs/specs.md
 
 ## 3. Authentication and authorization
 
-- Google Sign-In is the only account system in this prototype.
+- Accounts are created with an email, a username, and a password. Login accepts an email or a username with that password.
+- Google Sign-In is an added way in. It uses the Gmail address on the ID token. One email is one account. A new Google account must save a username before the rest of the app is available. The display name is the username.
 - Every HTTP route that reads or changes a user's data checks the server session.
 - A missing or expired session returns 401. A signed-in user who is not allowed to perform the action returns 403.
 - A block is not revealed as a block. The caller sees the same unavailable result they see when the other person does not answer.
