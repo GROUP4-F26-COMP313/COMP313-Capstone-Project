@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import ProfileForm from "@/components/ProfileForm";
 import UsernameForm from "@/components/UsernameForm";
+import { clearGoogleClientCredential, forgetAccountEmail, knownAccountEmail } from "@/lib/googleSession";
 import type { EditableProfile } from "@/lib/languages";
 
 export default function ProfilePage() {
@@ -40,10 +41,15 @@ export default function ProfilePage() {
   }, [router]);
 
   async function logout() {
-    await fetch("/api/session/logout", {
-      method: "POST",
-      credentials: "include",
-    });
+    const email = knownAccountEmail();
+    await Promise.allSettled([
+      fetch("/api/session/logout", {
+        method: "POST",
+        credentials: "include",
+      }),
+      clearGoogleClientCredential(email),
+    ]);
+    forgetAccountEmail();
     router.replace("/");
   }
 
@@ -61,7 +67,11 @@ export default function ProfilePage() {
           Log out
         </button>
       </div>
-      {loadError ? <p className="rounded-xl bg-[#fdecec] px-3 py-3 text-[#8d2c2c]">{loadError}</p> : null}
+      {loadError ? (
+        <p className="rounded-xl bg-[#fdecec] px-3 py-3 text-[#8d2c2c]" role="alert">
+          {loadError}
+        </p>
+      ) : null}
       {profile && !profile.username ? <UsernameForm onSaved={setProfile} /> : null}
       {profile?.username ? <ProfileForm initialProfile={profile} /> : null}
       {!profile && !loadError ? <p className="text-[#6e655c]">Loading your profile…</p> : null}

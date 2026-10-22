@@ -69,5 +69,6 @@ export interface GoogleIdentity {
 
 export interface SessionPayload {
   userId: string;
+  googleSubject: string | null;
   issuedAt: number;
 }

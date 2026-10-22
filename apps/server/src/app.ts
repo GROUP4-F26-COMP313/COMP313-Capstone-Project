@@ -22,10 +22,12 @@ interface CreateAppOptions {
 
 const LOGIN_CODE = "INVALID_CREDENTIALS";
 const LOGIN_MESSAGE = "Email, username, or password is incorrect.";
+const REVOKED_FOR_MS = 24 * 60 * 60 * 1000;
 
 let dummyPasswordHash: Promise<string> | null = null;
 
 export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAppOptions) {
+  const revokedUntil = new Map<string, number>();
   const app = express();
 
   app.use((_req, res, next) => {
@@ -61,7 +63,7 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
           googleSubject: null,
           displayName: username,
         });
-        respondWithSession(res, record, sessionSecret);
+        respondWithSession(res, record, sessionSecret, null);
       } catch (error) {
         if (error instanceof AccountConflictError) {
           sendConflict(res, error);
@@ -92,7 +94,7 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
         sendError(res, 401, LOGIN_CODE, LOGIN_MESSAGE);
         return;
       }
-      respondWithSession(res, record, sessionSecret);
+      respondWithSession(res, record, sessionSecret, null);
     } catch (error) {
       next(error);
     }
@@ -121,11 +123,16 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
       const existing = await repository.findUserByEmail(email);
       let record: AccountRecord | null = null;
       if (existing) {
-        if (!existing.google_subject) {
-          record = await repository.attachGoogleSubject(existing.id, identity.subject);
+        if (existing.google_subject && existing.google_subject !== identity.subject) {
+          sendError(res, 409, "CONFLICT", "This Google account is already linked.");
+          return;
         }
-        if (!record) {
-          record = await repository.getByUserId(existing.id);
+        record = existing.google_subject
+          ? await repository.getByUserId(existing.id)
+          : await repository.attachGoogleSubject(existing.id, identity.subject);
+        if (!record || record.user.google_subject !== identity.subject) {
+          sendError(res, 409, "CONFLICT", "This Google account is already linked.");
+          return;
         }
       } else {
         try {
@@ -153,11 +160,11 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
           }
         }
       }
-      if (!record) {
+      if (!record || record.user.google_subject !== identity.subject) {
         sendError(res, 401, "INVALID_TOKEN", "Google token was rejected.");
         return;
       }
-      respondWithSession(res, record, sessionSecret);
+      respondWithSession(res, record, sessionSecret, identity.subject);
     } catch (error) {
       next(error);
     }
@@ -165,7 +172,7 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
 
   app.post("/session/username", async (req, res, next) => {
     try {
-      const record = await requireUser(req, res, repository, sessionSecret);
+      const record = await requireUser(req, res, repository, sessionSecret, revokedUntil);
       if (!record) {
         return;
       }
@@ -193,23 +200,18 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
     }
   });
 
-  app.post("/session/logout", async (req, res, next) => {
-    try {
-      res.setHeader("Set-Cookie", clearSessionCookieHeader());
-      const record = await loadUser(req, repository, sessionSecret);
-      if (!record) {
-        sendError(res, 401, "UNAUTHENTICATED", "Sign in required.");
-        return;
-      }
-      res.status(204).end();
-    } catch (error) {
-      next(error);
+  app.post("/session/logout", (req, res) => {
+    const token = cookieValue(req.get("cookie"), COOKIE_NAME);
+    if (token) {
+      revokeSessionToken(revokedUntil, token);
     }
+    res.setHeader("Set-Cookie", clearSessionCookieHeader());
+    res.status(204).end();
   });
 
   app.get("/profile", async (req, res, next) => {
     try {
-      const record = await requireUser(req, res, repository, sessionSecret);
+      const record = await requireUser(req, res, repository, sessionSecret, revokedUntil);
       if (!record) {
         return;
       }
@@ -221,7 +223,7 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
 
   app.put("/profile", async (req, res, next) => {
     try {
-      const record = await requireUser(req, res, repository, sessionSecret);
+      const record = await requireUser(req, res, repository, sessionSecret, revokedUntil);
       if (!record) {
         return;
       }
@@ -277,8 +279,16 @@ async function rejectUnknownPassword(password: string): Promise<false> {
   return false;
 }
 
-function respondWithSession(res: Response, record: AccountRecord, sessionSecret: string): void {
-  res.setHeader("Set-Cookie", sessionCookieHeader(signSession(record.user.id, sessionSecret)));
+function respondWithSession(
+  res: Response,
+  record: AccountRecord,
+  sessionSecret: string,
+  googleSubject: string | null,
+): void {
+  res.setHeader(
+    "Set-Cookie",
+    sessionCookieHeader(signSession(record.user.id, googleSubject, sessionSecret)),
+  );
   res.status(200).json(sessionBody(record));
 }
 
@@ -301,17 +311,60 @@ function sendConflict(res: Response, error: AccountConflictError): void {
   sendError(res, 409, "CONFLICT", "This Google account is already linked.");
 }
 
-function currentSession(req: Request, sessionSecret: string) {
+function currentSession(
+  req: Request,
+  sessionSecret: string,
+  revokedUntil: Map<string, number>,
+) {
   const token = cookieValue(req.get("cookie"), COOKIE_NAME);
+  if (!token || isSessionRevoked(revokedUntil, token)) {
+    return null;
+  }
   return readSession(token, sessionSecret);
 }
 
-async function loadUser(req: Request, repository: AccountRepository, sessionSecret: string) {
-  const session = currentSession(req, sessionSecret);
+async function loadUser(
+  req: Request,
+  repository: AccountRepository,
+  sessionSecret: string,
+  revokedUntil: Map<string, number>,
+) {
+  const session = currentSession(req, sessionSecret, revokedUntil);
   if (!session) {
     return null;
   }
-  return repository.getByUserId(session.userId);
+  const record = await repository.getByUserId(session.userId);
+  if (!record) {
+    return null;
+  }
+  if (session.googleSubject !== null && session.googleSubject !== record.user.google_subject) {
+    return null;
+  }
+  return record;
+}
+
+function revokeSessionToken(revokedUntil: Map<string, number>, token: string, now = Date.now()): void {
+  revokedUntil.set(token, now + REVOKED_FOR_MS);
+  if (revokedUntil.size <= 500) {
+    return;
+  }
+  for (const [key, until] of revokedUntil) {
+    if (until <= now) {
+      revokedUntil.delete(key);
+    }
+  }
+}
+
+function isSessionRevoked(revokedUntil: Map<string, number>, token: string, now = Date.now()): boolean {
+  const until = revokedUntil.get(token);
+  if (until === undefined) {
+    return false;
+  }
+  if (until <= now) {
+    revokedUntil.delete(token);
+    return false;
+  }
+  return true;
 }
 
 async function requireUser(
@@ -319,8 +372,9 @@ async function requireUser(
   res: Response,
   repository: AccountRepository,
   sessionSecret: string,
+  revokedUntil: Map<string, number>,
 ) {
-  const record = await loadUser(req, repository, sessionSecret);
+  const record = await loadUser(req, repository, sessionSecret, revokedUntil);
   if (!record) {
     sendError(res, 401, "UNAUTHENTICATED", "Sign in required.");
     return null;

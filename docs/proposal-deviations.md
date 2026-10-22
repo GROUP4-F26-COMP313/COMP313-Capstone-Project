@@ -31,3 +31,11 @@ Each entry records the date, what the proposal said, what the build does instead
 **Build instead.** `apps/client` and `apps/server` are TypeScript.
 
 **Decided by.** The team, 2026-10-20, as the project standard.
+
+## 2026-10-21 — A Google session is bound to one subject
+
+**Proposal.** Google Sign-In covers registration, login, logout, and session expiry. It does not say that one app session belongs to one Google account id, or that sign-out clears Google's remembered sign-in in the browser.
+
+**Build instead.** A Google sign-in session is bound to that token's `sub`. The raw ID token is not stored in the cookie, the database, or a response body. Password sessions have no Google subject. Sign-out clears the app cookie and tells Google Identity Services to disable automatic sign-in and to revoke the credential when the email is known.
+
+**Decided by.** Recorded 2026-10-21 while implementing story 1.2.

@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { rememberAccountEmail } from "@/lib/googleSession";
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
@@ -52,6 +53,10 @@ export default function SignInPage() {
             setError("Google sign-in was rejected. Try again.");
             return;
           }
+          const body = (await result.json().catch(() => null)) as {
+            user?: { email?: unknown };
+          } | null;
+          rememberAccountEmail(body?.user?.email);
           router.push("/profile");
         },
       });
@@ -76,19 +81,28 @@ export default function SignInPage() {
     event.preventDefault();
     setError("");
     setPending(true);
-    const result = await fetch("/api/session/login", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ identifier, password }),
-    });
-    setPending(false);
-    if (!result.ok) {
-      const body = (await result.json().catch(() => null)) as { message?: string } | null;
-      setError(body?.message || "Email, username, or password is incorrect.");
-      return;
+    try {
+      const result = await fetch("/api/session/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, password }),
+      });
+      const body = (await result.json().catch(() => null)) as {
+        message?: string;
+        user?: { email?: unknown };
+      } | null;
+      if (!result.ok) {
+        setError(body?.message || "Email, username, or password is incorrect.");
+        return;
+      }
+      rememberAccountEmail(body?.user?.email);
+      router.push("/profile");
+    } catch {
+      setError("Email, username, or password is incorrect.");
+    } finally {
+      setPending(false);
     }
-    router.push("/profile");
   }
 
   return (
@@ -154,7 +168,11 @@ export default function SignInPage() {
             </p>
           )}
         </div>
-        {error ? <p className="rounded-xl bg-[#fdecec] px-3 py-3 text-[#8d2c2c]">{error}</p> : null}
+        {error ? (
+          <p className="rounded-xl bg-[#fdecec] px-3 py-3 text-[#8d2c2c]" role="alert">
+            {error}
+          </p>
+        ) : null}
         <p className="text-[#6e655c]">
           Need an account?{" "}
           <a className="font-semibold text-[#c4512c]" href="/signup">

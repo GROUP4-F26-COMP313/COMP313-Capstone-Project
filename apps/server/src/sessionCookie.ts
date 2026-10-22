@@ -7,10 +7,11 @@ const MAX_AGE_MS = MAX_AGE_SECONDS * 1000;
 
 export function signSession(
   userId: string,
+  googleSubject: string | null,
   secret: string,
   issuedAt: number = Date.now(),
 ): string {
-  const body = Buffer.from(JSON.stringify({ userId, issuedAt })).toString("base64url");
+  const body = Buffer.from(JSON.stringify({ userId, googleSubject, issuedAt })).toString("base64url");
   const signature = createHmac("sha256", secret).update(body).digest("base64url");
   return `${body}.${signature}`;
 }
@@ -45,10 +46,20 @@ export function readSession(
   if (!payload.userId || typeof payload.issuedAt !== "number") {
     return null;
   }
+  if (!Object.prototype.hasOwnProperty.call(payload, "googleSubject")) {
+    return null;
+  }
+  const googleSubject = payload.googleSubject;
+  if (googleSubject !== null && (typeof googleSubject !== "string" || googleSubject.length === 0)) {
+    return null;
+  }
+  if (typeof googleSubject === "undefined") {
+    return null;
+  }
   if (now - payload.issuedAt > MAX_AGE_MS) {
     return null;
   }
-  return { userId: payload.userId, issuedAt: payload.issuedAt };
+  return { userId: payload.userId, googleSubject, issuedAt: payload.issuedAt };
 }
 
 export function sessionCookieHeader(token: string): string {
@@ -56,7 +67,7 @@ export function sessionCookieHeader(token: string): string {
 }
 
 export function clearSessionCookieHeader(): string {
-  return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT`;
 }
 
 export function cookieValue(header: string | undefined, name: string): string | null {

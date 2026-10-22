@@ -4,7 +4,7 @@ _Version: 0.1 | Status: Draft | Implements: specs/specs.md_
 
 The browser calls HTTP for records and a WebSocket for the queue, invites, and WebRTC signaling. Schemas below are the contract. Prose in `specs/specs.md` wins if a schema and a requirement disagree; the schema must then be corrected.
 
-Session cookie: `holathere_session`, httpOnly, SameSite=Lax, cleared on logout, expired 24 hours after issue. That duration is a draft default (decision D-007). Sign-up, login, and Google sign-in set the same cookie. The response user never includes `password_hash`.
+Session cookie: `holathere_session`, httpOnly, SameSite=Lax, cleared on logout, expired 24 hours after issue. That duration is a draft default (decision D-007). Sign-up, login, and Google sign-in set the same cookie. The signed payload is `{ userId, googleSubject, issuedAt }`. `googleSubject` is null for a password session and the Google `sub` for a Google session. The raw Google ID token is never stored in the cookie, the database, or a response body. On every authenticated request, a non-null `googleSubject` must match that user's `google_subject`; otherwise the response is 401 and the other account is not loaded. Logout invalidates the presented cookie value. The response user never includes `password_hash`.
 
 ## Web API
 
@@ -71,8 +71,9 @@ A block never uses 403 with an error code that says blocked. Invites involving a
 
 | Status | Condition |
 |--------|-----------|
-| 200 | Session cookie set. If the email is new, one user is created with that email and `google_subject`, no password, and an empty username. The profile shell has `weight` 70 and `native_language` null. If the email already belongs to an account, that same user is signed in and the Google subject is attached when it is free. A second user is not created. |
+| 200 | Session cookie set, bound to this token's `sub`. The raw ID token is not stored. If the email is new, one user is created with that email and `google_subject`, no password, and an empty username. The profile shell has `weight` 70 and `native_language` null. If the email already belongs to an account and its Google subject is free or already this `sub`, that same user is signed in and the subject is attached when it is free. A second user is not created. |
 | 401 | Token rejected, email missing, or `email_verified` is false. No row is created. |
+| 409 | This email is already linked to a different Google subject, or this subject is already linked to another account. The stored subject is not replaced, and the other account is not signed in. |
 
 ### POST /session/username
 
@@ -93,7 +94,7 @@ A block never uses 403 with an error code that says blocked. Invites involving a
 
 ### POST /session/logout
 
-**Auth:** session. Clears the cookie. **204** when the session was valid. **401** when it was missing or expired; the cookie is still cleared. **Implements:** FR-001.
+Clears the cookie and invalidates that cookie value, including when the session was already missing or expired. **204**. The browser disables Google automatic sign-in (`google.accounts.id.disableAutoSelect()`) and revokes the Google credential (`google.accounts.id.revoke`) when the account email is known. **Implements:** FR-001.
 
 ### GET /profile
 
@@ -308,9 +309,10 @@ type ModuleResult =
 
 | Property | Value |
 |----------|-------|
-| Use | Verify the ID token on `POST /session/google` |
+| Use | Verify the ID token on `POST /session/google`. The app session is then bound to that token's `sub`, not to the raw token. |
 | Failure | Invalid token: 401, no session |
-| Data kept | Google subject id and the Gmail address. The Google account name is not stored as the display name. |
+| Data kept | Google subject id (`sub`) and the Gmail address. The raw ID token is not stored. The Google account name is not stored as the display name. |
+| Sign-out | Logout clears the httpOnly session cookie and rejects that cookie value. The browser calls `disableAutoSelect()`, and `revoke` when the email is known, so the next person is not silently signed in as the previous Google account. |
 
 ### TURN
 

@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { rememberAccountEmail } from "@/lib/googleSession";
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -15,19 +16,28 @@ export default function SignUpPage() {
     event.preventDefault();
     setError("");
     setPending(true);
-    const result = await fetch("/api/session/signup", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, username, password }),
-    });
-    setPending(false);
-    if (!result.ok) {
-      const body = (await result.json().catch(() => null)) as { message?: string } | null;
-      setError(body?.message || "Account could not be created.");
-      return;
+    try {
+      const result = await fetch("/api/session/signup", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, username, password }),
+      });
+      const body = (await result.json().catch(() => null)) as {
+        message?: string;
+        user?: { email?: unknown };
+      } | null;
+      if (!result.ok) {
+        setError(body?.message || "Account could not be created.");
+        return;
+      }
+      rememberAccountEmail(body?.user?.email);
+      router.push("/profile");
+    } catch {
+      setError("Account could not be created.");
+    } finally {
+      setPending(false);
     }
-    router.push("/profile");
   }
 
   return (
@@ -96,7 +106,11 @@ export default function SignUpPage() {
               <li>One character that is not a letter or digit</li>
             </ul>
           </div>
-          {error ? <p className="rounded-xl bg-[#fdecec] px-3 py-3 text-[#8d2c2c]">{error}</p> : null}
+          {error ? (
+            <p className="rounded-xl bg-[#fdecec] px-3 py-3 text-[#8d2c2c]" role="alert">
+              {error}
+            </p>
+          ) : null}
           <div>
             <button
               className="rounded-full bg-[#c4512c] px-4 py-2 text-[#fff8f4] disabled:opacity-50"
