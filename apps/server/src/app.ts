@@ -11,7 +11,13 @@ import {
   signSession,
 } from "./sessionCookie";
 import type { AccountRecord, AccountRepository, GoogleIdentity, ProficientRow, UserRecord } from "./types";
-import { normalizeEmail, normalizeUsername, passwordError, USERNAME_MESSAGE } from "./validateAccount";
+import {
+  loginIdentifierError,
+  normalizeEmail,
+  normalizeUsername,
+  passwordError,
+  USERNAME_MESSAGE,
+} from "./validateAccount";
 import { validateProfile } from "./validateProfile";
 
 interface CreateAppOptions {
@@ -22,6 +28,8 @@ interface CreateAppOptions {
 
 const LOGIN_CODE = "INVALID_CREDENTIALS";
 const LOGIN_MESSAGE = "Email, username, or password is incorrect.";
+const ADMIN_GOOGLE_CODE = "ADMIN_GOOGLE_FORBIDDEN";
+const ADMIN_GOOGLE_MESSAGE = "Admin accounts cannot sign in with Google.";
 const REVOKED_FOR_MS = 24 * 60 * 60 * 1000;
 
 let dummyPasswordHash: Promise<string> | null = null;
@@ -79,9 +87,14 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
   app.post("/session/login", async (req, res, next) => {
     try {
       const body = (req.body ?? {}) as { identifier?: unknown; password?: unknown };
-      const identifier = typeof body.identifier === "string" ? body.identifier.trim() : "";
+      const identifierMessage = loginIdentifierError(body.identifier);
+      if (identifierMessage) {
+        sendError(res, 422, "VALIDATION_ERROR", identifierMessage);
+        return;
+      }
+      const identifier = (body.identifier as string).trim();
       const password = typeof body.password === "string" ? body.password : "";
-      const user = identifier ? await findLoginUser(repository, identifier) : null;
+      const user = await findLoginUser(repository, identifier);
       const matches = user?.password_hash
         ? await verifyPassword(password, user.password_hash)
         : await rejectUnknownPassword(password);
@@ -123,6 +136,10 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
       const existing = await repository.findUserByEmail(email);
       let record: AccountRecord | null = null;
       if (existing) {
+        if (existing.role === "admin") {
+          sendError(res, 403, ADMIN_GOOGLE_CODE, ADMIN_GOOGLE_MESSAGE);
+          return;
+        }
         if (existing.google_subject && existing.google_subject !== identity.subject) {
           sendError(res, 409, "CONFLICT", "This Google account is already linked.");
           return;

@@ -42,3 +42,40 @@ export function passwordError(value: unknown): string | null {
   }
   return null;
 }
+
+export const LOGIN_IDENTIFIER_MESSAGE = "Enter a valid email or username.";
+
+const PRACTICAL_EMAIL_PATTERN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9._+\-]{0,62}[A-Za-z0-9])?@[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)+$/;
+
+export function loginIdentifierError(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return LOGIN_IDENTIFIER_MESSAGE;
+  }
+  const identifier = value.trim();
+  if (normalizeUsername(identifier) || isPracticalEmail(identifier)) {
+    return null;
+  }
+  return LOGIN_IDENTIFIER_MESSAGE;
+}
+
+function isPracticalEmail(value: string): boolean {
+  if (!value || value.length > 254) {
+    return false;
+  }
+  if (/\s/.test(value) || value.includes("'") || value.includes('"')) {
+    return false;
+  }
+  if (value.includes("--") || value.includes("/*") || value.includes("*/")) {
+    return false;
+  }
+  const at = value.indexOf("@");
+  if (at <= 0 || at !== value.lastIndexOf("@")) {
+    return false;
+  }
+  const domain = value.slice(at + 1);
+  if (!domain.includes(".") || domain.startsWith(".") || domain.endsWith(".")) {
+    return false;
+  }
+  return PRACTICAL_EMAIL_PATTERN.test(value);
+}

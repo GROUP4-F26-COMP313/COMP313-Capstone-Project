@@ -1,5 +1,7 @@
 import type { CefrLevel, LanguageTag } from "./languages";
 
+export type UserRole = "learner" | "admin";
+
 export interface UserRecord {
   id: string;
   email: string | null;
@@ -7,6 +9,7 @@ export interface UserRecord {
   password_hash: string | null;
   google_subject: string | null;
   display_name: string;
+  role: UserRole;
   created_at: string;
 }
 

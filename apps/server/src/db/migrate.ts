@@ -27,6 +27,7 @@ async function migrate(): Promise<void> {
       await applyFile(pool, "001_init.sql");
     }
     await applyFile(pool, "002_accounts.sql");
+    await applyFile(pool, "003_user_role.sql");
   } finally {
     await pool.end();
   }

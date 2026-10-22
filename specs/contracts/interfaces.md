@@ -17,7 +17,7 @@ Common error body:
 | Status | When |
 |--------|------|
 | 401 | No usable session |
-| 403 | Signed in, action refused (guidelines, ban, not a participant, not an admin) |
+| 403 | Signed in, action refused (guidelines, ban, not a participant, not an admin), or Google sign-in for an admin account |
 | 404 | The caller's own resource does not exist |
 | 409 | Conflict with current state |
 | 422 | Body failed validation |
@@ -39,7 +39,7 @@ A block never uses 403 with an error code that says blocked. Invites involving a
 
 | Status | Condition |
 |--------|-----------|
-| 200 | Session cookie set. One user and a profile shell with `weight` 70, misconduct count 0, and `native_language` null. `display_name` is the username. |
+| 200 | Session cookie set. One learner and a profile shell with `weight` 70, misconduct count 0, and `native_language` null. `display_name` is the username. A `role` field in the body is ignored. This route cannot create an admin. |
 | 409 | That email or username is already used. |
 | 422 | Email, username, or password failed validation. No user is created. |
 
@@ -71,9 +71,10 @@ A block never uses 403 with an error code that says blocked. Invites involving a
 
 | Status | Condition |
 |--------|-----------|
-| 200 | Session cookie set, bound to this token's `sub`. The raw ID token is not stored. If the email is new, one user is created with that email and `google_subject`, no password, and an empty username. The profile shell has `weight` 70 and `native_language` null. If the email already belongs to an account and its Google subject is free or already this `sub`, that same user is signed in and the subject is attached when it is free. A second user is not created. |
+| 200 | Session cookie set, bound to this token's `sub`. The raw ID token is not stored. If the email is new, one learner is created with that email and `google_subject`, no password, and an empty username. The profile shell has `weight` 70 and `native_language` null. If the email already belongs to a learner and its Google subject is free or already this `sub`, that same user is signed in and the subject is attached when it is free. A second user is not created. |
 | 401 | Token rejected, email missing, or `email_verified` is false. No row is created. |
-| 409 | This email is already linked to a different Google subject, or this subject is already linked to another account. The stored subject is not replaced, and the other account is not signed in. |
+| 403 | The email belongs to an admin. `error_code` is `ADMIN_GOOGLE_FORBIDDEN`. No session cookie is set. `google_subject` is not attached or replaced. |
+| 409 | This email is already linked to a different Google subject, or this subject is already linked to another account. The stored subject is not replaced, and the other account is not signed in. An admin email does not use this status. |
 
 ### POST /session/username
 

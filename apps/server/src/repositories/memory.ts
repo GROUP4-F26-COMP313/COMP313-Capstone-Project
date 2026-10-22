@@ -7,6 +7,7 @@ import type {
   ProfileInput,
   ProfileRecord,
   UserRecord,
+  UserRole,
 } from "../types";
 
 interface StoredProfile {
@@ -21,6 +22,13 @@ interface StoredProfile {
 
 export interface MemoryRepository extends AccountRepository {
   users: UserRecord[];
+  seedUser(input: {
+    email: string;
+    role: UserRole;
+    username?: string | null;
+    googleSubject?: string | null;
+    displayName?: string;
+  }): UserRecord;
 }
 
 export function createMemoryRepository(): MemoryRepository {
@@ -85,6 +93,7 @@ export function createMemoryRepository(): MemoryRepository {
         password_hash: input.passwordHash,
         google_subject: input.googleSubject,
         display_name: input.displayName,
+        role: "learner",
         created_at: new Date().toISOString(),
       };
       users.push(user);
@@ -92,6 +101,28 @@ export function createMemoryRepository(): MemoryRepository {
       proficient.set(user.id, []);
       targets.set(user.id, []);
       return bundle(user);
+    },
+    seedUser(input) {
+      const email = input.email.trim().toLowerCase();
+      if (users.some((user) => user.email?.toLowerCase() === email)) {
+        throw new AccountConflictError("email");
+      }
+      const username = input.username ?? null;
+      const user: UserRecord = {
+        id: randomUUID(),
+        email,
+        username,
+        password_hash: null,
+        google_subject: input.googleSubject ?? null,
+        display_name: input.displayName ?? username ?? "",
+        role: input.role,
+        created_at: new Date().toISOString(),
+      };
+      users.push(user);
+      profiles.set(user.id, emptyProfile());
+      proficient.set(user.id, []);
+      targets.set(user.id, []);
+      return user;
     },
     async attachGoogleSubject(userId, googleSubject) {
       const user = users.find((row) => row.id === userId);

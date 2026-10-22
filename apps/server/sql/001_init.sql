@@ -1,7 +1,7 @@
 -- Users, profiles, and language rows for FR-001 and FR-002.
 -- Certificate and guidelines tables are intentionally absent from this slice.
 -- Fresh databases use this schema. An existing database created from an older
--- copy of this file is updated by 002_accounts.sql.
+-- copy of this file is updated by 002_accounts.sql and 003_user_role.sql.
 
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY,
@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT,
   google_subject TEXT,
   display_name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'learner' CONSTRAINT users_role_check CHECK (role IN ('learner', 'admin')),
   created_at TIMESTAMPTZ NOT NULL
 );
 

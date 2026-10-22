@@ -13,6 +13,7 @@ PostgreSQL is the system of record. Media bytes exist only on a misconduct reten
 - `password_hash` string or null. Null until a password exists. A Google-created account may have none.
 - `google_subject` string or null, unique. Null when the account has not used Google sign-in.
 - `display_name` string. Equal to `username` once that is set. Empty until a Google-created account saves a username. The Google account name is not copied here.
+- `role` `learner` or `admin`. Default `learner`. Sign-up and Google sign-in create a learner and do not accept a role. An admin is not created by those paths. Google sign-in refuses an existing admin.
 - `created_at` timestamp
 
 **Profile** (one per user)

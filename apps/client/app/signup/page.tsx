@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { passwordError } from "@/lib/accountRules";
 import { rememberAccountEmail } from "@/lib/googleSession";
 
 export default function SignUpPage() {
@@ -14,6 +15,11 @@ export default function SignUpPage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const failure = passwordError(password);
+    if (failure) {
+      setError(failure);
+      return;
+    }
     setError("");
     setPending(true);
     try {

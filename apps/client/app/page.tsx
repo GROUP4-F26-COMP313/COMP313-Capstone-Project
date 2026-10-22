@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { loginIdentifierError } from "@/lib/accountRules";
 import { rememberAccountEmail } from "@/lib/googleSession";
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -79,6 +80,11 @@ export default function SignInPage() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const failure = loginIdentifierError(identifier);
+    if (failure) {
+      setError(failure);
+      return;
+    }
     setError("");
     setPending(true);
     try {

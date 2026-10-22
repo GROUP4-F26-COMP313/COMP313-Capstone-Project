@@ -39,3 +39,11 @@ Each entry records the date, what the proposal said, what the build does instead
 **Build instead.** A Google sign-in session is bound to that token's `sub`. The raw ID token is not stored in the cookie, the database, or a response body. Password sessions have no Google subject. Sign-out clears the app cookie and tells Google Identity Services to disable automatic sign-in and to revoke the credential when the email is known.
 
 **Decided by.** Recorded 2026-10-21 while implementing story 1.2.
+
+## 2026-10-21 — Admins cannot sign in with Google
+
+**Proposal.** FR1 says users register and sign in with Google. It does not bar an administrator from that path, and it does not say admin accounts are issued outside the app.
+
+**Build instead.** Sign-up and Google sign-in create learners only. A client cannot choose `admin`. An existing admin who presents a Google token for that email gets 403 `ADMIN_GOOGLE_FORBIDDEN`, no session cookie, and no change to `google_subject`. Admin provisioning is not part of this story.
+
+**Decided by.** Recorded 2026-10-21 while implementing story 1.3.

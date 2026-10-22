@@ -1,7 +1,14 @@
 import { randomUUID } from "crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { AccountConflictError, type AccountConflictField } from "../errors";
-import type { AccountRecord, AccountRepository, NewAccountInput, ProfileInput, UserRecord } from "../types";
+import type {
+  AccountRecord,
+  AccountRepository,
+  NewAccountInput,
+  ProfileInput,
+  UserRecord,
+  UserRole,
+} from "../types";
 
 interface UserRow extends QueryResultRow {
   id: string;
@@ -10,6 +17,7 @@ interface UserRow extends QueryResultRow {
   password_hash: string | null;
   google_subject: string | null;
   display_name: string;
+  role: string;
   created_at: Date | string;
 }
 
@@ -36,7 +44,7 @@ interface TargetRow extends QueryResultRow {
 }
 
 const USER_COLUMNS =
-  "id, email, username, password_hash, google_subject, display_name, created_at";
+  "id, email, username, password_hash, google_subject, display_name, role, created_at";
 
 export function createPostgresRepository(pool: Pool): AccountRepository {
   const repository: AccountRepository = {
@@ -72,8 +80,8 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
         const createdAt = new Date().toISOString();
         await client.query(
           `INSERT INTO users (
-             id, email, username, password_hash, google_subject, display_name, created_at
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+             id, email, username, password_hash, google_subject, display_name, role, created_at
+           ) VALUES ($1, $2, $3, $4, $5, $6, 'learner', $7)`,
           [
             userId,
             input.email.trim().toLowerCase(),
@@ -270,8 +278,16 @@ function mapUser(row: UserRow): UserRecord {
     password_hash: row.password_hash,
     google_subject: row.google_subject,
     display_name: row.display_name,
+    role: requireRole(row.role),
     created_at: new Date(row.created_at).toISOString(),
   };
+}
+
+function requireRole(value: string): UserRole {
+  if (value === "learner" || value === "admin") {
+    return value;
+  }
+  throw new Error("Unknown user role.");
 }
 
 function conflictField(error: unknown): AccountConflictField | null {
