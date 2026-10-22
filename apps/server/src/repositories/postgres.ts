@@ -1,0 +1,319 @@
+import { randomUUID } from "crypto";
+import type { Pool, PoolClient, QueryResultRow } from "pg";
+import { AccountConflictError, type AccountConflictField } from "../errors";
+import type {
+  AccountRecord,
+  AccountRepository,
+  NewAccountInput,
+  ProfileInput,
+  UserRecord,
+  UserRole,
+} from "../types";
+
+interface UserRow extends QueryResultRow {
+  id: string;
+  email: string | null;
+  username: string | null;
+  password_hash: string | null;
+  google_subject: string | null;
+  display_name: string;
+  role: string;
+  created_at: Date | string;
+}
+
+interface ProfileRow extends QueryResultRow {
+  native_language: string | null;
+  introduction: string;
+  weight: number;
+  consecutive_misconduct_reports: number;
+  warning_gate_open: boolean;
+  banned_until: Date | string | null;
+  guidelines_version_accepted: number | null;
+}
+
+interface ProficientRow extends QueryResultRow {
+  id: string;
+  language: string;
+  claimed_cefr: string;
+  verified: boolean;
+  verified_cefr: string | null;
+}
+
+interface TargetRow extends QueryResultRow {
+  language: string;
+}
+
+const USER_COLUMNS =
+  "id, email, username, password_hash, google_subject, display_name, role, created_at";
+
+export function createPostgresRepository(pool: Pool): AccountRepository {
+  const repository: AccountRepository = {
+    async findUserByEmail(email) {
+      const result = await pool.query<UserRow>(
+        `SELECT ${USER_COLUMNS} FROM users WHERE lower(email) = $1`,
+        [email.trim().toLowerCase()],
+      );
+      return result.rows[0] ? mapUser(result.rows[0]) : null;
+    },
+
+    async findUserByUsername(username) {
+      const result = await pool.query<UserRow>(
+        `SELECT ${USER_COLUMNS} FROM users WHERE lower(username) = lower($1)`,
+        [username.trim()],
+      );
+      return result.rows[0] ? mapUser(result.rows[0]) : null;
+    },
+
+    async findUserByGoogleSubject(subject) {
+      const result = await pool.query<UserRow>(
+        `SELECT ${USER_COLUMNS} FROM users WHERE google_subject = $1`,
+        [subject],
+      );
+      return result.rows[0] ? mapUser(result.rows[0]) : null;
+    },
+
+    async createUserWithShell(input: NewAccountInput) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const userId = randomUUID();
+        const createdAt = new Date().toISOString();
+        await client.query(
+          `INSERT INTO users (
+             id, email, username, password_hash, google_subject, display_name, role, created_at
+           ) VALUES ($1, $2, $3, $4, $5, $6, 'learner', $7)`,
+          [
+            userId,
+            input.email.trim().toLowerCase(),
+            input.username,
+            input.passwordHash,
+            input.googleSubject,
+            input.displayName,
+            createdAt,
+          ],
+        );
+        await client.query(
+          `INSERT INTO profiles (
+             user_id, native_language, introduction, weight,
+             consecutive_misconduct_reports, warning_gate_open,
+             banned_until, guidelines_version_accepted
+           ) VALUES ($1, NULL, '', 70, 0, FALSE, NULL, NULL)`,
+          [userId],
+        );
+        await client.query("COMMIT");
+        const created = await repository.getByUserId(userId);
+        if (!created) {
+          throw new Error("User was not stored.");
+        }
+        return created;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        const field = conflictField(error);
+        if (field) {
+          throw new AccountConflictError(field);
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async attachGoogleSubject(userId, googleSubject) {
+      try {
+        await pool.query(
+          `UPDATE users
+           SET google_subject = $2
+           WHERE id = $1 AND google_subject IS NULL`,
+          [userId, googleSubject],
+        );
+      } catch (error) {
+        if (!conflictField(error)) {
+          throw error;
+        }
+      }
+      return repository.getByUserId(userId);
+    },
+
+    async setUsername(userId, username) {
+      try {
+        const updated = await pool.query(
+          `UPDATE users
+           SET username = $2, display_name = $2
+           WHERE id = $1 AND username IS NULL`,
+          [userId, username],
+        );
+        if (updated.rowCount === 0) {
+          const current = await repository.getByUserId(userId);
+          if (!current) {
+            return null;
+          }
+          throw new AccountConflictError("username", "already_set");
+        }
+      } catch (error) {
+        if (error instanceof AccountConflictError) {
+          throw error;
+        }
+        const field = conflictField(error);
+        if (field) {
+          throw new AccountConflictError(field);
+        }
+        throw error;
+      }
+      return repository.getByUserId(userId);
+    },
+
+    async getByUserId(userId) {
+      const userResult = await pool.query<UserRow>(
+        `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`,
+        [userId],
+      );
+      const userRow = userResult.rows[0];
+      if (!userRow) {
+        return null;
+      }
+      const profileResult = await pool.query<ProfileRow>(
+        `SELECT native_language, introduction, weight, consecutive_misconduct_reports,
+                warning_gate_open, banned_until, guidelines_version_accepted
+         FROM profiles WHERE user_id = $1`,
+        [userId],
+      );
+      const profileRow = profileResult.rows[0];
+      if (!profileRow) {
+        return null;
+      }
+      const proficientResult = await pool.query<ProficientRow>(
+        `SELECT id, language, claimed_cefr, verified, verified_cefr
+         FROM proficient_languages WHERE user_id = $1 ORDER BY language`,
+        [userId],
+      );
+      const targetResult = await pool.query<TargetRow>(
+        "SELECT language FROM target_languages WHERE user_id = $1 ORDER BY language",
+        [userId],
+      );
+      return {
+        user: mapUser(userRow),
+        profile: {
+          native_language: profileRow.native_language,
+          introduction: profileRow.introduction,
+          weight: Number(profileRow.weight),
+          consecutive_misconduct_reports: Number(profileRow.consecutive_misconduct_reports),
+          warning_gate_open: profileRow.warning_gate_open,
+          banned_until: profileRow.banned_until
+            ? new Date(profileRow.banned_until).toISOString()
+            : null,
+          guidelines_version_accepted: profileRow.guidelines_version_accepted,
+          proficient: proficientResult.rows.map((row) => ({
+            id: row.id,
+            language: row.language,
+            claimed_cefr: row.claimed_cefr,
+            verified: row.verified,
+            verified_cefr: row.verified_cefr,
+          })),
+          targets: targetResult.rows.map((row) => row.language),
+        },
+      };
+    },
+
+    async saveProfile(userId, value) {
+      const client = await pool.connect();
+      try {
+        const saved = await saveProfileTransaction(client, userId, value);
+        if (!saved) {
+          return null;
+        }
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      return repository.getByUserId(userId);
+    },
+  };
+
+  return repository;
+}
+
+async function saveProfileTransaction(
+  client: PoolClient,
+  userId: string,
+  value: ProfileInput,
+): Promise<boolean> {
+  await client.query("BEGIN");
+  const updated = await client.query(
+    `UPDATE profiles
+     SET native_language = $2, introduction = $3
+     WHERE user_id = $1`,
+    [userId, value.native_language, value.introduction],
+  );
+  if (updated.rowCount === 0) {
+    await client.query("ROLLBACK");
+    return false;
+  }
+  await client.query("DELETE FROM proficient_languages WHERE user_id = $1", [userId]);
+  await client.query("DELETE FROM target_languages WHERE user_id = $1", [userId]);
+  for (const row of value.proficient) {
+    await client.query(
+      `INSERT INTO proficient_languages
+         (id, user_id, language, claimed_cefr, verified, verified_cefr)
+       VALUES ($1, $2, $3, $4, FALSE, NULL)`,
+      [randomUUID(), userId, row.language, row.claimed_cefr],
+    );
+  }
+  for (const language of value.targets) {
+    await client.query(
+      "INSERT INTO target_languages (user_id, language) VALUES ($1, $2)",
+      [userId, language],
+    );
+  }
+  await client.query("COMMIT");
+  return true;
+}
+
+function mapUser(row: UserRow): UserRecord {
+  return {
+    id: row.id,
+    email: row.email,
+    username: row.username,
+    password_hash: row.password_hash,
+    google_subject: row.google_subject,
+    display_name: row.display_name,
+    role: requireRole(row.role),
+    created_at: new Date(row.created_at).toISOString(),
+  };
+}
+
+function requireRole(value: string): UserRole {
+  if (value === "learner" || value === "admin") {
+    return value;
+  }
+  throw new Error("Unknown user role.");
+}
+
+function conflictField(error: unknown): AccountConflictField | null {
+  if (!isUniqueViolation(error)) {
+    return null;
+  }
+  const constraint = String((error as { constraint?: string }).constraint ?? "");
+  const detail = String((error as { detail?: string }).detail ?? "");
+  const haystack = `${constraint} ${detail}`.toLowerCase();
+  if (haystack.includes("username")) {
+    return "username";
+  }
+  if (haystack.includes("google")) {
+    return "google_subject";
+  }
+  if (haystack.includes("email")) {
+    return "email";
+  }
+  return "email";
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "23505"
+  );
+}

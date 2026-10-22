@@ -1,0 +1,49 @@
+# Proposal deviations
+
+This file is the log of build decisions that differ from the submitted proposals in `docs/Project_Proposal.md` and `docs/COMP313 Project Proposal - detailed.md`. The proposals stay as submitted. Add an entry here when a later decision changes them.
+
+Each entry records the date, what the proposal said, what the build does instead, and who decided.
+
+## 2026-10-20 — Accounts: form login, with Google as an added sign-in
+
+**Proposal.** The detailed proposal names Google Sign-In as the authentication method. It covers registration, login, logout, and session expiry. The stack table and FR1 say users register and sign in with Google. The short proposal does not describe a second account system.
+
+**Build instead.**
+
+- A person signs up and logs in through the form. Login accepts either an email or a username, together with the password.
+- Google sign-in is an extra way in. It uses the Gmail address on the Google account.
+- If that Gmail does not already belong to an account, the Google button creates an account and signs the person in.
+- If that Gmail already belongs to an account, the Google button signs in to that same account. One email is one account.
+- That email can be used for a new account only after the existing account is deleted.
+- When Google sign-in creates an account, the person is prompted for a username and cannot continue until that username is saved.
+- The display name is the username. This applies to form sign-up and to an account created by Google sign-in.
+- A password must be at least 12 characters and must include at least one digit, one uppercase letter, one lowercase letter, and one special character.
+- A username is 1 to 32 characters. It uses letters, digits, and underscore, and it must start with a letter. Usernames are unique without regard to case. The proposal did not specify this shape.
+
+**Decided by.** Peter, 2026-10-20, while reviewing the sign-in stories. The username shape was logged the same day because the proposal did not specify it.
+
+`specs/specs.md` FR-001, `specs/contracts/interfaces.md`, and `docs/engineering-guardrails.md` section 3 describe this account system.
+
+## 2026-10-20 — TypeScript
+
+**Proposal.** The detailed proposal names JavaScript for the front end and the back end.
+
+**Build instead.** `apps/client` and `apps/server` are TypeScript.
+
+**Decided by.** The team, 2026-10-20, as the project standard.
+
+## 2026-10-21 — A Google session is bound to one subject
+
+**Proposal.** Google Sign-In covers registration, login, logout, and session expiry. It does not say that one app session belongs to one Google account id, or that sign-out clears Google's remembered sign-in in the browser.
+
+**Build instead.** A Google sign-in session is bound to that token's `sub`. The raw ID token is not stored in the cookie, the database, or a response body. Password sessions have no Google subject. Sign-out clears the app cookie and tells Google Identity Services to disable automatic sign-in and to revoke the credential when the email is known.
+
+**Decided by.** Recorded 2026-10-21 while implementing story 1.2.
+
+## 2026-10-21 — Admins cannot sign in with Google
+
+**Proposal.** FR1 says users register and sign in with Google. It does not bar an administrator from that path, and it does not say admin accounts are issued outside the app.
+
+**Build instead.** Sign-up and Google sign-in create learners only. A client cannot choose `admin`. An existing admin who presents a Google token for that email gets 403 `ADMIN_GOOGLE_FORBIDDEN`, no session cookie, and no change to `google_subject`. Admin provisioning is not part of this story.
+
+**Decided by.** Recorded 2026-10-21 while implementing story 1.3.

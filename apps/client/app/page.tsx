@@ -1,69 +1,191 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { loginIdentifierError } from "@/lib/accountRules";
+import { rememberAccountEmail } from "@/lib/googleSession";
+
+const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+
+export default function SignInPage() {
+  const router = useRouter();
+  const buttonRef = useRef<HTMLDivElement>(null);
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    let ignore = false;
+    fetch("/api/profile", { credentials: "include" })
+      .then((response) => {
+        if (!ignore && response.ok) {
+          router.replace("/profile");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      ignore = true;
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (!clientId || !buttonRef.current) {
+      return undefined;
+    }
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = () => {
+      if (!window.google || !buttonRef.current) {
+        return;
+      }
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (response) => {
+          setError("");
+          const result = await fetch("/api/session/google", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ credential: response.credential }),
+          });
+          if (!result.ok) {
+            setError("Google sign-in was rejected. Try again.");
+            return;
+          }
+          const body = (await result.json().catch(() => null)) as {
+            user?: { email?: unknown };
+          } | null;
+          rememberAccountEmail(body?.user?.email);
+          router.push("/profile");
+        },
+      });
+      buttonRef.current.replaceChildren();
+      window.google.accounts.id.renderButton(buttonRef.current, {
+        theme: "outline",
+        size: "large",
+        text: "signin_with",
+        shape: "pill",
+      });
+    };
+    script.onerror = () => {
+      setError("The Google sign-in script did not load.");
+    };
+    document.body.appendChild(script);
+    return () => {
+      script.remove();
+    };
+  }, [router]);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const failure = loginIdentifierError(identifier);
+    if (failure) {
+      setError(failure);
+      return;
+    }
+    setError("");
+    setPending(true);
+    try {
+      const result = await fetch("/api/session/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, password }),
+      });
+      const body = (await result.json().catch(() => null)) as {
+        message?: string;
+        user?: { email?: unknown };
+      } | null;
+      if (!result.ok) {
+        setError(body?.message || "Email, username, or password is incorrect.");
+        return;
+      }
+      rememberAccountEmail(body?.user?.email);
+      router.push("/profile");
+    } catch {
+      setError("Email, username, or password is incorrect.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="mx-auto w-full max-w-3xl px-4 py-12">
+      <div className="mb-6">
+        <a href="/" className="font-serif text-3xl tracking-tight no-underline">
+          HolaThere
+        </a>
+      </div>
+      <section className="grid gap-5 rounded-2xl border border-[#e3d7c6] bg-[#fffdf8] p-6 shadow-[0_18px_50px_rgba(58,36,16,0.08)]">
+        <div>
+          <h1 className="mb-2 font-serif text-4xl font-medium tracking-tight">Sign in</h1>
+          <p className="leading-relaxed text-[#6e655c]">
+            Use your email or username. Google is another way in, using the Gmail address on that
+            account.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+        <form className="grid gap-4" onSubmit={onSubmit}>
+          <div>
+            <label className="mb-2 block text-sm font-semibold" htmlFor="identifier">
+              Email or username
+            </label>
+            <input
+              id="identifier"
+              className="w-full rounded-xl border border-[#e3d7c6] bg-white px-3 py-2"
+              autoComplete="username"
+              value={identifier}
+              onChange={(event) => setIdentifier(event.target.value)}
+              required
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          </div>
+          <div>
+            <label className="mb-2 block text-sm font-semibold" htmlFor="password">
+              Password
+            </label>
+            <input
+              id="password"
+              className="w-full rounded-xl border border-[#e3d7c6] bg-white px-3 py-2"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <button
+              className="rounded-full bg-[#c4512c] px-4 py-2 text-[#fff8f4] disabled:opacity-50"
+              type="submit"
+              disabled={pending}
+            >
+              {pending ? "Signing in…" : "Log in"}
+            </button>
+          </div>
+        </form>
+        <div className="grid gap-3 border-t border-[#e3d7c6] pt-5">
+          <p className="text-sm font-semibold">Or continue with Google</p>
+          {clientId ? (
+            <div className="min-h-11" ref={buttonRef} />
+          ) : (
+            <p className="rounded-xl bg-[#f7f1e6] px-3 py-3 leading-snug">
+              Set NEXT_PUBLIC_GOOGLE_CLIENT_ID in apps/client/.env.local to show the Google button.
+            </p>
+          )}
         </div>
-      </main>
-    </div>
+        {error ? (
+          <p className="rounded-xl bg-[#fdecec] px-3 py-3 text-[#8d2c2c]" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <p className="text-[#6e655c]">
+          Need an account?{" "}
+          <a className="font-semibold text-[#c4512c]" href="/signup">
+            Sign up
+          </a>
+        </p>
+      </section>
+    </main>
   );
 }
