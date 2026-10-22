@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import express, { type NextFunction, type Request, type Response } from "express";
 import { AccountConflictError, sendError } from "./errors";
+import { MAX_CERTIFICATE_BYTES, MultipartError, readMultipart, storedFilename } from "./multipart";
 import { hashPassword, verifyPassword } from "./passwords";
 import {
   COOKIE_NAME,
@@ -18,6 +19,7 @@ import {
   passwordError,
   USERNAME_MESSAGE,
 } from "./validateAccount";
+import { validateCertificate } from "./validateCertificate";
 import { validateProfile } from "./validateProfile";
 
 interface CreateAppOptions {
@@ -30,6 +32,10 @@ const LOGIN_CODE = "INVALID_CREDENTIALS";
 const LOGIN_MESSAGE = "Email, username, or password is incorrect.";
 const ADMIN_GOOGLE_CODE = "ADMIN_GOOGLE_FORBIDDEN";
 const ADMIN_GOOGLE_MESSAGE = "Admin accounts cannot sign in with Google.";
+const NOT_A_MATCH_CODE = "NOT_A_MATCH";
+const NOT_A_MATCH_MESSAGE = "Only a matched partner can view this card.";
+const USER_NOT_FOUND_CODE = "USER_NOT_FOUND";
+const USER_NOT_FOUND_MESSAGE = "User not found.";
 const REVOKED_FOR_MS = 24 * 60 * 60 * 1000;
 
 let dummyPasswordHash: Promise<string> | null = null;
@@ -260,6 +266,92 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
     }
   });
 
+  app.post("/proficient-languages/:id/certificates", async (req, res, next) => {
+    try {
+      const record = await requireUser(req, res, repository, sessionSecret, revokedUntil);
+      if (!record) {
+        return;
+      }
+      let form;
+      try {
+        form = await readMultipart(req);
+      } catch (error) {
+        if (error instanceof MultipartError) {
+          sendError(res, 422, "VALIDATION_ERROR", error.message);
+          return;
+        }
+        throw error;
+      }
+      const language = await repository.findProficientLanguage(routeParam(req.params.id));
+      if (!language || language.user_id !== record.user.id) {
+        sendError(res, 404, "NOT_FOUND", "Proficient language not found.");
+        return;
+      }
+      const parsed = validateCertificate(form.fields.get("exam"), form.fields.get("scores"));
+      if (!parsed.ok) {
+        sendError(res, 422, "VALIDATION_ERROR", parsed.message);
+        return;
+      }
+      const filename = form.file ? storedFilename(form.file.filename) : "";
+      if (!form.file || !filename) {
+        sendError(res, 422, "VALIDATION_ERROR", "A certificate file is required.");
+        return;
+      }
+      if (form.file.data.length > MAX_CERTIFICATE_BYTES) {
+        sendError(res, 422, "VALIDATION_ERROR", "Certificate file must be at most 2 MB.");
+        return;
+      }
+      // Bytes are read only to measure the upload. They are not written to disk
+      // or Postgres. file_object_key stays empty because no blob store is named.
+      const sizeBytes = form.file.data.length;
+      const mediaType = form.file.mediaType;
+      const saved = await repository.createCertificateSubmission({
+        userId: record.user.id,
+        proficientLanguageId: language.id,
+        exam: parsed.exam,
+        scores: parsed.scores,
+        originalFilename: filename,
+        mediaType,
+        sizeBytes,
+        moduleResult: parsed.moduleResult,
+      });
+      if (!saved) {
+        sendError(res, 404, "NOT_FOUND", "Proficient language not found.");
+        return;
+      }
+      res.status(201).json(saved);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/partners/:username/profile", async (req, res, next) => {
+    try {
+      const record = await requireUser(req, res, repository, sessionSecret, revokedUntil);
+      if (!record) {
+        return;
+      }
+      const partnerUser = await repository.findUserByUsername(routeParam(req.params.username));
+      if (!partnerUser) {
+        sendError(res, 404, USER_NOT_FOUND_CODE, USER_NOT_FOUND_MESSAGE);
+        return;
+      }
+      const matched = await repository.hasActiveMatch(record.user.id, partnerUser.id);
+      if (!matched) {
+        sendError(res, 403, NOT_A_MATCH_CODE, NOT_A_MATCH_MESSAGE);
+        return;
+      }
+      const partner = await repository.getByUserId(partnerUser.id);
+      if (!partner) {
+        sendError(res, 404, USER_NOT_FOUND_CODE, USER_NOT_FOUND_MESSAGE);
+        return;
+      }
+      res.status(200).json(partnerCard(partner));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
     if (res.headersSent) {
       next(error);
@@ -427,14 +519,39 @@ function sessionBody(record: AccountRecord) {
   };
 }
 
+function routeParam(value: string | string[] | undefined): string {
+  if (Array.isArray(value)) {
+    return value[0] ?? "";
+  }
+  return value ?? "";
+}
+
+function partnerCard(record: AccountRecord) {
+  return {
+    display_name: record.user.display_name,
+    native_language: record.profile.native_language,
+    proficient: record.profile.proficient.map(publicProficient),
+    targets: record.profile.targets,
+  };
+}
+
 function editableProfile(record: AccountRecord) {
   return {
     display_name: record.user.display_name,
     username: record.user.username,
     native_language: record.profile.native_language,
     introduction: record.profile.introduction,
-    proficient: record.profile.proficient.map(publicProficient),
+    proficient: record.profile.proficient.map(ownerProficient),
     targets: record.profile.targets,
+  };
+}
+
+function ownerProficient(row: ProficientRow) {
+  return {
+    id: row.id,
+    language: row.language,
+    claimed_cefr: row.claimed_cefr,
+    verified: row.verified,
   };
 }
 

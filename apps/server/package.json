@@ -6,7 +6,8 @@
     "start": "node --env-file=../../.env --import tsx src/index.ts",
     "dev": "node --env-file=../../.env --import tsx --watch src/index.ts",
     "typecheck": "tsc --noEmit",
-    "migrate": "node --env-file=../../.env --import tsx src/db/migrate.ts"
+    "migrate": "node --env-file=../../.env --import tsx src/db/migrate.ts",
+    "seed": "node --env-file=../../.env --import tsx src/db/seed.ts"
   },
   "dependencies": {
     "express": "4.21.2",

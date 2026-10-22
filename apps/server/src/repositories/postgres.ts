@@ -5,6 +5,7 @@ import type {
   AccountRecord,
   AccountRepository,
   NewAccountInput,
+  NewCertificateInput,
   ProfileInput,
   UserRecord,
   UserRole,
@@ -214,6 +215,70 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
       };
     },
 
+    async findProficientLanguage(id) {
+      const result = await pool.query<ProficientRow & { user_id: string }>(
+        `SELECT id, user_id, language, claimed_cefr, verified, verified_cefr
+         FROM proficient_languages WHERE id = $1`,
+        [id],
+      );
+      const row = result.rows[0];
+      if (!row) {
+        return null;
+      }
+      return {
+        id: row.id,
+        user_id: row.user_id,
+        language: row.language,
+        claimed_cefr: row.claimed_cefr,
+        verified: row.verified,
+        verified_cefr: row.verified_cefr,
+      };
+    },
+
+    async createCertificateSubmission(input: NewCertificateInput) {
+      const id = randomUUID();
+      const inserted = await pool.query(
+        `INSERT INTO certificate_submissions (
+           id, user_id, proficient_language_id, exam, scores,
+           file_object_key, original_filename, media_type, size_bytes,
+           module_result, status, admin_cefr, reviewed_by
+         )
+         SELECT $1, $2, $3, $4, $5::jsonb, '', $6, $7, $8, $9::jsonb, 'pending', NULL, NULL
+         WHERE EXISTS (
+           SELECT 1 FROM proficient_languages WHERE id = $3 AND user_id = $2
+         )`,
+        [
+          id,
+          input.userId,
+          input.proficientLanguageId,
+          input.exam,
+          JSON.stringify(input.scores),
+          input.originalFilename,
+          input.mediaType,
+          input.sizeBytes,
+          JSON.stringify(input.moduleResult),
+        ],
+      );
+      if (inserted.rowCount !== 1) {
+        return null;
+      }
+      return {
+        id,
+        user_id: input.userId,
+        proficient_language_id: input.proficientLanguageId,
+        exam: input.exam,
+        scores: input.scores,
+        file_object_key: "",
+        original_filename: input.originalFilename,
+        media_type: input.mediaType,
+        size_bytes: input.sizeBytes,
+        module_result: input.moduleResult,
+        status: "pending",
+        admin_cefr: null,
+        reviewed_by: null,
+      };
+    },
+
     async saveProfile(userId, value) {
       const client = await pool.connect();
       try {
@@ -228,6 +293,11 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
         client.release();
       }
       return repository.getByUserId(userId);
+    },
+
+    async hasActiveMatch() {
+      // No match table until the match story, so nobody is in an active match.
+      return false;
     },
   };
 
@@ -250,16 +320,29 @@ async function saveProfileTransaction(
     await client.query("ROLLBACK");
     return false;
   }
-  await client.query("DELETE FROM proficient_languages WHERE user_id = $1", [userId]);
-  await client.query("DELETE FROM target_languages WHERE user_id = $1", [userId]);
+  const languages = value.proficient.map((row) => row.language);
+  await client.query(
+    `DELETE FROM proficient_languages
+     WHERE user_id = $1 AND NOT (language = ANY($2::text[]))`,
+    [userId, languages],
+  );
   for (const row of value.proficient) {
-    await client.query(
-      `INSERT INTO proficient_languages
-         (id, user_id, language, claimed_cefr, verified, verified_cefr)
-       VALUES ($1, $2, $3, $4, FALSE, NULL)`,
-      [randomUUID(), userId, row.language, row.claimed_cefr],
+    const kept = await client.query(
+      `UPDATE proficient_languages
+       SET claimed_cefr = $3
+       WHERE user_id = $1 AND language = $2`,
+      [userId, row.language, row.claimed_cefr],
     );
+    if (kept.rowCount === 0) {
+      await client.query(
+        `INSERT INTO proficient_languages
+           (id, user_id, language, claimed_cefr, verified, verified_cefr)
+         VALUES ($1, $2, $3, $4, FALSE, NULL)`,
+        [randomUUID(), userId, row.language, row.claimed_cefr],
+      );
+    }
   }
+  await client.query("DELETE FROM target_languages WHERE user_id = $1", [userId]);
   for (const language of value.targets) {
     await client.query(
       "INSERT INTO target_languages (user_id, language) VALUES ($1, $2)",

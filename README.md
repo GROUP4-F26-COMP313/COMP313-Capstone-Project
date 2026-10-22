@@ -39,13 +39,20 @@ Restart `npm run dev` after either env file changes. Ask the project owner for t
 
 ## Database
 
-Create the PostgreSQL database and set `DATABASE_URL` in the root `.env`. Then apply the SQL:
+Create the PostgreSQL database and set `DATABASE_URL` in the root `.env`. Then apply the schema. For local initiation, seed the Playwright learner accounts after migrate:
 
 ```bash
 npm run migrate
+npm run seed
 ```
 
-`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, and `003_user_role.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies `002_accounts.sql` and `003_user_role.sql`.
+`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, and `003_user_role.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies `002_accounts.sql` and `003_user_role.sql`. Migrate stays schema-only and does not insert these accounts.
+
+`npm run seed` applies only `apps/server/sql/seed_demo_accounts.sql`. It is for local initiation. Running it again does not duplicate users. The password for all three is `Sup3r-Secret!`, the same password the Playwright happy-path logins use. Display name is the username. Role is learner.
+
+- `ada.signup@example.com` / `AdaSignup`
+- `ada.email@example.com` / `AdaByEmail`
+- `ada.username@example.com` / `AdaByName`
 
 ## Run
 
@@ -61,9 +68,11 @@ The root `dev` script starts the server, then uses PowerShell to wait three seco
 
 ### Playwright
 
-Playwright does not start the app. Leave `npm run dev` running first. Tests open http://127.0.0.1:3000. `npm test` and `npm run test:e2e` both run that Playwright suite.
+Playwright does not start the app. Run `npm run dev` first. Tests open http://127.0.0.1:3000. `npm test` and `npm run test:e2e` both run that Playwright suite.
 
-The whole suite:
+A rejection test attempts the successful action and fails when the product blocks it. That red result is the failure on purpose. A passing test is only one whose success state is visible, including the duplicate-account alert.
+
+To test the whole suite:
 
 ```bash
 npm run test:e2e
@@ -71,15 +80,15 @@ npm run test:e2e
 
 `npx playwright test` is the same run.
 
-One file:
+To test one specific file:
 
 ```bash
 npx playwright test e2e/signup.spec.ts
 ```
 
-The other files are `e2e/signup-password.spec.ts`, `e2e/login.spec.ts`, `e2e/login-injection.spec.ts`, and `e2e/session.spec.ts`.
+Some other files, for example, are `e2e/signup-password.spec.ts`, `e2e/login.spec.ts`, `e2e/login-injection.spec.ts`, `e2e/session.spec.ts`, and `e2e/profile.spec.ts`.
 
-One test by title:
+To performe one test by title:
 
 ```bash
 npx playwright test -g "login by email"
@@ -111,7 +120,7 @@ One file:
 node --import tsx --test apps/server/test/accountRules.test.ts
 ```
 
-The test files are `accountRules.test.ts`, `adminGoogle.test.ts`, and `sessionBinding.test.ts`.
+The test files are `accountRules.test.ts`, `adminGoogle.test.ts`, `profile.test.ts`, and `sessionBinding.test.ts`.
 
 ## AI assistants
 

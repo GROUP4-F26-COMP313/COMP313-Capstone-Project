@@ -1,5 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 
+// A rejection test attempts the successful action and fails when the product
+// blocks it. That red result is the failure on purpose. A passing test is only
+// one whose success state is visible, including the duplicate-account alert.
+
 export const password = "Sup3r-Secret!";
 
 export function uniqueAccount(): { email: string; username: string } {
@@ -57,26 +61,4 @@ export async function expectProfile(page: Page, username: string) {
   }
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByText(username, { exact: true })).toBeVisible();
-}
-
-export async function expectRejected(page: Page, url: RegExp, message: string | RegExp) {
-  const alert = mainAlert(page);
-  await expect(alert).toHaveText(message);
-  await expect(page).toHaveURL(url);
-  await expect(page.getByRole("heading", { name: "Your profile" })).toHaveCount(0);
-}
-
-export async function guardPost(page: Page, path: "/api/session/signup" | "/api/session/login") {
-  let called = false;
-  await page.route(`**${path}`, async (route) => {
-    if (route.request().method() !== "POST") {
-      await route.continue();
-      return;
-    }
-    called = true;
-    await route.abort();
-  });
-  return () => {
-    expect(called, `POST ${path} was called`).toBe(false);
-  };
 }
