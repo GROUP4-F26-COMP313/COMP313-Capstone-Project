@@ -35,6 +35,8 @@ export interface NewCallSessionInput {
 export interface CallSessionRepository {
   create(input: NewCallSessionInput): Promise<CallSessionRecord>;
   find(id: string): Promise<CallSessionRecord | null>;
+  // Ended sessions the user took part in, newest first.
+  listEndedForUser(userId: string, limit: number): Promise<CallSessionRecord[]>;
   markConnected(id: string, path: CallPath): Promise<void>;
   markLeft(id: string, userId: string, leftAt: string): Promise<void>;
   finish(id: string, endedAt: string, earlyDropoff: boolean): Promise<void>;
@@ -82,6 +84,20 @@ export function createMemoryCallSessionRepository(): CallSessionRepository {
     async find(id) {
       const session = sessions.get(id);
       return session ? copy(session) : null;
+    },
+    async listEndedForUser(userId, limit) {
+      return [...sessions.values()]
+        .filter(
+          (session) =>
+            session.ended_at !== null &&
+            session.participants.some((row) => row.user_id === userId),
+        )
+        .sort(
+          (left, right) =>
+            right.started_at.localeCompare(left.started_at) || left.id.localeCompare(right.id),
+        )
+        .slice(0, limit)
+        .map(copy);
     },
     async markConnected(id, path) {
       const session = open(id);
@@ -155,6 +171,25 @@ export function createPostgresCallSessionRepository(pool: Pool): CallSessionRepo
     },
     async find(id) {
       return findSession(pool, id);
+    },
+    async listEndedForUser(userId, limit) {
+      const ids = await pool.query<{ id: string }>(
+        `SELECT s.id
+         FROM call_sessions s
+         JOIN call_participants p ON p.session_id = s.id
+         WHERE p.user_id = $1 AND s.ended_at IS NOT NULL
+         ORDER BY s.started_at DESC, s.id
+         LIMIT $2`,
+        [userId, limit],
+      );
+      const sessions: CallSessionRecord[] = [];
+      for (const row of ids.rows) {
+        const session = await findSession(pool, row.id);
+        if (session) {
+          sessions.push(session);
+        }
+      }
+      return sessions;
     },
     async markConnected(id, path) {
       await pool.query(

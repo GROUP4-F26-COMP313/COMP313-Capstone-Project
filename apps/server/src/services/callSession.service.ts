@@ -5,7 +5,7 @@ import type {
   CallSessionRecord,
   CallSessionRepository,
 } from "../repositories/callSession.repository";
-import type { AccountRepository } from "../types";
+import type { AccountRecord, AccountRepository } from "../types";
 
 // Records call session metadata (FR-009). This is not the login session in
 // session.service.ts.
@@ -31,6 +31,14 @@ const PARTICIPANT_LIMITS: Record<CallKind, { min: number; max: number }> = {
 
 const CALL_PATHS: readonly CallPath[] = ["direct", "relay"];
 
+// GET /sessions returns at most this many of the caller's most recent calls.
+export const HISTORY_LIMIT = 50;
+
+export interface CallHistoryItem {
+  session: CallSessionRecord;
+  partners: AccountRecord[];
+}
+
 export interface StartCallInput {
   kind: CallKind;
   participants: { userId: string; queuedAt?: string | null }[];
@@ -51,6 +59,27 @@ export function createCallSessionService(
   return {
     find(sessionId: string): Promise<CallSessionRecord | null> {
       return calls.find(sessionId);
+    },
+
+    // The caller's own ended calls (NFR-013: never another user's history).
+    // Calls that never connected are included; the client labels them.
+    async history(userId: string): Promise<CallHistoryItem[]> {
+      const sessions = await calls.listEndedForUser(userId, HISTORY_LIMIT);
+      const items: CallHistoryItem[] = [];
+      for (const session of sessions) {
+        const partners: AccountRecord[] = [];
+        for (const row of session.participants) {
+          if (row.user_id === userId) {
+            continue;
+          }
+          const partner = await accounts.getByUserId(row.user_id);
+          if (partner) {
+            partners.push(partner);
+          }
+        }
+        items.push({ session, partners });
+      }
+      return items;
     },
 
     async start(input: StartCallInput, at: Date = new Date()): Promise<CallSessionRecord> {
