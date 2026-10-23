@@ -20,7 +20,7 @@ export default function SignInPage() {
     fetch("/api/profile", { credentials: "include" })
       .then((response) => {
         if (!ignore && response.ok) {
-          router.replace("/profile");
+          router.replace("/dashboard");
         }
       })
       .catch(() => {});
@@ -58,7 +58,7 @@ export default function SignInPage() {
             user?: { email?: unknown };
           } | null;
           rememberAccountEmail(body?.user?.email);
-          router.push("/profile");
+          router.replace("/dashboard");
         },
       });
       buttonRef.current.replaceChildren();
@@ -103,7 +103,7 @@ export default function SignInPage() {
         return;
       }
       rememberAccountEmail(body?.user?.email);
-      router.push("/profile");
+      router.replace("/dashboard");
     } catch {
       setError("Email, username, or password is incorrect.");
     } finally {
