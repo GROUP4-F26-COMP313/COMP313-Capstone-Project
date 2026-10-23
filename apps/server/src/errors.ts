@@ -1,5 +1,3 @@
-import type { Response } from "express";
-
 export type AccountConflictField = "email" | "username" | "google_subject";
 
 export class AccountConflictError extends Error {
@@ -14,16 +12,19 @@ export class AccountConflictError extends Error {
   }
 }
 
-export function sendError(
-  res: Response,
-  status: number,
-  errorCode: string,
-  message: string,
-): void {
-  const requestId = res.locals.requestId;
-  res.status(status).json({
-    error_code: errorCode,
-    message,
-    request_id: typeof requestId === "string" ? requestId : "",
-  });
+export type ApplicationErrorCode =
+  | "VALIDATION_ERROR"
+  | "INVALID_CREDENTIALS"
+  | "INVALID_TOKEN"
+  | "ADMIN_GOOGLE_FORBIDDEN"
+  | "CONFLICT"
+  | "UNAUTHENTICATED"
+  | "EMAIL_TAKEN"
+  | "USERNAME_TAKEN";
+
+export class ApplicationError extends Error {
+  constructor(readonly code: ApplicationErrorCode, message: string) {
+    super(message);
+    this.name = "ApplicationError";
+  }
 }

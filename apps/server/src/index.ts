@@ -1,6 +1,6 @@
 import { createApp } from "./app";
 import { createPool } from "./db/pool";
-import { verifyGoogleIdToken } from "./googleVerify";
+import { verifyGoogleIdToken } from "./utils/googleVerify";
 import { createPostgresRepository } from "./repositories/postgres";
 
 const sessionSecret = process.env.SESSION_SECRET;

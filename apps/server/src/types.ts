@@ -1,4 +1,4 @@
-import type { CefrLevel, LanguageTag } from "./languages";
+import type { CefrLevel, LanguageTag } from "./utils/languages";
 
 export type UserRole = "learner" | "admin";
 

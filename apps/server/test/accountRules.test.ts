@@ -8,8 +8,8 @@ import {
 } from "../../client/lib/accountRules";
 import { createApp } from "../src/app";
 import { createMemoryRepository, type MemoryRepository } from "../src/repositories/memory";
-import { COOKIE_NAME, cookieValue } from "../src/sessionCookie";
-import { PASSWORD_MESSAGE } from "../src/validateAccount";
+import { COOKIE_NAME, cookieValue } from "../src/utils/sessionCookie";
+import { PASSWORD_MESSAGE } from "../src/utils/validateAccount";
 
 const SECRET = "test-session-secret";
 const LOGIN_MESSAGE = "Enter a valid email or username.";
