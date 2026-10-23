@@ -1,3 +1,4 @@
+import type { CertificateScores, ExamId, ModuleResult } from "./utils/cefrModule";
 import type { CefrLevel, LanguageTag } from "./utils/languages";
 
 export type UserRole = "learner" | "admin";
@@ -53,6 +54,39 @@ export interface ProfileInput {
   targets: LanguageTag[];
 }
 
+export interface OwnedProficientRow extends ProficientRow {
+  user_id: string;
+}
+
+export type CertificateStatus = "pending" | "approved" | "rejected";
+
+export interface CertificateSubmission {
+  id: string;
+  user_id: string;
+  proficient_language_id: string;
+  exam: ExamId;
+  scores: CertificateScores;
+  file_object_key: string;
+  original_filename: string;
+  media_type: string;
+  size_bytes: number;
+  module_result: ModuleResult;
+  status: CertificateStatus;
+  admin_cefr: CefrLevel | null;
+  reviewed_by: string | null;
+}
+
+export interface NewCertificateInput {
+  userId: string;
+  proficientLanguageId: string;
+  exam: ExamId;
+  scores: CertificateScores;
+  originalFilename: string;
+  mediaType: string;
+  sizeBytes: number;
+  moduleResult: ModuleResult;
+}
+
 export interface AccountRepository {
   findUserByEmail(email: string): Promise<UserRecord | null>;
   findUserByUsername(username: string): Promise<UserRecord | null>;
@@ -62,6 +96,9 @@ export interface AccountRepository {
   setUsername(userId: string, username: string): Promise<AccountRecord | null>;
   getByUserId(userId: string): Promise<AccountRecord | null>;
   saveProfile(userId: string, value: ProfileInput): Promise<AccountRecord | null>;
+  findProficientLanguage(id: string): Promise<OwnedProficientRow | null>;
+  createCertificateSubmission(input: NewCertificateInput): Promise<CertificateSubmission | null>;
+  hasActiveMatch(userId: string, otherUserId: string): Promise<boolean>;
 }
 
 export interface GoogleIdentity {

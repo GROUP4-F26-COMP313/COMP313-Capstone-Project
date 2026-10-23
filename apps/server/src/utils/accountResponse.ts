@@ -34,13 +34,31 @@ export function editableProfile(record: AccountRecord) {
     username: record.user.username,
     native_language: record.profile.native_language,
     introduction: record.profile.introduction,
-    proficient: record.profile.proficient.map(publicProficient),
+    proficient: record.profile.proficient.map(ownerProficient),
     targets: record.profile.targets,
   };
 }
 
 function publicProficient(row: ProficientRow) {
   return {
+    language: row.language,
+    claimed_cefr: row.claimed_cefr,
+    verified: row.verified,
+  };
+}
+
+export function partnerCard(record: AccountRecord) {
+  return {
+    display_name: record.user.display_name,
+    native_language: record.profile.native_language,
+    proficient: record.profile.proficient.map(publicProficient),
+    targets: record.profile.targets,
+  };
+}
+
+function ownerProficient(row: ProficientRow) {
+  return {
+    id: row.id,
     language: row.language,
     claimed_cefr: row.claimed_cefr,
     verified: row.verified,

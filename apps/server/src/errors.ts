@@ -25,7 +25,10 @@ export type ApplicationErrorCode =
   | "SOCKET_REQUIRED"
   | "PROFILE_REQUIRED"
   | "BANNED"
-  | "QUEUE_OWNER_REQUIRED";
+  | "QUEUE_OWNER_REQUIRED"
+  | "NOT_FOUND"
+  | "USER_NOT_FOUND"
+  | "NOT_A_MATCH";
 
 export class ApplicationError extends Error {
   constructor(readonly code: ApplicationErrorCode, message: string) {

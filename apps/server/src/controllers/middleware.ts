@@ -18,6 +18,9 @@ const APPLICATION_ERROR_STATUS: Record<ApplicationErrorCode, number> = {
   PROFILE_REQUIRED: 403,
   BANNED: 403,
   QUEUE_OWNER_REQUIRED: 403,
+  NOT_FOUND: 404,
+  USER_NOT_FOUND: 404,
+  NOT_A_MATCH: 403,
 };
 
 export function assignRequestId(_req: Request, res: Response, next: NextFunction): void {

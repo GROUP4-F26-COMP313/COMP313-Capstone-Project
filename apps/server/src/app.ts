@@ -2,10 +2,12 @@ import express from "express";
 import { createServer as createHttpServer } from "node:http";
 import { createAuthController } from "./controllers/auth.controller";
 import { assignRequestId, createRequireSession, handleError } from "./controllers/middleware";
+import { createCertificateController } from "./controllers/certificate.controller";
 import { createProfileController } from "./controllers/profile.controller";
 import { createQueueController } from "./controllers/queue.controller";
 import { attachQueueSocket } from "./controllers/queue.socket";
 import { createAuthService } from "./services/auth.service";
+import { createCertificateService } from "./services/certificate.service";
 import { createProfileService } from "./services/profile.service";
 import { createSessionService } from "./services/session.service";
 import { createQueueService } from "./services/queue.service";
@@ -37,6 +39,7 @@ function createApplication({ repository, verifyIdToken, sessionSecret }: CreateA
   const queueService = createQueueService(createQueueRepository());
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);
+  const certificate = createCertificateController(createCertificateService(repository));
   const queue = createQueueController(queueService);
   const requireSession = createRequireSession(sessionService);
 
@@ -50,6 +53,8 @@ function createApplication({ repository, verifyIdToken, sessionSecret }: CreateA
   app.post("/session/logout", queue.logout, auth.logout);
   app.get("/profile", requireSession, profile.getProfile);
   app.put("/profile", requireSession, profile.saveProfile);
+  app.post("/proficient-languages/:id/certificates", requireSession, certificate.submit);
+  app.get("/partners/:username/profile", requireSession, profile.getPartnerProfile);
   app.get("/queue", requireSession, queue.get);
   app.post("/queue", requireSession, queue.join);
   app.delete("/queue", requireSession, queue.leave);

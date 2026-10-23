@@ -19,8 +19,8 @@ Common error body:
 | Status | When |
 |--------|------|
 | 401 | No usable session |
-| 403 | Signed in, action refused (guidelines, ban, not a participant, not an admin), or Google sign-in for an admin account |
-| 404 | The caller's own resource does not exist |
+| 403 | Signed in, action refused (guidelines, ban, not a participant, not a matched partner, not an admin), or Google sign-in for an admin account |
+| 404 | The named resource does not exist |
 | 409 | Conflict with current state |
 | 422 | Body failed validation |
 | 502 | TurboScribe failed after the file was already kept |
@@ -103,7 +103,7 @@ Clears the cookie and invalidates that cookie value, including when the session 
 
 **Auth:** session. **Implements:** FR-002.
 
-Returns the signed-in caller's profile using the same fields as `PUT /profile`, plus read-only `display_name`, `username`, and `verified` on each proficient language. `display_name` is the username. `username` is null until a Google-created account saves one. `verified` stays false until a later certificate approval. There is no public profile-by-id route.
+Returns the signed-in caller's profile using the same fields as `PUT /profile`, plus read-only `display_name`, `username`, and on each proficient language an `id` and `verified`. `id` is that proficient language row's id. `display_name` is the username. `username` is null until a Google-created account saves one. `verified` stays false until a later certificate approval. There is no public profile-by-id route. A matched partner may see that partner's card from `GET /partners/{username}/profile`. The partner card does not include proficient row ids.
 
 | Status | Condition |
 |--------|-----------|
@@ -118,15 +118,39 @@ Returns the signed-in caller's profile using the same fields as `PUT /profile`, 
 |-------|------|----------|-------------|
 | `native_language` | string | Yes | One BCP 47 tag |
 | `introduction` | string | No | 0–500 characters |
-| `proficient` | array | Yes | Each item: `language`, `claimed_cefr` in A1–C2. At least one row is not required. |
+| `proficient` | array | Yes | Each item: `language`, `claimed_cefr` in A1–C2. At least one row is required. |
 | `targets` | array of language tags | Yes | May be empty. Duplicates rejected. |
 
-Language tags in this demo slice are `en`, `es`, and `fr`. A `verified` value sent by the client is ignored.
+Language tags in this demo slice are `en`, `es`, and `fr`. A `verified` value sent by the client is ignored. Saving again keeps `verified` and `verified_cefr` for a language this user already has, so an approved language stays approved. A language that is not already stored is unverified.
 
 | Status | Condition |
 |--------|-----------|
-| 200 | Profile saved. Body matches `GET /profile`. Each proficient row has `verified` false. |
-| 422 | More than one native language, unknown CEFR, duplicate language, tag outside `en`/`es`/`fr`, or introduction too long |
+| 200 | Profile saved. Body matches `GET /profile`. A new proficient language is unverified. A language the user already had keeps its stored `verified` and `verified_cefr`. |
+| 422 | Missing native language, no proficient language, more than one native language, unknown CEFR, duplicate language, tag outside `en`/`es`/`fr`, or introduction too long. The stored profile is unchanged. |
+
+### GET /partners/{username}/profile
+
+**Purpose:** Return the partner card for a popup. This is not a public profile page, and there is no `/profile/{id}` route.
+**Auth:** session. The caller must be in an active match with the user named by `username`. Lookup uses the existing username lookup and ignores case. Anyone who is not that matched partner is rejected. No HTTP route creates a match.
+**Implements:** FR-006.
+
+There is no match table yet. Until the match story records an active pair, Postgres answers `hasActiveMatch` with false, so a signed-in caller who names a real user receives 403.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `display_name` | string | The partner's display name. |
+| `native_language` | string or null | `en`, `es`, or `fr` when set. |
+| `proficient` | array | Each item has `language`, `claimed_cefr`, and `verified`. |
+| `targets` | array of language tags | May be empty. Tags are `en`, `es`, or `fr`. |
+
+The body does not include email, password hash, Google subject, weight, misconduct, ban fields, introduction, username, or `verified_cefr`.
+
+| Status | Condition |
+|--------|-----------|
+| 200 | The caller is in an active match with that user. Public fields only. |
+| 401 | Missing or expired session. |
+| 403 | Signed in, but not in an active match with that user. `error_code` is `NOT_A_MATCH`. The message does not include the other profile. The body is the common error body. |
+| 404 | That username does not exist. `error_code` is `USER_NOT_FOUND`. The message is generic and the body does not include a profile. |
 
 ### POST /proficient-languages/{id}/certificates
 

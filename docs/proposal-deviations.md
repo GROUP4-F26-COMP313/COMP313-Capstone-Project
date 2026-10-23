@@ -57,3 +57,11 @@ Each entry records the date, what the proposal said, what the build does instead
 **Build instead.** Sign-up and Google sign-in create learners only. A client cannot choose `admin`. An existing admin who presents a Google token for that email gets 403 `ADMIN_GOOGLE_FORBIDDEN`, no session cookie, and no change to `google_subject`. Admin provisioning is not part of this story.
 
 **Decided by.** Recorded 2026-10-21 while implementing story 1.3.
+
+## 2026-10-22 — A matched partner may see the partner card
+
+**Proposal.** A user cannot read or modify another user's profile, reports, blocks, session history, or reputation.
+
+**Build instead.** A matched partner may see a popup card with that partner's display name, native language, proficient languages with claimed CEFR, a verified checkmark when verified is true, and target languages. Other users still cannot read another user's profile. There is no public profile page.
+
+**Decided by.** Recorded 2026-10-22 while implementing story 2.3.
