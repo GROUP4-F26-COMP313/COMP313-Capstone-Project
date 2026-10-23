@@ -1,5 +1,5 @@
 import { isCefrLevel, isLanguageTag } from "./languages";
-import type { ProfileInput } from "./types";
+import type { ProfileInput } from "../types";
 
 const MAX_INTRODUCTION = 500;
 

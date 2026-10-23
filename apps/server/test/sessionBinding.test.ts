@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { createApp } from "../src/app";
 import { createMemoryRepository, type MemoryRepository } from "../src/repositories/memory";
-import { COOKIE_NAME, cookieValue, readSession, signSession } from "../src/sessionCookie";
+import { COOKIE_NAME, cookieValue, readSession, signSession } from "../src/utils/sessionCookie";
 import type { GoogleIdentity } from "../src/types";
 
 const SECRET = "test-session-secret";

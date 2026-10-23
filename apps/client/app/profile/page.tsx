@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import ProfileForm from "@/components/ProfileForm";
 import UsernameForm from "@/components/UsernameForm";
 import { clearGoogleClientCredential, forgetAccountEmail, knownAccountEmail } from "@/lib/googleSession";
@@ -56,9 +57,12 @@ export default function ProfilePage() {
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-12">
       <div className="mb-6 flex items-center justify-between gap-4">
-        <a href="/" className="font-serif text-3xl tracking-tight no-underline">
+        <Link href="/dashboard" className="font-serif text-3xl tracking-tight no-underline">
           HolaThere
-        </a>
+        </Link>
+        <Link href="/dashboard" className="ml-auto rounded-full border border-[#e3d7c6] px-4 py-2">
+          Dashboard
+        </Link>
         <button
           className="rounded-full border border-[#e3d7c6] bg-transparent px-4 py-2"
           type="button"
