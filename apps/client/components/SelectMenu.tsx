@@ -89,7 +89,7 @@ export default function SelectMenu({ id, labelId, label, value, options, onChang
     <div
       ref={wrapperRef}
       className={`select-menu ${compact ? "select-menu-compact" : ""} ${open ? "is-open" : ""} ${above ? "opens-above" : ""}`}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     >
       <button
         id={id}

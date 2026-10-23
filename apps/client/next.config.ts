@@ -1,10 +1,13 @@
 import type { NextConfig } from "next";
+import { networkInterfaces } from "node:os";
 
 const apiUrl = process.env.API_URL || "http://127.0.0.1:4000";
+const localAddresses = Object.values(networkInterfaces()).flatMap(addresses =>
+  (addresses ?? []).filter(address => address.family === "IPv4" && !address.internal).map(address => address.address),
+);
 
 const nextConfig: NextConfig = {
-  // Playwright uses 127.0.0.1. Dev resources are otherwise blocked for that host.
-  allowedDevOrigins: ["127.0.0.1"],
+  allowedDevOrigins: ["127.0.0.1", ...localAddresses],
   async rewrites() {
     return [
       {

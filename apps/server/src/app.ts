@@ -18,6 +18,7 @@ import {
   createMemoryCallSessionRepository,
   type CallSessionRepository,
 } from "./repositories/callSession.repository";
+import { createMatchRepository } from "./repositories/match.repository";
 import type { AccountRepository, GoogleIdentity } from "./types";
 
 interface CreateAppOptions {
@@ -48,8 +49,9 @@ function createApplication({
   const app = express();
   const authService = createAuthService({ repository, verifyIdToken });
   const sessionService = createSessionService(repository, sessionSecret);
-  const profileService = createProfileService(repository);
-  const queueService = createQueueService(createQueueRepository());
+  const matches = createMatchRepository();
+  const profileService = createProfileService(repository, matches);
+  const queueService = createQueueService(createQueueRepository(), matches);
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);
   const certificate = createCertificateController(createCertificateService(repository));
@@ -73,6 +75,7 @@ function createApplication({
   app.post("/queue", requireSession, queue.join);
   app.delete("/queue", requireSession, queue.leave);
   app.get("/sessions", requireSession, callSession.history);
+  app.delete("/match", requireSession, queue.endMatch);
 
   app.use(handleError);
   return { app, sessionService, queueService };

@@ -43,7 +43,7 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 - Profile: one native language, many proficient languages with a self-claimed CEFR level, many target languages, short introduction.
 - Certificate upload for IELTS, CELPIP, and TOEFL, a CEFR translation module, and admin approval before a verified checkmark.
 - Community guidelines, including CEFR descriptions and the recording disclosure, accepted before the first match and again when a new version is published.
-- Find Partner queue. Unlimited wait. Mutual language match for 60 seconds, then one-way. FIFO. No estimated wait.
+- Find Partner queue. Unlimited wait. Mutual language matching for the entire wait. Multiple checked target languages. FIFO. No estimated wait.
 - One-to-one video, direct path or TURN relay, a notice of which path is in use, mute, and hang-up.
 - Session metadata without media.
 - A one-minute rolling recording buffer that is deleted when the call ends.
@@ -117,8 +117,7 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 - When a learner saves one native language, one or more proficient languages, and any number of target languages, the system shall store that profile.
 - When a learner has not accepted the current guidelines, the system shall refuse Find Partner.
 - When a learner taps Find Partner, the system shall treat them as free and place them in the queue.
-- While a learner has waited under 60 seconds, the system shall offer only a mutual language match.
-- When 60 seconds pass without a match, the system shall also offer a one-way match.
+- While a learner waits, the system shall offer only a mutual language match using the target languages checked for that queue attempt.
 - When several people fit, the system shall choose the one who has been waiting longest.
 - When a queue match is made, the system shall show the partner card and start connecting the call without a second accept or reject step.
 - When a direct path fails, the system shall relay the call and tell both people which path is in use.
@@ -157,7 +156,7 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 **FR-002: Profile**
 - **Inputs:** Exactly one `native_language`. One or more proficient rows, each with a language and a claimed CEFR of A1, A2, B1, B2, C1, or C2. Zero or more target languages. Optional introduction of at most 500 characters.
 - **Preconditions:** Signed in.
-- **Behavior:** The system shall save the profile. A proficient language's `verified` flag shall stay false until FR-013 approval. The native language shall not require a certificate. All target languages shall be active for every later queue entry. The display name shall be the username.
+- **Behavior:** The system shall save the profile. A proficient language's `verified` flag shall stay false until FR-013 approval. The native language shall not require a certificate. Saved target languages shall be available to check for each queue attempt. At least one must be checked. The display name shall be the username.
 - **Outputs / side effects:** Profile, ProficientLanguage, and TargetLanguage rows replaced by the submitted set.
 - **Error cases:**
   - If the native language is missing, no proficient language is sent, more than one native language is sent, a CEFR value is unknown, or the introduction exceeds 500 characters: 422. The previous profile is left unchanged.
@@ -187,11 +186,11 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 - **Priority:** Must
 - **Linked AC:** AC-004
 
-**FR-005: Match mutual, then one-way, FIFO**
+**FR-005: Mutual matchmaking, FIFO**
 - **Inputs:** Open queue entries.
 - **Preconditions:** Iteration 1 ignores weight. Language rules in `domain.md` apply.
-- **Behavior:** While an entry is younger than 60 seconds, the system shall pair it only with a mutual match. At 60 seconds the system shall send `queue.mode_changed` and shall also allow a one-way match. Among legal candidates the system shall choose the one waiting longest. A user shall be in at most one open match. The pair shall not get an accept or reject step.
-- **Outputs / side effects:** CallSession of kind `queue` with two participants. `match.ready` to both, without `displayed_score` and without `negative_tags`.
+- **Behavior:** The system shall pair users only when each offers at least one target language checked by the other for this attempt. This rule shall never relax with waiting time. Among legal candidates the system shall choose the one waiting longest. A user shall be in at most one open match. The pair shall not get an accept or reject step. See `matchmaking.md` for the agreed prototype scope.
+- **Outputs / side effects:** One in-memory active match with two participants. `match.ready` to both owning sockets, without `displayed_score` and without `negative_tags`. Durable CallSession records belong to FR-007 and FR-009.
 - **Error cases:**
   - If no candidate exists: the entry stays open.
 - **Priority:** Must
@@ -429,8 +428,8 @@ No uptime percentage was given. None is invented here.
 
 | ID | Rule | Source |
 |----|------|--------|
-| BR-001 | Offer set = native language plus every proficient language, verified or not. Want set = every target language. | Intake |
-| BR-002 | Mutual match for the first 60 seconds of a queue entry, then one-way as well. | Intake |
+| BR-001 | Offer set = native language plus every proficient language, verified or not. Want set = target languages checked for the current queue attempt. | Intake |
+| BR-002 | Mutual match for the entire wait; no one-way fallback. | Owner decision, `matchmaking.md` |
 | BR-003 | FIFO among legal candidates. | Intake |
 | BR-004 | Weight starts at 70. Clamp 0–100 after every change. | Intake |
 | BR-005 | Rating delta = −10 + 4 × rating. Grid: 0 → −10, 0.5 → −8, 1 → −6, 1.5 → −4, 2 → −2, 2.5 → 0, 3 → +2, 3.5 → +4, 4 → +6, 4.5 → +8, 5 → +10. | D-002 |
@@ -449,7 +448,7 @@ No uptime percentage was given. None is invented here.
 |------|-------------------|
 | Queue has nobody else | Entry stays. No timeout. No estimated wait. |
 | Mutual candidate appears at 59 seconds | Mutual match. Mode does not need to change. |
-| Only a one-way candidate exists at 30 seconds | No match yet. |
+| Only a one-way candidate exists at any wait length | No match; keep waiting. |
 | Both people hang up in the same second | One session end. Metadata has one duration. |
 | Reconnect creates a new session id | A later Report stores both user ids. Admin can see those users across session ids. |
 | Review is stars and positive tags only | Weight changes. Buffer deleted. Misconduct count unchanged. |
@@ -480,7 +479,7 @@ No uptime percentage was given. None is invented here.
 
 - **Given** a signed-in user
 - **When** they save one native language, two proficient languages, and two targets
-- **Then** all of those rows are stored and both targets are active
+- **Then** all of those rows are stored and both targets are available to check for a queue attempt
 - **And** both proficient languages have `verified` false
 
 **AC-003** | Links to: FR-003 | Priority: P0
@@ -500,7 +499,7 @@ No uptime percentage was given. None is invented here.
 - **Given** user A wants a language B offers, and B wants a language A offers, and a third user who only satisfies one direction has been waiting longer
 - **When** A has been in the queue for 20 seconds
 - **Then** A is paired with B
-- **And** after 60 seconds without a mutual candidate, A may be paired with the one-way user who has waited longest
+- **And** after 60 seconds or longer, a one-way candidate remains ineligible
 
 **AC-006** | Links to: FR-005, FR-006 | Priority: P0
 

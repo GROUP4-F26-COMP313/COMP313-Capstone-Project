@@ -25,7 +25,6 @@ function languageName(tag: string | null) {
 
 export default function Dashboard({ profile }: { profile: EditableProfile }) {
   const router = useRouter();
-  const [language, setLanguage] = useState<string>(profile.targets[0] ?? "");
   const [range, setRange] = useState("week");
   const [promptIndex, setPromptIndex] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -110,7 +109,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
           {logoutError && <p className="dashboard-error" role="alert">{logoutError}</p>}
 
           <div className="dashboard-grid">
-            <QueuePanel profile={profile} language={language} onLanguageChange={setLanguage} options={targetOptions} />
+            <QueuePanel profile={profile} options={targetOptions} />
 
             <section className="activity-card card" aria-labelledby="activity-title">
               <div className="card-heading">
@@ -161,6 +160,8 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
         <span className="eyebrow">YOUR SPACE</span><h2>A little help getting started.</h2>
         <p>Use Edit profile to update the languages you speak and want to practice. Your saved target languages appear in the practice selector.</p>
         <p className="dialog-muted">Partner matching is coming soon. Speaking time shows N/A until it’s available. Your past conversations appear under Recent conversations.</p>
+        <p>Use Edit profile to update the languages you speak and want to practice. Check the saved target languages you want to practice, then join the queue. We match you when you both speak a language the other selected.</p>
+        <p className="dialog-muted">You can leave the queue or an active match at any time. Speaking time and conversation history show N/A until they’re available.</p>
         <button className="join-button dialog-action" onClick={() => setHelpOpen(false)}>Got it<DashboardIcon name="check" size={17} /></button>
       </dialog>
     </div>

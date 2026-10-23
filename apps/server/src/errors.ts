@@ -26,6 +26,7 @@ export type ApplicationErrorCode =
   | "PROFILE_REQUIRED"
   | "BANNED"
   | "QUEUE_OWNER_REQUIRED"
+  | "MATCH_OWNER_REQUIRED"
   | "NOT_FOUND"
   | "USER_NOT_FOUND"
   | "NOT_A_MATCH";

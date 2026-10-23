@@ -12,7 +12,16 @@ export function createQueueController(queueService: QueueService) {
     },
     join(req: Request, res: Response, next: NextFunction) {
       try {
-        queueService.join(res.locals.account as AccountRecord, req.body?.connection_id, req.body?.target_language);
+        queueService.join(res.locals.account as AccountRecord, req.body?.connection_id, req.body?.target_languages);
+        res.status(204).end();
+      } catch (error) {
+        next(error);
+      }
+    },
+    endMatch(req: Request, res: Response, next: NextFunction) {
+      try {
+        const account = res.locals.account as AccountRecord;
+        queueService.endMatch(account.user.id, req.body?.connection_id);
         res.status(204).end();
       } catch (error) {
         next(error);
