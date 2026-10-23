@@ -56,7 +56,7 @@ function RoomCountdown() {
         <span className="match-room-icon" aria-hidden="true"><DashboardIcon name={remaining > 0 ? "video" : "check"} size={18} /></span>
         <div><strong>{remaining > 0 ? `Joining room in ${remaining}…` : "Room preview ready"}</strong><span>Preview only · no call will start</span></div>
       </div>
-      <div className="match-room-track" aria-hidden="true"><span style={{ width: `${((3 - remaining) / 3) * 100}%` }} /></div>
+      <div className="match-room-track" aria-hidden="true"><span /></div>
     </div>
   );
 }
