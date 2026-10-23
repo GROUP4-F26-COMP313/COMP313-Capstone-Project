@@ -5,7 +5,7 @@ HolaThere is a prototype for a live two-person language practice conversation. T
 ## Prerequisites
 
 - Node.js and npm. The package files do not set an `engines` field. Use a current Node.js and npm.
-- PostgreSQL. Create the database yourself. This repository has no Docker Compose file.
+- PostgreSQL is part of the local setup. [Setting up PostgreSQL](docs/postgresql-setup.md) walks through the download, a default install, starting the server, and creating the `holathere` database and its tables in pgAdmin.
 - The secret values for the env files. Contact the project owner for those values.
 
 ## Install
