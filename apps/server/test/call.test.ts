@@ -74,6 +74,9 @@ test("camera and mic status reaches only the partner and invalid state is reject
   f.calls.media("ada", "ada-tab", { ...f.data, audio: true, video: false });
   assert.deepEqual(f.sent, [{ to: "bea-tab", name: "call.media", data: { ...f.data, audio: true, video: false } }]);
   assert.throws(() => f.calls.media("ada", "ada-tab", { ...f.data, audio: "yes", video: true }));
+  f.calls.media("ada", "ada-tab", { ...f.data, audio: true, video: true, sharing: true });
+  assert.deepEqual(f.sent[1].data, { ...f.data, audio: true, video: true, sharing: true });
+  assert.throws(() => f.calls.media("ada", "ada-tab", { ...f.data, audio: true, video: true, sharing: "yes" }));
 });
 
 test("a brief loss preserves the match and recovery cancels its deadline", t => {

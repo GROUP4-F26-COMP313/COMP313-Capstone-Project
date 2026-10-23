@@ -7,14 +7,18 @@ import { usePeerCall } from "@/lib/usePeerCall";
 import DashboardIcon from "./DashboardIcon";
 import "./call.css";
 
-function CallIcon({ kind, off = false }: { kind: "audio" | "video" | "hangup"; off?: boolean }) {
+function CallIcon({ kind, off = false }: { kind: "audio" | "video" | "hangup" | "flip" | "screen"; off?: boolean }) {
   return <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {kind === "audio" ? <><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></> : kind === "video" ? <><rect x="3" y="5" width="12" height="14" rx="3" /><path d="m15 10 6-4v12l-6-4" /></> : <path d="M3 16c-1-1-1-4 0-5 5-5 13-5 18 0 1 1 1 4 0 5l-5-2v-3a13 13 0 0 0-8 0v3Z" />}
+    {kind === "audio" && <><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8" /></>}
+    {kind === "video" && <><rect x="3" y="5" width="12" height="14" rx="3" /><path d="m15 10 6-4v12l-6-4" /></>}
+    {kind === "hangup" && <path d="M3 16c-1-1-1-4 0-5 5-5 13-5 18 0 1 1 1 4 0 5l-5-2v-3a13 13 0 0 0-8 0v3Z" />}
+    {kind === "flip" && <><path d="M4 8a8 8 0 0 1 13-3l3 3m0-5v5h-5M20 16a8 8 0 0 1-13 3l-3-3m0 5v-5h5" /><circle cx="12" cy="12" r="3" /></>}
+    {kind === "screen" && <><rect x="2" y="3" width="20" height="14" rx="2" /><path d="M8 21h8m-4-4v4m0-8V7m-3 3 3-3 3 3" /></>}
     {off && <path d="m3 3 18 18" strokeWidth="2.2" />}
   </svg>;
 }
 
-function Video({ stream, local = false, label }: { stream: MediaStream | null; local?: boolean; label: string }) {
+function Video({ stream, local = false, mirrored = false, label }: { stream: MediaStream | null; local?: boolean; mirrored?: boolean; label: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
@@ -25,7 +29,7 @@ function Video({ stream, local = false, label }: { stream: MediaStream | null; l
     void element.play().then(() => { if (active) setBlocked(false); }).catch(() => { if (active) setBlocked(true); });
     return () => { active = false; element.srcObject = null; };
   }, [stream]);
-  return <><video ref={video} autoPlay playsInline muted={local} className={local ? "is-local" : ""} aria-label={label} />{blocked && <button className="call-play" type="button" onClick={() => { void video.current?.play().then(() => setBlocked(false)).catch(() => {}); }}>Tap to play</button>}</>;
+  return <><video ref={video} autoPlay playsInline muted={local} className={mirrored ? "is-mirrored" : ""} aria-label={label} />{blocked && <button className="call-play" type="button" onClick={() => { void video.current?.play().then(() => setBlocked(false)).catch(() => {}); }}>Tap to play</button>}</>;
 }
 
 export default function CallSession({ match, socket, displayName, onDismiss }: {
@@ -50,7 +54,9 @@ export default function CallSession({ match, socket, displayName, onDismiss }: {
 
   const controls = <div className="call-controls" aria-label="Call controls">
     <button type="button" className={!call.localMedia.audio ? "is-off" : ""} aria-label={call.localMedia.audio ? "Mute microphone" : "Unmute microphone"} aria-pressed={!call.localMedia.audio} onClick={() => call.toggle("audio")}><CallIcon kind="audio" off={!call.localMedia.audio} /><span>{call.localMedia.audio ? "Mute" : "Unmute"}</span></button>
-    <button type="button" className={!call.localMedia.video ? "is-off" : ""} aria-label={call.localMedia.video ? "Turn camera off" : "Turn camera on"} aria-pressed={!call.localMedia.video} onClick={() => call.toggle("video")}><CallIcon kind="video" off={!call.localMedia.video} /><span>{call.localMedia.video ? "Camera on" : "Camera off"}</span></button>
+    <button type="button" className={!call.cameraEnabled ? "is-off" : ""} aria-label={call.cameraEnabled ? "Turn camera off" : "Turn camera on"} aria-pressed={!call.cameraEnabled} disabled={call.videoBusy || call.localMedia.sharing} title={call.localMedia.sharing ? "Stop sharing to change your camera" : undefined} onClick={() => call.toggle("video")}><CallIcon kind="video" off={!call.cameraEnabled} /><span>{call.cameraEnabled ? "Camera on" : "Camera off"}</span></button>
+    {call.canFlip && <button type="button" aria-label="Flip camera" disabled={call.videoBusy || call.localMedia.sharing || (fullscreen && call.phase !== "connected")} onClick={call.flipCamera}><CallIcon kind="flip" /><span>Flip</span></button>}
+    {fullscreen && call.canShare && <button type="button" className={call.localMedia.sharing ? "is-sharing" : ""} aria-label={call.localMedia.sharing ? "Stop sharing screen" : "Share screen"} aria-pressed={Boolean(call.localMedia.sharing)} disabled={call.videoBusy || (!call.localMedia.sharing && call.phase !== "connected")} onClick={call.shareScreen}><CallIcon kind="screen" /><span>{call.localMedia.sharing ? "Stop sharing" : "Share"}</span></button>}
     {fullscreen && <button type="button" className="call-hangup" aria-label="Hang up" onClick={call.hangup}><CallIcon kind="hangup" /><span>End call</span></button>}
   </div>;
 
@@ -76,15 +82,15 @@ export default function CallSession({ match, socket, displayName, onDismiss }: {
       </main> : <>
         <main className="call-stage">
           <h1 id="call-title" className="call-screen-title">Conversation with {partner}</h1>
-          <div className={`call-remote ${!call.remoteMedia.video || !call.remoteStream ? "camera-off" : ""}`}>
+          <div className={`call-remote ${call.remoteMedia.sharing ? "is-sharing" : ""} ${!call.remoteMedia.video || !call.remoteStream ? "camera-off" : ""}`}>
             <Video stream={call.remoteStream} label={`${partner} video`} />
             {(!call.remoteMedia.video || !call.remoteStream) && <div className="call-camera-placeholder"><span className="call-avatar">{Array.from(partner.trim())[0]?.toUpperCase() ?? "?"}</span><h2>{partner}</h2><p>{call.phase === "connecting" ? "Waiting for your partner…" : "Camera is off"}</p></div>}
-            <div className="call-partner-label"><span className="call-live-dot" /><strong>{partner}</strong>{!call.remoteMedia.audio && <><CallIcon kind="audio" off /><span>Mic off</span></>}</div>
+            <div className="call-partner-label"><span className="call-live-dot" /><strong>{partner}</strong>{call.remoteMedia.sharing && <span className="call-sharing-label"><CallIcon kind="screen" />Sharing screen</span>}{!call.remoteMedia.audio && <><CallIcon kind="audio" off /><span>Mic off</span></>}</div>
           </div>
-          <div className={`call-local ${!call.localMedia.video ? "camera-off" : ""}`}>
-            <Video stream={call.localStream} local label="Your video" />
+          <div className={`call-local ${call.localMedia.sharing ? "is-sharing" : ""} ${!call.localMedia.video ? "camera-off" : ""}`}>
+            <Video stream={call.localStream} local mirrored={call.mirrorLocal} label={call.localMedia.sharing ? "Your shared screen" : "Your video"} />
             {!call.localMedia.video && <div className="call-local-placeholder"><CallIcon kind="video" off /><span>Camera is off</span></div>}
-            <span className="call-you">{displayName} <small>(you)</small></span>
+            <span className="call-you">{call.localMedia.sharing ? "Your screen" : <>{displayName} <small>(you)</small></>}</span>
           </div>
           {call.phase !== "connected" && <div className="call-connection-status" role="status"><span className="call-spinner" /><strong>{call.phase === "reconnecting" ? "Reconnecting…" : "Connecting your call…"}</strong><span>{call.phase === "reconnecting" ? "Trying to bring you back. Up to 15 seconds." : "Finding a direct connection to your partner."}</span></div>}
         </main>

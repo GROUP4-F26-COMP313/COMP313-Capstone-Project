@@ -3,7 +3,7 @@ import type { MatchRecord, MatchRepository } from "../repositories/match.reposit
 import type { QueueService } from "./queue.service";
 
 export const CALL_RECOVERY_MS = 15_000;
-type Media = { audio: boolean; video: boolean };
+type Media = { audio: boolean; video: boolean; sharing?: boolean };
 type Call = {
   ready: Set<string>;
   media: Map<string, Media>;
@@ -99,10 +99,10 @@ export function createCallService(matches: MatchRepository, queue: QueueService)
       const partner = match.participants.find(person => person.user_id !== userId)!;
       send(partner.connection_id, "call.signal", { match_id: match.id, ...payload });
     },
-    media(userId: string, connectionId: string, data: { match_id?: unknown; audio?: unknown; video?: unknown }) {
+    media(userId: string, connectionId: string, data: { match_id?: unknown; audio?: unknown; video?: unknown; sharing?: unknown }) {
       const match = participant(userId, connectionId, data?.match_id);
-      if (typeof data.audio !== "boolean" || typeof data.video !== "boolean") throw new Error("Invalid media state.");
-      const media = { audio: data.audio, video: data.video };
+      if (typeof data.audio !== "boolean" || typeof data.video !== "boolean" || (data.sharing !== undefined && typeof data.sharing !== "boolean")) throw new Error("Invalid media state.");
+      const media: Media = { audio: data.audio, video: data.video, ...(data.sharing !== undefined ? { sharing: data.sharing as boolean } : {}) };
       getCall(match).media.set(userId, media);
       const partner = match.participants.find(person => person.user_id !== userId)!;
       send(partner.connection_id, "call.media", { match_id: match.id, ...media });
