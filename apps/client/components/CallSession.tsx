@@ -41,7 +41,38 @@ function SharePicker({ onSelect, onClose }: { onSelect: (source: ShareSource) =>
   </dialog>;
 }
 
-function Video({ stream, local = false, mirrored = false, label }: { stream: MediaStream | null; local?: boolean; mirrored?: boolean; label: string }) {
+function AudioSettings({ devices, microphoneId, speakerId, microphoneBusy, speakerBusy, outputSupported, canRequestOutput, notice, onMicrophone, onSpeaker, onClose }: {
+  devices: MediaDeviceInfo[]; microphoneId: string; speakerId: string; microphoneBusy: boolean; speakerBusy: boolean;
+  outputSupported: boolean; canRequestOutput: boolean; notice: string;
+  onMicrophone: (id: string) => void; onSpeaker: (id?: string) => void; onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const microphones = devices.filter(device => device.kind === "audioinput");
+  const speakers = devices.filter(device => device.kind === "audiooutput" && device.deviceId !== "default");
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+  return <dialog ref={dialog} className="audio-settings" aria-labelledby="audio-settings-title" onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }} onClick={event => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (event.target === event.currentTarget && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom)) onClose();
+  }}>
+    <header className="share-picker-heading"><span className="share-picker-eyebrow">MAKE YOURSELF HEARD</span><button type="button" aria-label="Close audio settings" onClick={onClose}><DashboardIcon name="close" size={19} /></button></header>
+    <h2 id="audio-settings-title">Your sound, your way.</h2>
+    <p>Choose where your voice comes from and where you hear your partner.</p>
+    <section><h3><CallIcon kind="audio" />Microphone</h3><div className="audio-device-list" role="radiogroup" aria-label="Microphone">
+      {(microphones.length ? microphones : [{ deviceId: "", label: "System default" }]).map((device, index) => <label className="audio-device-option" key={device.deviceId}><input type="radio" name="call-microphone" checked={Boolean(microphoneId) && microphoneId === device.deviceId} disabled={microphoneBusy} onChange={() => onMicrophone(device.deviceId)} /><span>{device.label || `Microphone ${index + 1}`}</span><DashboardIcon name="check" size={16} /></label>)}
+    </div></section>
+    <section><h3><DashboardIcon name="headphones" size={18} />Speaker</h3><div className="audio-device-list" role="radiogroup" aria-label="Speaker">
+      {[{ deviceId: "", label: "System default" }, ...(outputSupported ? speakers : [])].map((device, index) => <label className="audio-device-option" key={device.deviceId}><input type="radio" name="call-speaker" checked={speakerId === device.deviceId} disabled={!outputSupported || speakerBusy} onChange={() => onSpeaker(device.deviceId)} /><span>{device.label || `Speaker ${index + 1}`}</span><DashboardIcon name="check" size={16} /></label>)}
+    </div>{canRequestOutput && <button type="button" className="audio-request-output" disabled={speakerBusy} onClick={() => onSpeaker()}>Choose another speaker…</button>}
+    {!outputSupported && <p className="audio-settings-help">This browser uses your system speaker. Change it in your device’s sound settings.</p>}</section>
+    {notice && <p className="audio-settings-notice" role="status">{notice}</p>}
+  </dialog>;
+}
+
+function Video({ stream, mirrored = false, label }: { stream: MediaStream | null; mirrored?: boolean; label: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
@@ -52,7 +83,7 @@ function Video({ stream, local = false, mirrored = false, label }: { stream: Med
     void element.play().then(() => { if (active) setBlocked(false); }).catch(() => { if (active) setBlocked(true); });
     return () => { active = false; element.srcObject = null; };
   }, [stream]);
-  return <><video ref={video} autoPlay playsInline muted={local} className={mirrored ? "is-mirrored" : ""} aria-label={label} />{blocked && <button className="call-play" type="button" onClick={() => { void video.current?.play().then(() => setBlocked(false)).catch(() => {}); }}>Tap to play</button>}</>;
+  return <><video ref={video} autoPlay playsInline muted className={mirrored ? "is-mirrored" : ""} aria-label={label} />{blocked && <button className="call-play" type="button" onClick={() => { void video.current?.play().then(() => setBlocked(false)).catch(() => {}); }}>Tap to play</button>}</>;
 }
 
 export default function CallSession({ match, socket, displayName, onDismiss }: {
@@ -65,11 +96,44 @@ export default function CallSession({ match, socket, displayName, onDismiss }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const fullscreen = call.phase !== "preparing";
   const [sharePickerOpen, setSharePickerOpen] = useState(false);
+  const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
+  const [speakerId, setSpeakerId] = useState("");
+  const [speakerBusy, setSpeakerBusy] = useState(false);
+  const [speakerNotice, setSpeakerNotice] = useState("");
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const audio = useRef<HTMLAudioElement>(null);
+  const [outputSupported] = useState(() => typeof HTMLMediaElement !== "undefined" && typeof HTMLMediaElement.prototype.setSinkId === "function");
+  const [canRequestOutput] = useState(() => typeof navigator !== "undefined" && typeof (navigator.mediaDevices as MediaDevices & { selectAudioOutput?: unknown })?.selectAudioOutput === "function");
   const time = `${Math.floor(call.duration / 60).toString().padStart(2, "0")}:${(call.duration % 60).toString().padStart(2, "0")}`;
   const partner = match.partner.display_name;
   const showingShare = Boolean(call.remoteMedia.sharing || call.localMedia.sharing);
   const mainStream = call.remoteMedia.sharing ? call.remoteScreenStream : call.localMedia.sharing ? call.localScreenStream : call.remoteStream;
   const mainName = call.remoteMedia.sharing ? `${partner} is sharing` : call.localMedia.sharing ? "You’re sharing your screen" : partner;
+  useEffect(() => {
+    const element = audio.current;
+    if (!element) return;
+    let active = true;
+    element.srcObject = call.remoteStream;
+    if (call.remoteStream) void element.play().then(() => { if (active) setAudioBlocked(false); }).catch(() => { if (active) setAudioBlocked(true); });
+    return () => { active = false; element.srcObject = null; };
+  }, [call.remoteStream, fullscreen]);
+
+  async function selectSpeaker(deviceId?: string) {
+    const element = audio.current;
+    if (!element || !outputSupported || speakerBusy) return;
+    setSpeakerBusy(true);
+    setSpeakerNotice("");
+    try {
+      let id = deviceId ?? "";
+      const devices = navigator.mediaDevices as MediaDevices & { selectAudioOutput?: (options?: { deviceId?: string }) => Promise<MediaDeviceInfo> };
+      if (devices.selectAudioOutput && deviceId !== "") id = (await devices.selectAudioOutput(deviceId ? { deviceId } : undefined)).deviceId;
+      await element.setSinkId(id);
+      setSpeakerId(id);
+      call.refreshDevices();
+    } catch {
+      setSpeakerNotice("Couldn’t switch speakers. Your previous output is unchanged.");
+    } finally { setSpeakerBusy(false); }
+  }
   useEffect(() => {
     if (!fullscreen) return;
     const element = dialog.current;
@@ -80,7 +144,10 @@ export default function CallSession({ match, socket, displayName, onDismiss }: {
   }, [fullscreen]);
 
   const controls = <div className="call-controls" aria-label="Call controls">
+    <div className={`call-audio-group ${fullscreen && call.desktop ? "has-settings" : ""}`}>
     <button type="button" className={!call.localMedia.audio ? "is-off" : ""} aria-label={call.localMedia.audio ? "Mute microphone" : "Unmute microphone"} aria-pressed={!call.localMedia.audio} onClick={() => call.toggle("audio")}><CallIcon kind="audio" off={!call.localMedia.audio} /><span>{call.localMedia.audio ? "Mute" : "Unmute"}</span></button>
+    {fullscreen && call.desktop && <button type="button" className="call-audio-toggle" aria-label="Audio settings" aria-haspopup="dialog" aria-expanded={audioSettingsOpen} onClick={() => { call.refreshDevices(); setAudioSettingsOpen(true); }}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m7 14 5-5 5 5" /></svg></button>}
+    </div>
     <button type="button" className={!call.cameraEnabled ? "is-off" : ""} aria-label={call.cameraEnabled ? "Turn camera off" : "Turn camera on"} aria-pressed={!call.cameraEnabled} disabled={call.videoBusy} onClick={() => call.toggle("video")}><CallIcon kind="video" off={!call.cameraEnabled} /><span>{call.cameraEnabled ? "Camera on" : "Camera off"}</span></button>
     {call.canFlip && <button type="button" aria-label="Flip camera" disabled={call.videoBusy || (fullscreen && call.phase !== "connected")} onClick={call.flipCamera}><CallIcon kind="flip" /><span>Flip</span></button>}
     {fullscreen && call.canShare && <button type="button" className={call.localMedia.sharing ? "is-sharing" : ""} aria-label={call.localMedia.sharing ? "Stop sharing screen" : "Share screen"} aria-pressed={Boolean(call.localMedia.sharing)} disabled={call.videoBusy || (!call.localMedia.sharing && call.phase !== "connected")} onClick={() => { if (call.localMedia.sharing) call.shareScreen(); else setSharePickerOpen(true); }}><CallIcon kind="screen" /><span>{call.localMedia.sharing ? "Stop sharing" : "Share"}</span></button>}
@@ -98,6 +165,7 @@ export default function CallSession({ match, socket, displayName, onDismiss }: {
 
   return createPortal(<dialog ref={dialog} className="call-screen" aria-labelledby="call-title" onCancel={event => event.preventDefault()}>
     <div className="call-shell">
+      <audio ref={audio} autoPlay aria-label="Partner audio" />
       <header className="call-header"><span className="call-brand">hola<span>there.</span></span><span className="call-private"><DashboardIcon name="shield" size={14} /> Direct peer-to-peer</span><time aria-label="Call duration">{time}</time></header>
       {call.phase === "ended" ? <main className="call-ended">
         <div className="call-ended-icon"><CallIcon kind="hangup" /></div>
@@ -110,7 +178,7 @@ export default function CallSession({ match, socket, displayName, onDismiss }: {
         <main className={`call-stage ${showingShare ? "has-presentation" : ""}`}>
           <h1 id="call-title" className="call-screen-title">Conversation with {partner}</h1>
           <div className={`call-remote ${showingShare ? "is-sharing" : ""} ${!showingShare && (!call.remoteMedia.video || !call.remoteStream) ? "camera-off" : ""}`}>
-            <Video stream={mainStream} local={showingShare} label={showingShare ? "Shared screen" : `${partner} video`} />
+            <Video stream={mainStream} label={showingShare ? "Shared screen" : `${partner} video`} />
             {!showingShare && (!call.remoteMedia.video || !call.remoteStream) && <div className="call-camera-placeholder"><span className="call-avatar">{Array.from(partner.trim())[0]?.toUpperCase() ?? "?"}</span><h2>{partner}</h2><p>{call.phase === "connecting" ? "Waiting for your partner…" : "Camera is off"}</p></div>}
             <div className="call-partner-label"><span className="call-live-dot" /><strong>{mainName}</strong>{showingShare && <span className="call-sharing-label"><CallIcon kind="screen" />Sharing screen</span>}{!showingShare && !call.remoteMedia.audio && <><CallIcon kind="audio" off /><span>Mic off</span></>}</div>
           </div>
@@ -120,14 +188,15 @@ export default function CallSession({ match, socket, displayName, onDismiss }: {
             <span className="call-you">{partner}{!call.remoteMedia.audio && " · Mic off"}</span>
           </div>}
           <div className={`call-local ${!call.localMedia.video ? "camera-off" : ""}`}>
-            <Video stream={call.localStream} local mirrored={call.mirrorLocal} label="Your video" />
+            <Video stream={call.localStream} mirrored={call.mirrorLocal} label="Your video" />
             {!call.localMedia.video && <div className="call-local-placeholder"><CallIcon kind="video" off /><span>Camera is off</span></div>}
             <span className="call-you">{displayName} <small>(you)</small></span>
           </div>
           {call.phase !== "connected" && <div className="call-connection-status" role="status"><span className="call-spinner" /><strong>{call.phase === "reconnecting" ? "Reconnecting…" : "Connecting your call…"}</strong><span>{call.phase === "reconnecting" ? "Trying to bring you back. Up to 15 seconds." : "Finding a direct connection to your partner."}</span></div>}
         </main>
-        <footer className="call-footer"><div className="call-footer-copy"><strong>A little conversation. A bigger world.</strong><span>{call.notice || "Just you and your language partner."}</span></div>{controls}<span className="call-mobile-status" role="status">{call.phase === "connected" ? "You’re connected" : call.phase === "reconnecting" ? "Reconnecting…" : "Connecting…"}</span></footer>
+        <footer className="call-footer"><div className="call-footer-copy"><strong>A little conversation. A bigger world.</strong><span>{call.notice || "Just you and your language partner."}</span></div>{controls}{audioBlocked ? <button type="button" className="call-enable-audio" onClick={() => { void audio.current?.play().then(() => setAudioBlocked(false)).catch(() => {}); }}>Tap to hear your partner</button> : <span className="call-mobile-status" role="status">{call.phase === "connected" ? "You’re connected" : call.phase === "reconnecting" ? "Reconnecting…" : "Connecting…"}</span>}</footer>
         {sharePickerOpen && <SharePicker onClose={() => setSharePickerOpen(false)} onSelect={source => { setSharePickerOpen(false); call.shareScreen(source); }} />}
+        {audioSettingsOpen && <AudioSettings devices={call.audioDevices} microphoneId={call.microphoneId} speakerId={speakerId} microphoneBusy={call.audioBusy} speakerBusy={speakerBusy} outputSupported={outputSupported} canRequestOutput={outputSupported && canRequestOutput} notice={speakerNotice || call.audioNotice} onMicrophone={call.selectMicrophone} onSpeaker={deviceId => { void selectSpeaker(deviceId); }} onClose={() => setAudioSettingsOpen(false)} />}
       </>}
     </div>
   </dialog>, document.body);

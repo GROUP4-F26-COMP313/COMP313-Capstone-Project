@@ -9,12 +9,16 @@ type Signal = { match_id: string; description?: RTCSessionDescriptionInit; candi
 const RECOVERY_MS = 15_000;
 export type ShareSource = "monitor" | "window";
 
-function supportsScreenSharing() {
+function isDesktop() {
   if (typeof navigator === "undefined") return false;
   const mobile = /Android|iPhone|iPad|iPod|Mobile|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
     Boolean((navigator as Navigator & { userAgentData?: { mobile: boolean } }).userAgentData?.mobile);
-  return !mobile && typeof navigator.mediaDevices?.getDisplayMedia === "function";
+  return !mobile;
+}
+
+function supportsScreenSharing() {
+  return isDesktop() && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 }
 
 export function usePeerCall(matchId: string, socket: Socket) {
@@ -34,7 +38,12 @@ export function usePeerCall(matchId: string, socket: Socket) {
   const [videoBusy, setVideoBusy] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(true);
   const [mirrorLocal, setMirrorLocal] = useState(true);
-  const controls = useRef<{ toggle: (kind: "audio" | "video") => void; hangup: () => void; flip: () => void; share: (source?: ShareSource) => void }>({ toggle() {}, hangup() {}, flip() {}, share() {} });
+  const [desktop] = useState(isDesktop);
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [microphoneId, setMicrophoneId] = useState("");
+  const [audioBusy, setAudioBusy] = useState(true);
+  const [audioNotice, setAudioNotice] = useState("");
+  const controls = useRef<{ toggle: (kind: "audio" | "video") => void; hangup: () => void; flip: () => void; share: (source?: ShareSource) => void; microphone: (deviceId: string) => void; refreshDevices: () => void }>({ toggle() {}, hangup() {}, flip() {}, share() {}, microphone() {}, refreshDevices() {} });
 
   useEffect(() => {
     let disposed = false;
@@ -53,6 +62,7 @@ export function usePeerCall(matchId: string, socket: Socket) {
     let screenTrack: MediaStreamTrack | undefined;
     let cameras: MediaDeviceInfo[] = [];
     let changingVideo = false;
+    let changingAudio = false;
     let preferences: Media = { audio: true, video: true };
     const stream = new MediaStream();
     const incoming = new MediaStream();
@@ -124,14 +134,16 @@ export function usePeerCall(matchId: string, socket: Socket) {
       const cameraIndex = cameras.findIndex(device => device.deviceId === cameraTrack?.getSettings().deviceId);
       setMirrorLocal(facing ? facing !== "environment" : cameraIndex <= 0);
       setLocalMedia(media);
+      setMicrophoneId(stream.getAudioTracks().find(track => track.readyState === "live")?.getSettings().deviceId ?? "");
       send("call.media", media);
     }
 
-    async function refreshCameras() {
+    async function refreshDevices() {
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         if (disposed || ended) return;
         cameras = devices.filter(device => device.kind === "videoinput" && device.deviceId);
+        setAudioDevices(devices.filter(device => device.kind !== "videoinput" && device.deviceId));
         setCanFlip(cameras.length > 1 && Boolean(cameraTrack));
       } catch { if (!disposed && !ended) setCanFlip(false); }
     }
@@ -143,6 +155,39 @@ export function usePeerCall(matchId: string, socket: Socket) {
     function updatePreview() {
       setLocalStream(new MediaStream([...stream.getAudioTracks(), ...(cameraTrack ? [cameraTrack] : [])]));
       publishMedia();
+    }
+
+    async function selectMicrophone(deviceId: string) {
+      if (disposed || ended || !captured || changingAudio) return;
+      changingAudio = true;
+      setAudioBusy(true);
+      setAudioNotice("");
+      let next: MediaStream | undefined;
+      try {
+        next = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true });
+        if (disposed || ended) { next.getTracks().forEach(track => track.stop()); return; }
+        const track = next.getAudioTracks()[0];
+        track.enabled = preferences.audio;
+        const sender = pc?.getTransceivers().find(item => item.receiver.track.kind === "audio")?.sender;
+        await sender?.replaceTrack(track);
+        if (disposed || ended) { next.getTracks().forEach(item => item.stop()); return; }
+        track.enabled = preferences.audio;
+        for (const previous of stream.getAudioTracks()) {
+          previous.onended = null;
+          previous.stop();
+          stream.removeTrack(previous);
+        }
+        stream.addTrack(track);
+        track.onended = () => { if (!disposed && !ended) publishMedia(); };
+        updatePreview();
+        void refreshDevices();
+      } catch {
+        next?.getTracks().forEach(track => track.stop());
+        if (!disposed && !ended) setAudioNotice("Couldn’t use that microphone. Your previous microphone is unchanged.");
+      } finally {
+        changingAudio = false;
+        if (!disposed && !ended) setAudioBusy(false);
+      }
     }
 
     async function openCamera(deviceId: string) {
@@ -180,7 +225,7 @@ export function usePeerCall(matchId: string, socket: Socket) {
         if (!disposed && !ended) setNotice("Couldn’t switch cameras. Check camera access and try again.");
       } finally {
         changingVideo = false;
-        if (!disposed && !ended) { setVideoBusy(false); void refreshCameras(); join(); }
+        if (!disposed && !ended) { setVideoBusy(false); void refreshDevices(); join(); }
       }
     }
 
@@ -398,6 +443,8 @@ export function usePeerCall(matchId: string, socket: Socket) {
       hangup: () => finish("You left the call."),
       flip: () => { void flipCamera(); },
       share: source => { void shareScreen(source); },
+      microphone: deviceId => { void selectMicrophone(deviceId); },
+      refreshDevices: () => { void refreshDevices(); },
     };
 
     socket.on("call.start", startCall);
@@ -433,12 +480,13 @@ export function usePeerCall(matchId: string, socket: Socket) {
       void Promise.all([capture("audio"), capture("video")]).then(() => {
         if (disposed || ended) return;
         captured = true;
+        setAudioBusy(false);
         publishMedia();
-        void refreshCameras();
+        void refreshDevices();
         join();
       });
     }
-    navigator.mediaDevices?.addEventListener("devicechange", refreshCameras);
+    navigator.mediaDevices?.addEventListener("devicechange", refreshDevices);
 
     return () => {
       disposed = true;
@@ -452,7 +500,7 @@ export function usePeerCall(matchId: string, socket: Socket) {
       socket.off("connect", connected);
       socket.off("disconnect", disconnected);
       window.removeEventListener("pagehide", pageLeave);
-      navigator.mediaDevices?.removeEventListener("devicechange", refreshCameras);
+      navigator.mediaDevices?.removeEventListener("devicechange", refreshDevices);
     };
   }, [matchId, socket]);
 
@@ -460,6 +508,9 @@ export function usePeerCall(matchId: string, socket: Socket) {
     phase, remaining, localMedia, remoteMedia, localStream, remoteStream, notice, endReason, duration,
     canFlip, canShare, videoBusy, cameraEnabled, mirrorLocal,
     localScreenStream, remoteScreenStream,
+    desktop, audioDevices, microphoneId, audioBusy, audioNotice,
+    selectMicrophone: (deviceId: string) => controls.current.microphone(deviceId),
+    refreshDevices: () => controls.current.refreshDevices(),
     toggle: (kind: "audio" | "video") => controls.current.toggle(kind),
     hangup: () => controls.current.hangup(),
     flipCamera: () => controls.current.flip(),

@@ -8,7 +8,7 @@ test.use({
   launchOptions: { args: ["--use-fake-device-for-media-stream=device-count=3", "--use-fake-ui-for-media-stream", "--auto-select-desktop-capture-source=Entire screen", "--enable-usermedia-screen-capturing"] },
 });
 
-declare global { interface Window { testPeers: RTCPeerConnection[]; testDisplays: MediaStreamTrack[]; testCancelShare: boolean; testShareActivated: boolean; testSelectedSurface?: string; testShareOptions: { monitorTypeSurfaces: string; selfBrowserSurface: string; surfaceSwitching: string; video: { displaySurface: string } } } }
+declare global { interface Window { testPeers: RTCPeerConnection[]; testDisplays: MediaStreamTrack[]; testCancelShare: boolean; testShareActivated: boolean; testSelectedSurface?: string; testRejectMicrophone: boolean; testShareOptions: { monitorTypeSurfaces: string; selfBrowserSurface: string; surfaceSwitching: string; video: { displaySurface: string } } } }
 
 async function screenPicker(context: BrowserContext, mode: "mock" | "unsupported") {
   await context.addInitScript(mode => {
@@ -52,13 +52,11 @@ async function observePeers(context: BrowserContext, deny: "camera" | "both" | n
     window.RTCPeerConnection = class extends Original {
       constructor(config?: RTCConfiguration) { super(config); window.testPeers.push(this); }
     };
-    if (deny) {
-      const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-      navigator.mediaDevices.getUserMedia = constraints => {
-        if (deny === "both" || constraints?.video) return Promise.reject(new DOMException("Denied by user", "NotAllowedError"));
-        return capture(constraints);
-      };
-    }
+    const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = constraints => {
+      if (deny === "both" || (deny === "camera" && constraints?.video) || (window.testRejectMicrophone && constraints?.audio)) return Promise.reject(new DOMException("Denied by user", "NotAllowedError"));
+      return capture(constraints);
+    };
   }, { deny });
 }
 
@@ -73,13 +71,42 @@ async function learner(page: Page, native: string, target: string) {
   await expect(page.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
 }
 
-async function pair(browser: Browser, baseURL: string | undefined, options: { mobile?: boolean; deny?: "camera" | "both"; denyPartner?: "camera" | "both"; screen?: "mock" | "unsupported"; singleCamera?: boolean } = {}) {
+async function pair(browser: Browser, baseURL: string | undefined, options: { mobile?: boolean; deny?: "camera" | "both"; denyPartner?: "camera" | "both"; screen?: "mock" | "unsupported"; singleCamera?: boolean; unsupportedSpeakers?: boolean; portrait?: boolean } = {}) {
   const settings = { baseURL, ignoreHTTPSErrors: true, permissions: ["camera", "microphone"] };
   const first = await browser.newContext({ ...settings, ...(options.mobile ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1" } : {}) });
   const second = await browser.newContext(settings);
   await observePeers(first, options.deny);
   await observePeers(second, options.denyPartner);
   if (options.screen) { await screenPicker(first, options.screen); await screenPicker(second, options.screen); }
+  if (options.unsupportedSpeakers) await first.addInitScript(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, "setSinkId", { configurable: true, value: undefined });
+  });
+  if (options.portrait) await first.addInitScript(() => {
+    const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = constraints => {
+      if (!constraints?.video) return capture(constraints);
+      const canvas = document.createElement("canvas");
+      canvas.width = 360;
+      canvas.height = 640;
+      const stream = canvas.captureStream(15);
+      const paint = canvas.getContext("2d")!;
+      function draw() {
+        if (stream.getVideoTracks()[0].readyState !== "live") return;
+        paint.fillStyle = "#33536e";
+        paint.fillRect(0, 0, 360, 640);
+        paint.fillStyle = "#f2d7a2";
+        paint.fillRect(0, 0, 360, 55);
+        paint.fillStyle = "#b9cf9f";
+        paint.fillRect(0, 585, 360, 55);
+        paint.fillStyle = "white";
+        paint.font = "25px sans-serif";
+        paint.fillText("Full portrait frame", 70, 320);
+        requestAnimationFrame(draw);
+      }
+      draw();
+      return Promise.resolve(stream);
+    };
+  });
   if (options.singleCamera) await first.addInitScript(() => {
     const enumerate = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
     navigator.mediaDevices.enumerateDevices = async () => {
@@ -284,7 +311,8 @@ test.describe("camera and screen controls", () => {
         return [...document.querySelectorAll(".call-local")].every(camera => camera.getBoundingClientRect().left >= screen.right);
       });
       expect(layout).toBe(true);
-      expect(await f.partner.locator(".call-partner-camera video").evaluate(video => (video as HTMLVideoElement).muted)).toBe(false);
+      expect(await f.partner.locator(".call-partner-camera video").evaluate(video => (video as HTMLVideoElement).muted)).toBe(true);
+      expect(await f.partner.getByLabel("Partner audio").evaluate(audio => ({ muted: (audio as HTMLAudioElement).muted, playing: !(audio as HTMLAudioElement).paused, tracks: ((audio as HTMLAudioElement).srcObject as MediaStream).getAudioTracks().length }))).toEqual({ muted: false, playing: true, tracks: 1 });
       expect(await f.page.evaluate(() => window.testShareActivated)).toBe(true);
       expect(await f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "audio")!.track!.enabled)).toBe(true);
       await expect.poll(() => f.partner.locator(".call-remote video").evaluate(video => (video as HTMLVideoElement).videoWidth / (video as HTMLVideoElement).videoHeight)).toBeCloseTo(16 / 9, 1);
@@ -371,6 +399,7 @@ test("mobile has no sharing control but receives a desktop screen and both camer
     await connected(f.partner);
     expect(await f.page.evaluate(() => typeof navigator.mediaDevices.getDisplayMedia)).toBe("function");
     await expect(f.page.getByRole("button", { name: "Share screen", exact: true })).toHaveCount(0);
+    await expect(f.page.getByRole("button", { name: "Audio settings", exact: true })).toHaveCount(0);
     await share(f.partner);
     await expect(f.page.locator(".call-sharing-label")).toBeVisible();
     await expect(f.page.getByLabel("Your video")).toBeVisible();
@@ -404,6 +433,99 @@ test("the sharing menu dismisses cleanly and rejects tabs or a source outside th
     await expect(f.page.getByText("Choose an application window to share. Browser tabs aren’t supported.")).toBeVisible();
     expect(await f.page.evaluate(() => window.testDisplays.every(track => track.readyState === "ended"))).toBe(true);
     await expect(f.page.getByRole("button", { name: "Turn camera off", exact: true })).toBeEnabled();
+    await end(f.page, f.partner);
+    expect(f.errors).toEqual([]);
+  } finally { await f.close(); }
+});
+
+test("desktop audio settings switch real microphone and speaker devices without restarting or unmuting", async ({ browser, baseURL }) => {
+  const f = await pair(browser, baseURL, { screen: "mock" });
+  try {
+    await connected(f.page);
+    await connected(f.partner);
+    const audio = f.page.getByLabel("Partner audio");
+    await expect.poll(() => audio.evaluate(element => !(element as HTMLAudioElement).paused)).toBe(true);
+    const choices = await f.page.evaluate(async () => {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const track = window.testPeers[0].getSenders().find(sender => sender.track?.kind === "audio")!.track!;
+      return {
+        microphone: devices.find(device => device.kind === "audioinput" && device.deviceId !== track.getSettings().deviceId && !["default", "communications"].includes(device.deviceId))!.toJSON(),
+        speaker: devices.find(device => device.kind === "audiooutput" && !["default", "communications"].includes(device.deviceId))!.toJSON(),
+        initialTrackId: track.id,
+      };
+    });
+    await f.page.getByRole("button", { name: "Mute microphone", exact: true }).click();
+    await f.page.getByRole("button", { name: "Audio settings", exact: true }).click();
+    const settings = f.page.getByRole("dialog", { name: "Your sound, your way." });
+    await expect(settings).toBeVisible();
+    await settings.getByRole("radiogroup", { name: "Microphone", exact: true }).getByText(choices.microphone.label, { exact: true }).click();
+    await expect(settings.getByRole("radio", { name: choices.microphone.label, exact: true })).toBeChecked();
+    const switched = await f.page.evaluate(() => {
+      const track = window.testPeers[0].getSenders().find(sender => sender.track?.kind === "audio")!.track!;
+      return { id: track.id, deviceId: track.getSettings().deviceId, enabled: track.enabled };
+    });
+    expect(switched).toMatchObject({ deviceId: choices.microphone.deviceId, enabled: false });
+    expect(switched.id).not.toBe(choices.initialTrackId);
+    await settings.getByRole("radiogroup", { name: "Speaker", exact: true }).getByText(choices.speaker.label, { exact: true }).click();
+    await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).sinkId)).toBe(choices.speaker.deviceId);
+    await expect(settings.getByRole("radio", { name: choices.speaker.label, exact: true })).toBeChecked();
+    await f.page.evaluate(() => { window.testRejectMicrophone = true; });
+    const other = settings.getByRole("radiogroup", { name: "Microphone", exact: true }).locator("label").filter({ has: f.page.locator("input:not(:checked)") }).first();
+    await other.click();
+    await expect(settings.getByRole("status")).toContainText("Your previous microphone is unchanged");
+    expect(await f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "audio")!.track!.id)).toBe(switched.id);
+    await f.page.keyboard.press("Escape");
+    await expect(settings).toHaveCount(0);
+    await f.page.getByRole("button", { name: "Unmute microphone", exact: true }).click();
+    await expect.poll(() => f.partner.evaluate(async () => [...(await window.testPeers[0].getStats()).values()].some(item => item.type === "inbound-rtp" && item.kind === "audio" && item.bytesReceived > 0))).toBe(true);
+    await share(f.partner);
+    await expect(f.page.locator(".call-sharing-label")).toBeVisible();
+    expect(await audio.evaluate(element => ({ sinkId: (element as HTMLAudioElement).sinkId, playing: !(element as HTMLAudioElement).paused, muted: (element as HTMLAudioElement).muted }))).toEqual({ sinkId: choices.speaker.deviceId, playing: true, muted: false });
+    expect(await f.page.evaluate(() => window.testPeers.length)).toBe(1);
+    await f.page.getByRole("button", { name: "Audio settings", exact: true }).click();
+    await expect(settings).toHaveCSS("opacity", "1");
+    await f.page.screenshot({ path: "test-results/call-audio-settings.png" });
+    await settings.getByRole("radiogroup", { name: "Speaker", exact: true }).getByText("System default", { exact: true }).click();
+    await expect.poll(() => audio.evaluate(element => (element as HTMLAudioElement).sinkId)).toBe("");
+    await f.page.getByRole("button", { name: "Close audio settings", exact: true }).click();
+    await end(f.page, f.partner);
+    expect(f.errors).toEqual([]);
+  } finally { await f.close(); }
+});
+
+test("unsupported speaker selection keeps the system output and microphone controls available", async ({ browser, baseURL }) => {
+  const f = await pair(browser, baseURL, { unsupportedSpeakers: true });
+  try {
+    await connected(f.page);
+    await connected(f.partner);
+    await f.page.getByRole("button", { name: "Audio settings", exact: true }).click();
+    const settings = f.page.getByRole("dialog", { name: "Your sound, your way." });
+    await expect(settings.getByText("This browser uses your system speaker.", { exact: false })).toBeVisible();
+    await expect(settings.getByRole("radiogroup", { name: "Speaker", exact: true }).getByRole("radio")).toBeDisabled();
+    await expect(settings.getByRole("radiogroup", { name: "Microphone", exact: true }).getByRole("radio").first()).toBeEnabled();
+    await f.page.getByRole("button", { name: "Close audio settings", exact: true }).click();
+    await end(f.page, f.partner);
+    expect(f.errors).toEqual([]);
+  } finally { await f.close(); }
+});
+
+test("a portrait phone camera keeps its full frame on desktop at different window sizes", async ({ browser, baseURL }) => {
+  const f = await pair(browser, baseURL, { mobile: true, portrait: true });
+  try {
+    await connected(f.page);
+    await connected(f.partner);
+    await expect(f.page.getByRole("button", { name: "Audio settings", exact: true })).toHaveCount(0);
+    const video = f.partner.locator(".call-remote video");
+    await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).videoWidth / (element as HTMLVideoElement).videoHeight)).toBeCloseTo(360 / 640, 2);
+    for (const page of [f.page, f.partner]) {
+      await expect(page.getByLabel("Your video")).toHaveCSS("object-fit", "contain");
+      await expect(page.locator(".call-remote video")).toHaveCSS("object-fit", "contain");
+    }
+    await f.partner.screenshot({ path: "test-results/call-portrait-desktop.png" });
+    await f.partner.setViewportSize({ width: 780, height: 700 });
+    await expect(video).toHaveCSS("object-fit", "contain");
+    await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).videoWidth / (element as HTMLVideoElement).videoHeight)).toBeCloseTo(360 / 640, 2);
+    expect(await f.partner.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
     await end(f.page, f.partner);
     expect(f.errors).toEqual([]);
   } finally { await f.close(); }
