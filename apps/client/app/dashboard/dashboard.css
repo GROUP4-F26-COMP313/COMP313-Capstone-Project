@@ -2605,6 +2605,17 @@
 .holathere-dashboard .leave-match-button:hover { background: #dae7cd; }
 .holathere-dashboard .leave-match-button:disabled { opacity: .55; }
 .holathere-dashboard .partner-caption { max-width: 300px; text-align: center; color: #94a087; font-size: 9px; line-height: 1.7; }
+.holathere-dashboard .match-room-bar { width: 100%; max-width: 379px; overflow: hidden; border: 1px solid #d4e0c8; border-radius: 10px; background: #e5eedb; }
+.holathere-dashboard .match-room-status { display: flex; align-items: center; gap: 11px; padding: 13px 15px; }
+.holathere-dashboard .match-room-icon { display: grid; place-items: center; flex-shrink: 0; width: 33px; height: 33px; border-radius: 9px; background: #f3f7ed; color: #6c8b58; }
+.holathere-dashboard .match-room-status strong { display: block; color: #536f47; font-size: 12px; font-weight: 550; }
+.holathere-dashboard .match-room-status div > span { display: block; margin-top: 5px; color: #859676; font-size: 9px; line-height: 1.5; }
+.holathere-dashboard .match-room-track { height: 3px; background: #d7e3cb; }
+.holathere-dashboard .match-room-track > span { display: block; height: 100%; border-radius: inherit; background: #799c63; transition: width .4s ease; }
+.holathere-dashboard .match-room-bar.is-ready .match-room-icon { background: #d6e6c8; }
+@media (prefers-reduced-motion: reduce) {
+  .holathere-dashboard .match-room-track > span { transition: none; }
+}
 .holathere-dashboard .animated-practice > .queue-feedback { padding: 0 21px 14px; }
 @keyframes hola-partner-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 410px) {

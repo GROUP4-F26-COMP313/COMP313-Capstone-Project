@@ -150,6 +150,13 @@ test("independent users with reciprocal native languages automatically see their
     expect(firstState.match.id).toBe(secondState.match.id);
     expect(firstState.match.target_language).toBe("fr");
     expect(secondState.match.target_language).toBe("en");
+    for (const current of [page, partnerPage]) {
+      await expect(current.getByText("Room preview ready", { exact: true })).toBeVisible();
+      await expect(current.getByText("Preview only · no call will start", { exact: true })).toBeVisible();
+      await expect(current.getByRole("button", { name: "Leave match", exact: true })).toBeEnabled();
+      expect((await queueStatus(current)).match.id).toBe(firstState.match.id);
+      await expect(current).toHaveURL(/\/dashboard$/);
+    }
     await page.getByRole("button", { name: "Leave match", exact: true }).click();
     for (const current of [page, partnerPage]) {
       await expect(current.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();

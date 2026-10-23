@@ -41,6 +41,26 @@ function languageName(tag: string) {
   return LANGUAGES.find(item => item.tag === tag)?.label ?? tag;
 }
 
+function RoomCountdown() {
+  const [remaining, setRemaining] = useState(3);
+
+  useEffect(() => {
+    if (remaining === 0) return;
+    const timer = window.setTimeout(() => setRemaining(value => value - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [remaining]);
+
+  return (
+    <div className={`match-room-bar ${remaining === 0 ? "is-ready" : ""}`}>
+      <div className="match-room-status" role="status" aria-live="polite">
+        <span className="match-room-icon" aria-hidden="true"><DashboardIcon name={remaining > 0 ? "video" : "check"} size={18} /></span>
+        <div><strong>{remaining > 0 ? `Joining room in ${remaining}…` : "Room preview ready"}</strong><span>Preview only · no call will start</span></div>
+      </div>
+      <div className="match-room-track" aria-hidden="true"><span style={{ width: `${((3 - remaining) / 3) * 100}%` }} /></div>
+    </div>
+  );
+}
+
 export default function QueuePanel({ profile, options }: QueuePanelProps) {
   const socketRef = useRef<Socket | null>(null);
   const joinButtonRef = useRef<HTMLButtonElement>(null);
@@ -240,6 +260,7 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
               <div><dt>Wants to practice</dt><dd>{match.partner.targets.map(languageName).join(", ") || "N/A"}</dd></div>
             </dl>
           </div>
+          <RoomCountdown key={match.id} />
           <button ref={leaveMatchButtonRef} className="leave-match-button" onClick={() => void updateQueue("leave-match")} disabled={!ownsMatch || pending || !connected}>{action === "leave-match" ? "Leaving…" : "Leave match"}<DashboardIcon name="close" size={14} /></button>
           <p className="partner-caption">{!ownsMatch ? "Your match is open in another tab. Leave from that tab." : "Your partner is reserved while you’re here. Calling isn’t available yet."}</p>
         </div>}
