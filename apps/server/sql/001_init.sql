@@ -1,7 +1,8 @@
 -- Users, profiles, and language rows for FR-001 and FR-002.
--- Certificate and guidelines tables are intentionally absent from this slice.
+-- Certificate submissions are added in 004_certificate_submissions.sql.
 -- Fresh databases use this schema. An existing database created from an older
--- copy of this file is updated by 002_accounts.sql and 003_user_role.sql.
+-- copy of this file is updated by 002_accounts.sql, 003_user_role.sql,
+-- and 004_certificate_submissions.sql.
 
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY,

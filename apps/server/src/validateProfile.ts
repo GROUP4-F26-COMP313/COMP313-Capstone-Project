@@ -81,6 +81,9 @@ export function validateProfile(body: unknown): ValidationResult {
     }
     proficient.push({ language, claimed_cefr: item.claimed_cefr });
   }
+  if (proficient.length === 0) {
+    return { ok: false, message: "Choose at least one proficient language." };
+  }
 
   const targets: ProfileInput["targets"] = [];
   const seenTargets = new Set<string>();

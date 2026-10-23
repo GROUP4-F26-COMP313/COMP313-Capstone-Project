@@ -10,6 +10,7 @@ export type LanguageTag = (typeof LANGUAGES)[number]["tag"];
 export type CefrLevel = (typeof CEFR_LEVELS)[number];
 
 export interface ProficientClaim {
+  id?: string;
   language: LanguageTag;
   claimed_cefr: CefrLevel;
   verified?: boolean;

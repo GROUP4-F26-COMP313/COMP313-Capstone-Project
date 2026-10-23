@@ -28,6 +28,7 @@ async function migrate(): Promise<void> {
     }
     await applyFile(pool, "002_accounts.sql");
     await applyFile(pool, "003_user_role.sql");
+    await applyFile(pool, "004_certificate_submissions.sql");
   } finally {
     await pool.end();
   }

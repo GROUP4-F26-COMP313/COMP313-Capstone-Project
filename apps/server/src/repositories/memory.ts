@@ -3,7 +3,9 @@ import { AccountConflictError } from "../errors";
 import type {
   AccountRecord,
   AccountRepository,
+  CertificateSubmission,
   NewAccountInput,
+  NewCertificateInput,
   ProfileInput,
   ProfileRecord,
   UserRecord,
@@ -29,6 +31,14 @@ export interface MemoryRepository extends AccountRepository {
     googleSubject?: string | null;
     displayName?: string;
   }): UserRecord;
+  submissions: CertificateSubmission[];
+  recordActiveMatch(userId: string, otherUserId: string): void;
+  setProficientVerified(
+    userId: string,
+    language: string,
+    verified: boolean,
+    verifiedCefr?: string | null,
+  ): boolean;
 }
 
 export function createMemoryRepository(): MemoryRepository {
@@ -36,6 +46,12 @@ export function createMemoryRepository(): MemoryRepository {
   const profiles = new Map<string, StoredProfile>();
   const proficient = new Map<string, ProfileRecord["proficient"]>();
   const targets = new Map<string, string[]>();
+  const activeMatches = new Set<string>();
+  const submissions: CertificateSubmission[] = [];
+
+  function pairKey(left: string, right: string): string {
+    return left < right ? `${left}\0${right}` : `${right}\0${left}`;
+  }
 
   function bundle(user: UserRecord): AccountRecord {
     const profile = profiles.get(user.id);
@@ -58,6 +74,7 @@ export function createMemoryRepository(): MemoryRepository {
 
   return {
     users,
+    submissions,
     async findUserByEmail(email) {
       const normalized = email.trim().toLowerCase();
       return users.find((user) => user.email?.toLowerCase() === normalized) ?? null;
@@ -176,18 +193,97 @@ export function createMemoryRepository(): MemoryRepository {
         native_language: value.native_language,
         introduction: value.introduction,
       });
-      proficient.set(
-        userId,
-        value.proficient.map((row) => ({
+      const existing = proficient.get(userId) ?? [];
+      const next = value.proficient.map((row) => {
+        const previous = existing.find((item) => item.language === row.language);
+        if (previous) {
+          return {
+            id: previous.id,
+            language: row.language,
+            claimed_cefr: row.claimed_cefr,
+            verified: previous.verified,
+            verified_cefr: previous.verified_cefr,
+          };
+        }
+        return {
           id: randomUUID(),
           language: row.language,
           claimed_cefr: row.claimed_cefr,
           verified: false,
           verified_cefr: null,
-        })),
-      );
+        };
+      });
+      const kept = new Set(next.map((row) => row.id));
+      for (let index = submissions.length - 1; index >= 0; index -= 1) {
+        const submission = submissions[index];
+        if (submission.user_id === userId && !kept.has(submission.proficient_language_id)) {
+          submissions.splice(index, 1);
+        }
+      }
+      proficient.set(userId, next);
       targets.set(userId, [...value.targets]);
       return bundle(user);
+    },
+    async findProficientLanguage(id) {
+      for (const [userId, rows] of proficient) {
+        const row = rows.find((item) => item.id === id);
+        if (row) {
+          return { ...row, user_id: userId };
+        }
+      }
+      return null;
+    },
+    async createCertificateSubmission(input: NewCertificateInput) {
+      let ownerId: string | null = null;
+      for (const [userId, rows] of proficient) {
+        if (rows.some((item) => item.id === input.proficientLanguageId)) {
+          ownerId = userId;
+          break;
+        }
+      }
+      if (!ownerId || ownerId !== input.userId) {
+        return null;
+      }
+      const submission: CertificateSubmission = {
+        id: randomUUID(),
+        user_id: input.userId,
+        proficient_language_id: input.proficientLanguageId,
+        exam: input.exam,
+        scores: input.scores,
+        file_object_key: "",
+        original_filename: input.originalFilename,
+        media_type: input.mediaType,
+        size_bytes: input.sizeBytes,
+        module_result: input.moduleResult,
+        status: "pending",
+        admin_cefr: null,
+        reviewed_by: null,
+      };
+      submissions.push(submission);
+      return submission;
+    },
+    async hasActiveMatch(userId, otherUserId) {
+      if (userId === otherUserId) {
+        return false;
+      }
+      return activeMatches.has(pairKey(userId, otherUserId));
+    },
+    recordActiveMatch(userId, otherUserId) {
+      if (userId === otherUserId) {
+        return;
+      }
+      activeMatches.add(pairKey(userId, otherUserId));
+    },
+    setProficientVerified(userId, language, verified, verifiedCefr) {
+      const row = proficient.get(userId)?.find((item) => item.language === language);
+      if (!row) {
+        return false;
+      }
+      row.verified = verified;
+      if (verifiedCefr !== undefined) {
+        row.verified_cefr = verifiedCefr;
+      }
+      return true;
     },
   };
 }

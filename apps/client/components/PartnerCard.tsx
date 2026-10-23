@@ -1,0 +1,146 @@
+"use client";
+
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import VerifiedBadge from "@/components/VerifiedBadge";
+import { LANGUAGES } from "@/lib/languages";
+
+export interface PartnerProficient {
+  language: string;
+  claimed_cefr: string;
+  verified: boolean;
+}
+
+export interface PartnerProfile {
+  display_name: string;
+  native_language: string | null;
+  proficient: PartnerProficient[];
+  targets: string[];
+}
+
+export interface PartnerCardProps {
+  username: string;
+  open: boolean;
+  onClose: () => void;
+}
+
+function languageLabel(tag: string): string {
+  const known = LANGUAGES.find((language) => language.tag === tag);
+  return known ? known.label : tag;
+}
+
+export default function PartnerCard({ username, open, onClose }: PartnerCardProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [profile, setProfile] = useState<PartnerProfile | null>(null);
+  const [loadedUsername, setLoadedUsername] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  if (!open && (profile !== null || loadedUsername !== null || error !== "")) {
+    setProfile(null);
+    setLoadedUsername(null);
+    setError("");
+  }
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    if (open && !dialog.open) {
+      dialog.showModal();
+    } else if (!open && dialog.open) {
+      dialog.close();
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || username.trim() === "") {
+      return;
+    }
+    let ignore = false;
+    setProfile(null);
+    setLoadedUsername(null);
+    setError("");
+    fetch(`/api/partners/${encodeURIComponent(username)}/profile`, {
+      credentials: "include",
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error("Partner profile is unavailable.");
+        }
+        return (await response.json()) as PartnerProfile;
+      })
+      .then((body) => {
+        if (!ignore) {
+          setProfile(body);
+          setLoadedUsername(username);
+        }
+      })
+      .catch(() => {
+        if (!ignore) {
+          setError("Partner profile is unavailable.");
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [open, username]);
+
+  const visible = loadedUsername === username ? profile : null;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      className="w-[min(28rem,calc(100%-2rem))] rounded-2xl border border-[#e3d7c6] bg-[#fffdf8] p-6 text-[#1c1915] shadow-[0_18px_50px_rgba(58,36,16,0.08)] backdrop:bg-[#1c1915]/40"
+      onClose={onClose}
+    >
+      <h1 id={titleId} className="font-serif text-3xl font-medium tracking-tight">
+        {visible?.display_name || "Partner profile"}
+      </h1>
+      {error ? (
+        <p className="mt-4 rounded-xl bg-[#fdecec] px-3 py-3 text-[#8d2c2c]" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {!visible && !error ? <p className="mt-4 text-[#6e655c]">Loading partner profile…</p> : null}
+      {visible ? (
+        <div className="mt-4 grid gap-4">
+          <div>
+            <h2 className="text-sm font-semibold">Native language</h2>
+            <p>{visible.native_language ? languageLabel(visible.native_language) : ""}</p>
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold">Proficient languages</h2>
+            <ul className="mt-1 grid gap-1">
+              {visible.proficient.map((row) => (
+                <li key={row.language} className="flex items-center gap-2">
+                  <span>{languageLabel(row.language)}</span>
+                  <VerifiedBadge verified={row.verified} language={languageLabel(row.language)} />
+                  <span>{row.claimed_cefr}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold">Languages I'd like to practice:</h2>
+            <ul className="mt-1 grid gap-1">
+              {visible.targets.map((tag) => (
+                <li key={tag}>{languageLabel(tag)}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+      <div className="mt-6">
+        <button
+          className="rounded-full border border-[#e3d7c6] bg-transparent px-4 py-2"
+          type="button"
+          onClick={() => dialogRef.current?.close()}
+        >
+          Close
+        </button>
+      </div>
+    </dialog>
+  );
+}

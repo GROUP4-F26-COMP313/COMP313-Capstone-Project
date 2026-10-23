@@ -114,7 +114,7 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 ## 4. User Stories
 
 - When a new learner signs up, or finishes Google Sign-In for a new email, the system shall create a profile shell with weight 70.
-- When a learner saves one native language, any number of proficient languages, and any number of target languages, the system shall store that profile.
+- When a learner saves one native language, one or more proficient languages, and any number of target languages, the system shall store that profile.
 - When a learner has not accepted the current guidelines, the system shall refuse Find Partner.
 - When a learner taps Find Partner, the system shall treat them as free and place them in the queue.
 - While a learner has waited under 60 seconds, the system shall offer only a mutual language match.
@@ -155,12 +155,12 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 - **Notes:** D-007. Email is stored lowercase and is unique. Username is 1 to 32 characters, letters, digits, and underscore, must start with a letter, and is unique case-insensitively. A user role is `learner` or `admin`, default `learner`. See `docs/proposal-deviations.md` (2026-10-20 accounts, 2026-10-21 Google session binding, and 2026-10-21 admin Google sign-in).
 
 **FR-002: Profile**
-- **Inputs:** Exactly one `native_language`. Zero or more proficient rows, each with a language and a claimed CEFR of A1, A2, B1, B2, C1, or C2. Zero or more target languages. Optional introduction of at most 500 characters.
+- **Inputs:** Exactly one `native_language`. One or more proficient rows, each with a language and a claimed CEFR of A1, A2, B1, B2, C1, or C2. Zero or more target languages. Optional introduction of at most 500 characters.
 - **Preconditions:** Signed in.
 - **Behavior:** The system shall save the profile. A proficient language's `verified` flag shall stay false until FR-013 approval. The native language shall not require a certificate. All target languages shall be active for every later queue entry. The display name shall be the username.
 - **Outputs / side effects:** Profile, ProficientLanguage, and TargetLanguage rows replaced by the submitted set.
 - **Error cases:**
-  - If more than one native language is sent, or a CEFR value is unknown, or the introduction exceeds 500 characters: 422.
+  - If the native language is missing, no proficient language is sent, more than one native language is sent, a CEFR value is unknown, or the introduction exceeds 500 characters: 422. The previous profile is left unchanged.
 - **Priority:** Must
 - **Linked AC:** AC-002
 - **Notes:** D-008 sets the 500-character introduction limit. The display name is the username (`docs/proposal-deviations.md`, 2026-10-20). Time zone is not a field.
