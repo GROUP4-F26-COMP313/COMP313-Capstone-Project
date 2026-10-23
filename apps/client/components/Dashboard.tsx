@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import SelectMenu from "@/components/SelectMenu";
 import DashboardIcon from "@/components/DashboardIcon";
 import QueuePanel from "@/components/QueuePanel";
+import AccountMenu from "@/components/AccountMenu";
 import { clearGoogleClientCredential, forgetAccountEmail, knownAccountEmail } from "@/lib/googleSession";
 import { LANGUAGES, type EditableProfile } from "@/lib/languages";
 
@@ -92,13 +93,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
           <div className="topbar-right">
             <button className="icon-button help-button" aria-label="Dashboard help" onClick={() => setHelpOpen(true)}><DashboardIcon name="help" /></button>
             <span className="topbar-divider" />
-            <Link href="/profile" className="profile-button" aria-label="Edit profile">
-              <span className="avatar profile-avatar" aria-hidden="true">{initials}</span>
-              <span className="account-name"><span>{displayName}</span><small>Edit profile</small></span>
-              <span className="mobile-edit-label">Edit profile</span>
-              <DashboardIcon name="chevron" size={16} />
-            </Link>
-            <button className="logout-button" onClick={logout} disabled={loggingOut}>{loggingOut ? "Signing out…" : "Log out"}</button>
+            <AccountMenu name={displayName} initials={initials} loggingOut={loggingOut} onLogout={logout} />
           </div>
         </header>
 

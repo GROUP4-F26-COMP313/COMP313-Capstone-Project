@@ -2527,3 +2527,38 @@
   .holathere-dashboard .animated-practice *::before,
   .holathere-dashboard .animated-practice *::after { animation: none !important; transition: none !important; }
 }
+
+/* Account navigation uses the same soft surfaces as the language menus. */
+.holathere-dashboard .account-menu { position: relative; z-index: 40; }
+.holathere-dashboard .profile-button { cursor: pointer; }
+.holathere-dashboard .profile-button[aria-expanded="true"] { background: #edf2e5; }
+.holathere-dashboard .profile-button > svg { transition: transform .2s; }
+.holathere-dashboard .profile-button[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.holathere-dashboard .account-options {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  width: 260px;
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  border: 1px solid #e0e7d7;
+  border-radius: 15px;
+  background: #fffffc;
+  box-shadow: 0 16px 45px #243b361a, 0 3px 8px #243b3606;
+  animation: hola-account-open .16s ease-out;
+}
+.holathere-dashboard .account-menu-heading { padding: 14px 12px 15px; }
+.holathere-dashboard .account-menu-heading > span { display: block; font-size: 8px; letter-spacing: 1.5px; color: #99a58e; margin-bottom: 7px; }
+.holathere-dashboard .account-menu-heading strong { display: block; font-size: 13px; font-weight: 550; color: #415c45; overflow-wrap: anywhere; }
+.holathere-dashboard .account-options [role="menuitem"] { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 0; border-radius: 9px; background: transparent; color: #52704d; text-align: left; font-size: 12px; }
+.holathere-dashboard .account-options [role="menuitem"] > span { flex: 1; }
+.holathere-dashboard .account-options [role="menuitem"] small { display: block; margin-top: 5px; font-size: 10px; color: #99a48f; font-weight: 400; }
+.holathere-dashboard .account-options [role="menuitem"] > svg:last-child { color: #a3b094; }
+.holathere-dashboard .account-options [role="menuitem"]:hover,
+.holathere-dashboard .account-options [role="menuitem"]:focus-visible { background: #edf3e5; outline: none; }
+.holathere-dashboard .account-menu-divider { height: 1px; margin: 5px 9px; background: #e9eddf; }
+.holathere-dashboard .account-options .account-menu-logout { color: #a47965; }
+.holathere-dashboard .account-options .account-menu-logout:hover,
+.holathere-dashboard .account-options .account-menu-logout:focus-visible { background: #faf0e9; }
+@keyframes hola-account-open { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 760px) { .holathere-dashboard .profile-button > svg { display: block; margin-left: 2px; width: 13px; } }
