@@ -1,17 +1,23 @@
 import express from "express";
 import { createServer as createHttpServer } from "node:http";
 import { createAuthController } from "./controllers/auth.controller";
+import { createCallSessionController } from "./controllers/callSession.controller";
 import { assignRequestId, createRequireSession, handleError } from "./controllers/middleware";
 import { createCertificateController } from "./controllers/certificate.controller";
 import { createProfileController } from "./controllers/profile.controller";
 import { createQueueController } from "./controllers/queue.controller";
 import { attachQueueSocket } from "./controllers/queue.socket";
 import { createAuthService } from "./services/auth.service";
+import { createCallSessionService } from "./services/callSession.service";
 import { createCertificateService } from "./services/certificate.service";
 import { createProfileService } from "./services/profile.service";
 import { createSessionService } from "./services/session.service";
 import { createQueueService } from "./services/queue.service";
 import { createQueueRepository } from "./repositories/queue.repository";
+import {
+  createMemoryCallSessionRepository,
+  type CallSessionRepository,
+} from "./repositories/callSession.repository";
 import { createMatchRepository } from "./repositories/match.repository";
 import type { AccountRepository, GoogleIdentity } from "./types";
 
@@ -19,6 +25,8 @@ interface CreateAppOptions {
   repository: AccountRepository;
   verifyIdToken: (credential: string) => Promise<GoogleIdentity>;
   sessionSecret: string;
+  // index.ts passes the Postgres repository. Tests may omit it.
+  callSessions?: CallSessionRepository;
 }
 
 export function createApp(options: CreateAppOptions) {
@@ -32,7 +40,12 @@ export function createServer(options: CreateAppOptions) {
   return server;
 }
 
-function createApplication({ repository, verifyIdToken, sessionSecret }: CreateAppOptions) {
+function createApplication({
+  repository,
+  verifyIdToken,
+  sessionSecret,
+  callSessions = createMemoryCallSessionRepository(),
+}: CreateAppOptions) {
   const app = express();
   const authService = createAuthService({ repository, verifyIdToken });
   const sessionService = createSessionService(repository, sessionSecret);
@@ -43,6 +56,7 @@ function createApplication({ repository, verifyIdToken, sessionSecret }: CreateA
   const profile = createProfileController(profileService);
   const certificate = createCertificateController(createCertificateService(repository));
   const queue = createQueueController(queueService);
+  const callSession = createCallSessionController(createCallSessionService(callSessions, repository));
   const requireSession = createRequireSession(sessionService);
 
   app.use(assignRequestId);
@@ -60,6 +74,7 @@ function createApplication({ repository, verifyIdToken, sessionSecret }: CreateA
   app.get("/queue", requireSession, queue.get);
   app.post("/queue", requireSession, queue.join);
   app.delete("/queue", requireSession, queue.leave);
+  app.get("/sessions", requireSession, callSession.history);
   app.delete("/match", requireSession, queue.endMatch);
 
   app.use(handleError);

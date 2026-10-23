@@ -46,7 +46,7 @@ npm run migrate
 npm run seed
 ```
 
-`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, and `003_user_role.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies `002_accounts.sql` and `003_user_role.sql`. Migrate stays schema-only and does not insert these accounts.
+`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, and `005_call_sessions.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert these accounts.
 
 `npm run seed` applies only `apps/server/sql/seed_demo_accounts.sql`. It is for local initiation. Running it again does not duplicate users. The password for all three is `Sup3r-Secret!`, the same password the Playwright happy-path logins use. Display name is the username. Role is learner.
 

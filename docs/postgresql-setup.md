@@ -66,6 +66,8 @@ With `holathere` selected, the Query Tool runs the SQL files already in this rep
 1. `apps/server/sql/001_init.sql`
 2. `apps/server/sql/002_accounts.sql`
 3. `apps/server/sql/003_user_role.sql`
+4. `apps/server/sql/004_certificate_submissions.sql`
+5. `apps/server/sql/005_call_sessions.sql`
 
 For each file:
 
@@ -74,14 +76,17 @@ For each file:
 3. Click the execute button (the play icon), or press **F5**, to run the whole script.
 4. Open the **Messages** tab and confirm it reports success. If it reports an error, read the message before running the next file.
 
-When all three scripts have succeeded, expand **holathere** → **Schemas** → **public** → **Tables**, then right-click **Tables** and choose **Refresh**. These four tables should be listed:
+When all five scripts have succeeded, expand **holathere** → **Schemas** → **public** → **Tables**, then right-click **Tables** and choose **Refresh**. These seven tables should be listed:
 
 - `users`
 - `profiles`
 - `proficient_languages`
 - `target_languages`
+- `certificate_submissions`
+- `call_sessions`
+- `call_participants`
 
-`npm run migrate`, from the repository root after `DATABASE_URL` is set, applies those same three files. Use either the Query Tool or that command, not a hand-built table.
+`npm run migrate`, from the repository root after `DATABASE_URL` is set, applies those same five files. Use either the Query Tool or that command, not a hand-built table.
 
 ## Connection string
 

@@ -2,6 +2,7 @@ import { createServer } from "./app";
 import { createPool } from "./db/pool";
 import { verifyGoogleIdToken } from "./utils/googleVerify";
 import { createPostgresRepository } from "./repositories/postgres";
+import { createPostgresCallSessionRepository } from "./repositories/callSession.repository";
 
 const sessionSecret = process.env.SESSION_SECRET;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -18,6 +19,7 @@ const server = createServer({
   repository: createPostgresRepository(pool),
   verifyIdToken: (credential) => verifyGoogleIdToken(credential, googleClientId),
   sessionSecret,
+  callSessions: createPostgresCallSessionRepository(pool),
 });
 
 server.listen(port, () => {
