@@ -6,7 +6,7 @@ PostgreSQL is part of the local setup. [Setting up PostgreSQL](docs/postgresql-s
 
 ## Local dashboard
 
-With dependencies installed, the database migrated, and local environment files configured, run `npm run dev` from the repository root. Open http://127.0.0.1:3000 and sign in to reach `/dashboard`. Click your name in the top right for **Profile**, **Edit profile**, and **Log out**. Profile opens your saved information at `/profile/view`; Edit profile opens the existing editor at `/profile`. Both pages have a link back to the dashboard.
+With dependencies installed, the database migrated, and local environment files configured, run `npm run dev` from the repository root. Open http://127.0.0.1:3000 and sign in to reach `/dashboard`. Click your name in the top right for **Edit profile** and **Log out**. Edit profile opens the original editor at `/profile`.
 
 The dashboard reads the current account from `/api/profile`. The practice selector contains the account's saved target languages and defaults to the first one returned by the profile API. There is no separate primary target language in the current schema. With no saved targets, the selector shows N/A and links to the profile editor.
 
