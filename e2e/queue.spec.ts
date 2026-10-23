@@ -37,8 +37,10 @@ test("join uses checked saved targets, shows elapsed time, and leave clears the 
   const hero = page.locator(".practice-card");
   const history = page.locator("#history");
   const before = { hero: await hero.boundingBox(), history: await history.boundingBox() };
-  const target = page.getByRole("checkbox", { name: "French", exact: true });
-  await expect(target).toBeChecked();
+  const target = page.getByRole("button", { name: "I want to practice", exact: true });
+  await target.click();
+  await expect(page.getByRole("checkbox", { name: "French", exact: true })).toBeChecked();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Join queue", exact: true }).click();
   await expect(page.getByText("Waiting for a compatible partner", { exact: true })).toBeVisible();
   await expect(target).toBeDisabled();
@@ -58,6 +60,7 @@ test("join uses checked saved targets, shows elapsed time, and leave clears the 
 
 test("at least one language must be checked and unchecked saved targets are not submitted", async ({ page }) => {
   await openDashboard(page, { targets: ["fr", "es"] });
+  await page.getByRole("button", { name: "I want to practice", exact: true }).click();
   const french = page.getByRole("checkbox", { name: "French", exact: true });
   const spanish = page.getByRole("checkbox", { name: "Spanish", exact: true });
   await expect(french).toBeChecked();
@@ -67,6 +70,7 @@ test("at least one language must be checked and unchecked saved targets are not 
   await expect(page.getByRole("button", { name: "Join queue", exact: true })).toBeDisabled();
   expect(await queueStatus(page)).toEqual({ status: "idle", entry: null });
   await spanish.check();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Join queue", exact: true }).click();
   await expect(page.getByRole("button", { name: "Leave queue", exact: true })).toBeEnabled();
   expect((await queueStatus(page)).entry.target_languages).toEqual(["es"]);
@@ -137,8 +141,10 @@ test("multiple checked languages can match through a partner's proficient langua
     const partner = await openDashboard(partnerPage, {
       native_language: "en", proficient: [{ language: "es", claimed_cefr: "B2" }], targets: ["en"],
     });
+    await page.getByRole("button", { name: "I want to practice", exact: true }).click();
     await expect(page.getByRole("checkbox", { name: "French", exact: true })).toBeChecked();
     await expect(page.getByRole("checkbox", { name: "Spanish", exact: true })).toBeChecked();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Join queue", exact: true }).click();
     await partnerPage.getByRole("button", { name: "Join queue", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Partner found", exact: true })).toBeVisible();
@@ -146,7 +152,7 @@ test("multiple checked languages can match through a partner's proficient langua
     const matched = await queueStatus(page);
     expect(matched.status).toBe("matched");
     expect(matched.match.target_language).toBe("es");
-    await expect(page.getByRole("checkbox", { name: "Spanish", exact: true, includeHidden: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "I want to practice", exact: true, includeHidden: true })).toBeDisabled();
     await partnerPage.getByRole("button", { name: "Leave match", exact: true }).click();
     await expect(page.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
   } finally {

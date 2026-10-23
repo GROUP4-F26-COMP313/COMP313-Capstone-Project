@@ -2563,42 +2563,10 @@
 @keyframes hola-account-open { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 760px) { .holathere-dashboard .profile-button > svg { display: block; margin-left: 2px; width: 13px; } }
 
-.holathere-dashboard .queue-multi-controls { flex-direction: column; gap: 11px; }
-.holathere-dashboard .practice-languages {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.holathere-dashboard .practice-language {
-  position: relative;
-  display: flex;
-  flex: 1 1 120px;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  padding: 9px 11px;
-  border: 1px solid #dfe6d6;
-  border-radius: 10px;
-  background: #fffefa;
-  color: #718369;
-  font-size: 11px;
-  cursor: pointer;
-  transition: border-color .2s, background .2s, box-shadow .2s;
-}
-.holathere-dashboard .practice-language.is-selected { border-color: #a8bd94; background: #fcfff6; color: #466342; }
-.holathere-dashboard .practice-language:has(input:focus-visible) { outline: 3px solid #e7ae72; outline-offset: 3px; }
-.holathere-dashboard .practice-language input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.holathere-dashboard .practice-language .language-symbol { width: 27px; height: 27px; border-radius: 7px; font-size: 8px; }
-.holathere-dashboard .language-checkbox { display: grid; place-items: center; width: 17px; height: 17px; margin-left: auto; border: 1px solid #c7d2bb; border-radius: 5px; color: transparent; background: #fff; }
-.holathere-dashboard .is-selected .language-checkbox { background: #64835a; border-color: #64835a; color: #fff; }
-.holathere-dashboard .practice-languages:disabled .practice-language { cursor: default; opacity: .75; }
-.holathere-dashboard .practice-languages-empty { width: 100%; padding: 15px 12px; border: 1px dashed #ccd7bf; border-radius: 9px; color: #929d87; font-size: 11px; text-align: center; }
-.holathere-dashboard .queue-multi-controls .queue-action-slot { width: 100%; }
-.holathere-dashboard .queue-multi-controls .join-button { justify-content: center; }
+.holathere-dashboard .select-multiple .select-value { overflow: hidden; text-overflow: ellipsis; }
+.holathere-dashboard .select-multiple .select-option:hover, .holathere-dashboard .select-multiple .select-option:has(input:focus-visible) { background: #eaf1e1; }
+.holathere-dashboard .select-multiple .select-option:has(input:checked) { background: #f5f8ef; }
+.holathere-dashboard .select-multiple input { width: 16px; height: 16px; margin: 0 0 0 auto; accent-color: #64835a; cursor: pointer; }
 .holathere-dashboard .queue-caption-slot { min-height: 35px; }
 .holathere-dashboard .practice-body-stage { display: grid; }
 .holathere-dashboard .practice-body-stage > div { grid-area: 1 / 1; min-width: 0; }
@@ -2631,7 +2599,6 @@
 .holathere-dashboard .animated-practice > .queue-feedback { padding: 0 21px 14px; }
 @keyframes hola-partner-arrive { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 410px) {
-  .holathere-dashboard .practice-language { padding: 8px; gap: 7px; font-size: 10px; }
   .holathere-dashboard .partner-stage { padding: 27px 17px 24px; }
   .holathere-dashboard .partner-card { padding: 17px; }
   .holathere-dashboard .partner-details > div { grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }

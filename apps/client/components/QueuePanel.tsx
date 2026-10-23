@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import DashboardIcon from "@/components/DashboardIcon";
+import MultiSelectMenu from "@/components/MultiSelectMenu";
 import { LANGUAGES, type EditableProfile, type ProficientClaim } from "@/lib/languages";
 
 interface QueueEntry {
@@ -199,18 +200,8 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
               <span id="target-language-label">I want to practice</span>
               <span className="queue-timer" aria-hidden={!waiting}><DashboardIcon name="clock" size={12} /><time aria-label="Time in queue">{elapsedLabel}</time></span>
             </div>
-            <div className="queue-controls queue-multi-controls">
-              <fieldset className="practice-languages" aria-labelledby="target-language-label" disabled={waiting || matched || pending}>
-                {options.map(option => (
-                  <label className={`practice-language ${selectedLanguages.includes(option.value) ? "is-selected" : ""}`} key={option.value}>
-                    <input type="checkbox" aria-label={option.label} checked={selectedLanguages.includes(option.value)} onChange={event => setLanguages(current => event.target.checked ? [...current, option.value] : current.filter(language => language !== option.value))} />
-                    <span className={`language-symbol ${option.color}`} aria-hidden="true">{option.code}</span>
-                    <span>{option.label}</span>
-                    <span className="language-checkbox" aria-hidden="true"><DashboardIcon name="check" size={12} /></span>
-                  </label>
-                ))}
-                {!options.length && <span className="practice-languages-empty">N/A — add a target language</span>}
-              </fieldset>
+            <div className="queue-controls">
+              <MultiSelectMenu value={selectedLanguages} options={options} onChange={setLanguages} disabled={waiting || matched || pending} />
               <div className="queue-action-slot">
                 <button ref={joinButtonRef} className="join-button" onClick={() => void updateQueue("join")} inert={waiting} aria-hidden={waiting} disabled={!connected || !queue || pending || !languages.length || !nativeName || !profile.username}>
                   {action === "join" ? <span className="queue-button-spinner" aria-hidden="true" /> : <DashboardIcon name="language" />}{action === "join" ? "Joining…" : "Join queue"}<DashboardIcon name="arrow" size={18} />
