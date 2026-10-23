@@ -126,24 +126,28 @@ The test files are `accountRules.test.ts`, `adminGoogle.test.ts`, `profile.test.
 
 With dependencies installed, the database migrated, and local environment files configured, run `npm run dev` from the repository root. Open http://127.0.0.1:3000 and sign in to reach `/dashboard`. Click your name in the top right for **Edit profile** and **Log out**. Edit profile opens the original editor at `/profile`.
 
-The dashboard reads the current account from `/api/profile`. The practice selector contains the account's saved target languages and defaults to the first one returned by the profile API. There is no separate primary target language in the current schema. With no saved targets, the selector shows N/A and links to the profile editor.
+The dashboard reads the current account from `/api/profile`. The practice checkboxes contain the account's saved target languages, initially all checked. Choose one or more for each queue attempt. With no saved targets, the selector shows N/A and links to the profile editor.
 
 Speaking time, language statistics, and conversation history show N/A because those records are not available yet. Icebreaker prompts are static conversation suggestions.
 
 ## Waiting queue
 
-**Find a partner** joins the in-memory waiting queue for the selected saved target language. **Leave queue** cancels the entry. The timer uses the server's join timestamp. Matchmaking and calls are separate features: joining does not connect you to another person yet.
+**Join queue** searches using the checked saved target languages. **Leave queue** cancels waiting. The timer uses the server's join timestamp. Two people match automatically only when each speaks at least one language checked by the other. Native and proficient languages count, verified or not. The oldest compatible partner is selected; compatibility never relaxes with waiting time. The partner card is informational, with no accept or decline step. **Leave match** ends the pair for both users. Audio/video calls are separate work.
 
 - One active entry per account. The tab that joins owns that entry; another tab can view the status but cannot cancel it.
-- Refreshing, closing, or leaving the dashboard removes that tab's entry once its socket disconnect is detected. An unrelated tab disconnect does not cancel it.
+- Refreshing, closing, or leaving the dashboard removes that tab's queue entry or ends its active match once its socket disconnect is detected. An unrelated tab disconnect does not cancel it.
 - Reconnection synchronizes the current status without automatically joining again. A backend restart empties the queue.
 - Queue requests reuse the existing session. Joining requires a username, native language, saved target language, and no active ban. Guidelines publishing and acceptance remain a dependency on the separate guidelines feature; this queue does not claim that guidelines were accepted.
 - No queue tables, migrations, Redis, or separate server are required. Run one backend instance.
 
-HTTP: `GET /queue` reads the current state, `POST /queue` joins with `{ "target_language": "fr", "connection_id": "socket-id" }`, and `DELETE /queue` leaves with `{ "connection_id": "socket-id" }`. The browser uses the existing `/api` proxy. Socket.IO at `/socket.io` (browser path `/api/socket.io`) sends private `queue.state` events.
+HTTP: `GET /queue` reads idle, waiting, or matched state; `POST /queue` joins with `{ "target_languages": ["fr", "es"], "connection_id": "socket-id" }`; `DELETE /queue` leaves waiting; `DELETE /match` ends a match. Both deletes use `{ "connection_id": "socket-id" }`. The browser uses the existing `/api` proxy. Socket.IO at `/socket.io` (browser path `/api/socket.io`) sends private `queue.state` updates and `match.ready` to the two owning sockets.
 
 Run backend tests with `npm test -w @holathere/server`. With the local app running, run browser tests with `npm test` from the repository root.
 
 ## AI assistants
 
 [docs/ai-agent-guide.md](docs/ai-agent-guide.md) is how to use Copilot or Claude on this repository. While `specs/specs.md` says Draft, that guide stays on questions.
+
+## Local network testing
+
+Run `npm run dev`. The client listens on `0.0.0.0:3000`, and local IPv4 addresses are allowed as development origins. On another device connected to the same Wi-Fi, open `http://<this-computer-LAN-IP>:3000`. The browser continues using the same-origin `/api` proxy. Sign in with two different accounts, save complementary spoken and target languages, and join from each device to test a mutual match.

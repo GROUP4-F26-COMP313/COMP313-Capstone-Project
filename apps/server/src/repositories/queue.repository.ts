@@ -1,22 +1,36 @@
 export interface QueueEntry {
   id: string;
   user_id: string;
-  target_language: string;
+  target_languages: string[];
   joined_at: string;
   connection_id: string;
 }
 
+export interface PartnerProfile {
+  display_name: string;
+  native_language: string;
+  proficient: { language: string; claimed_cefr: string; verified: boolean }[];
+  targets: string[];
+}
+
+export interface QueueCandidate extends QueueEntry {
+  profile: PartnerProfile;
+}
+
 export function createQueueRepository() {
-  const entries = new Map<string, QueueEntry>();
+  const entries = new Map<string, QueueCandidate>();
 
   return {
-    get(userId: string): QueueEntry | null {
+    get(userId: string): QueueCandidate | null {
       const entry = entries.get(userId);
-      return entry ? { ...entry } : null;
+      return entry ?? null;
     },
-    add(entry: QueueEntry): boolean {
+    list(): QueueCandidate[] {
+      return [...entries.values()];
+    },
+    add(entry: QueueCandidate): boolean {
       if (entries.has(entry.user_id)) return false;
-      entries.set(entry.user_id, { ...entry });
+      entries.set(entry.user_id, entry);
       return true;
     },
     remove(userId: string, connectionId: string): boolean {

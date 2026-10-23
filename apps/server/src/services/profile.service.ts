@@ -1,21 +1,21 @@
 import { ApplicationError } from "../errors";
 import type { AccountRepository } from "../types";
+import type { MatchRepository } from "../repositories/match.repository";
 import { validateProfile } from "../utils/validateProfile";
 
-export function createProfileService(repository: AccountRepository) {
+export function createProfileService(repository: AccountRepository, matches: MatchRepository) {
   return {
     async getPartnerProfile(userId: string, username: string) {
       const partnerUser = await repository.findUserByUsername(username);
       if (!partnerUser) {
         throw new ApplicationError("USER_NOT_FOUND", "User not found.");
       }
-      const matched = await repository.hasActiveMatch(userId, partnerUser.id);
-      if (!matched) {
-        throw new ApplicationError("NOT_A_MATCH", "Only a matched partner can view this card.");
-      }
       const partner = await repository.getByUserId(partnerUser.id);
       if (!partner) {
         throw new ApplicationError("USER_NOT_FOUND", "User not found.");
+      }
+      if (!matches.hasActiveMatch(userId, partnerUser.id)) {
+        throw new ApplicationError("NOT_A_MATCH", "Only a matched partner can view this card.");
       }
       return partner;
     },

@@ -4,47 +4,68 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import DashboardIcon from "@/components/DashboardIcon";
-import SelectMenu from "@/components/SelectMenu";
-import { LANGUAGES, type EditableProfile } from "@/lib/languages";
+import { LANGUAGES, type EditableProfile, type ProficientClaim } from "@/lib/languages";
 
 interface QueueEntry {
   id: string;
   user_id: string;
-  target_language: string;
+  target_languages: string[];
   joined_at: string;
   connection_id: string;
 }
 
-type QueueState = { status: "idle"; entry: null } | { status: "waiting"; entry: QueueEntry };
+interface ActiveMatch {
+  id: string;
+  connection_id: string;
+  target_language: string;
+  partner: {
+    display_name: string;
+    native_language: string;
+    proficient: ProficientClaim[];
+    targets: string[];
+  };
+}
+
+type QueueState =
+  | { status: "idle"; entry: null }
+  | { status: "waiting"; entry: QueueEntry }
+  | { status: "matched"; entry: null; match: ActiveMatch };
 
 interface QueuePanelProps {
   profile: EditableProfile;
-  language: string;
-  onLanguageChange: (language: string) => void;
-  options: { value: string; label: string; detail: string; code: string; color: string }[];
+  options: { value: string; label: string; code: string; color: string }[];
 }
 
-export default function QueuePanel({ profile, language, onLanguageChange, options }: QueuePanelProps) {
+function languageName(tag: string) {
+  return LANGUAGES.find(item => item.tag === tag)?.label ?? tag;
+}
+
+export default function QueuePanel({ profile, options }: QueuePanelProps) {
   const socketRef = useRef<Socket | null>(null);
   const joinButtonRef = useRef<HTMLButtonElement>(null);
   const leaveButtonRef = useRef<HTMLButtonElement>(null);
-  const syncRef = useRef<() => Promise<void>>(async () => {});
+  const leaveMatchButtonRef = useRef<HTMLButtonElement>(null);
+  const syncRef = useRef<() => Promise<QueueState | undefined>>(async () => undefined);
+  const [languages, setLanguages] = useState<string[]>(profile.targets);
   const [connectionId, setConnectionId] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueState | null>(null);
-  const [action, setAction] = useState<"POST" | "DELETE" | null>(null);
+  const [action, setAction] = useState<"join" | "leave-queue" | "leave-match" | null>(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(0);
-  const entry = queue?.entry;
+  const entry = queue?.status === "waiting" ? queue.entry : null;
+  const match = queue?.status === "matched" ? queue.match : null;
   const pending = action !== null;
-  const waiting = Boolean(entry);
-  const animated = waiting || action === "POST";
-  const targetLanguage = entry?.target_language ?? language;
-  const targetName = LANGUAGES.find(item => item.tag === targetLanguage)?.label ?? "your language";
-  const greeting = targetLanguage === "es" ? "¡hola!" : targetLanguage === "fr" ? "salut!" : "hello!";
+  const waiting = entry !== null;
+  const matched = match !== null;
+  const animated = waiting || action === "join";
+  const selectedLanguages = entry?.target_languages ?? languages;
+  const targetNames = selectedLanguages.map(languageName).join(" or ");
+  const greeting = selectedLanguages[0] === "es" ? "¡hola!" : selectedLanguages[0] === "fr" ? "salut!" : "hello!";
   const connected = connectionId !== null;
   const ownsEntry = Boolean(entry && entry.connection_id === connectionId);
+  const ownsMatch = Boolean(match && match.connection_id === connectionId);
   const joinedAt = entry?.joined_at;
-  const nativeName = LANGUAGES.find(item => item.tag === profile.native_language)?.label;
+  const nativeName = profile.native_language ? languageName(profile.native_language) : null;
   const elapsed = entry ? Math.max(0, Math.floor((now - Date.parse(entry.joined_at)) / 1000)) : 0;
   const elapsedLabel = `${Math.floor(elapsed / 60).toString().padStart(2, "0")}:${(elapsed % 60).toString().padStart(2, "0")}`;
 
@@ -64,6 +85,7 @@ export default function QueuePanel({ profile, language, onLanguageChange, option
           setNow(Date.now());
           setQueue(state);
           setError("");
+          return state;
         }
       } catch {
         if (active && sequence === requestSequence) {
@@ -80,7 +102,6 @@ export default function QueuePanel({ profile, language, onLanguageChange, option
       void syncQueue();
     });
     socket.on("queue.state", (state: QueueState) => {
-      // A live update is newer than any status request already in flight.
       requestSequence++;
       setNow(Date.now());
       setQueue(state);
@@ -99,7 +120,7 @@ export default function QueuePanel({ profile, language, onLanguageChange, option
 
     return () => {
       active = false;
-      syncRef.current = async () => {};
+      syncRef.current = async () => undefined;
       socket.disconnect();
       socketRef.current = null;
     };
@@ -111,95 +132,130 @@ export default function QueuePanel({ profile, language, onLanguageChange, option
     return () => window.clearInterval(timer);
   }, [joinedAt]);
 
-  async function updateQueue(method: "POST" | "DELETE") {
+  async function updateQueue(nextAction: "join" | "leave-queue" | "leave-match") {
     const socket = socketRef.current;
-    if (!socket?.connected || !socket.id || pending) return;
-    setAction(method);
+    if (!socket?.connected || !socket.id || pending || (nextAction === "join" && !languages.length)) return;
+    setAction(nextAction);
     setError("");
+    let state: QueueState | undefined;
     try {
-      const response = await fetch("/api/queue", {
-        method,
+      const response = await fetch(nextAction === "leave-match" ? "/api/match" : "/api/queue", {
+        method: nextAction === "join" ? "POST" : "DELETE",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ connection_id: socket.id, ...(method === "POST" ? { target_language: language } : {}) }),
+        body: JSON.stringify({ connection_id: socket.id, ...(nextAction === "join" ? { target_languages: languages } : {}) }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
         await syncRef.current();
-        throw new Error(body?.message || "We couldn’t update the queue. Please try again.");
+        throw new Error(body?.message || "We couldn’t update your status. Please try again.");
       }
-      await syncRef.current();
-      window.requestAnimationFrame(() => {
-        (method === "POST" ? leaveButtonRef : joinButtonRef).current?.focus({ preventScroll: true });
-      });
+      state = await syncRef.current();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "We couldn’t update the queue. Please try again.");
+      setError(cause instanceof Error ? cause.message : "We couldn’t update your status. Please try again.");
     } finally {
       setAction(null);
     }
+    if (state) window.requestAnimationFrame(() => {
+      const button = state.status === "matched" ? leaveMatchButtonRef : state.status === "waiting" ? leaveButtonRef : joinButtonRef;
+      button.current?.focus({ preventScroll: true });
+    });
   }
 
   return (
-    <section className={`practice-card animated-practice ${animated ? "is-queuing" : ""} ${waiting ? "has-entry" : ""}`} aria-labelledby="practice-title">
+    <section className={`practice-card animated-practice ${animated ? "is-queuing" : ""} ${waiting ? "has-entry" : ""} ${matched ? "has-match" : ""}`} aria-labelledby={matched ? "partner-title" : "practice-title"}>
       <div className="practice-topline">
         <span className="section-kicker"><span className="tiny-spark">✦</span> YOUR NEXT CONVERSATION</span>
-        <span className="one-to-one"><DashboardIcon name="video" size={14} />1-to-1 practice</span>
+        <span className="one-to-one"><DashboardIcon name="language" size={14} />1-to-1 practice</span>
       </div>
-      <div className="conversation-art" aria-hidden="true">
-        <div className="conversation-glow" />
-        <div className="orbit orbit-one" /><div className="orbit orbit-two" />
-        <span className="orbit-traveler" />
-        <span className="art-dot dot-one" /><span className="art-dot dot-two" /><span className="art-spark">✧</span>
-        <div className="speech speech-front">
-          <span className="speech-greeting">hello.</span>
-          <span className="speech-typing"><i /><i /><i /></span>
-          <span className="speech-smile">⌣</span>
-        </div>
-        <div className="speech speech-back">{greeting}</div><span className="art-plus">+</span>
-      </div>
+      <div className="practice-body-stage">
+        <div className="practice-queue-stage" aria-hidden={matched} inert={matched}>
+          <div className="conversation-art" aria-hidden="true">
+            <div className="conversation-glow" />
+            <div className="orbit orbit-one" /><div className="orbit orbit-two" />
+            <span className="orbit-traveler" />
+            <span className="art-dot dot-one" /><span className="art-dot dot-two" /><span className="art-spark">✧</span>
+            <div className="speech speech-front">
+              <span className="speech-greeting">hello.</span>
+              <span className="speech-typing"><i /><i /><i /></span>
+              <span className="speech-smile">⌣</span>
+            </div>
+            <div className="speech speech-back">{greeting}</div><span className="art-plus">+</span>
+          </div>
 
-      <div className="practice-copy-stage">
-        <div className="practice-content practice-copy-idle" aria-hidden={waiting}>
-          <h2 id={!waiting ? "practice-title" : undefined}>A conversation can change your day.</h2>
-          <p>Meet someone who speaks your language.<br />And help them discover yours.</p>
-        </div>
-        <div className="practice-content practice-copy-waiting" aria-hidden={!waiting}>
-          <h2 id={waiting ? "practice-title" : undefined}>Make room for a new hello.</h2>
-          <p>You’re in the {targetName} practice queue.<br />Settle in. Stay curious. Make yourself comfortable.</p>
-        </div>
-      </div>
+          <div className="practice-copy-stage">
+            <div className="practice-content practice-copy-idle" aria-hidden={waiting}>
+              <h2 id={!waiting ? "practice-title" : undefined}>A conversation can change your day.</h2>
+              <p>Meet someone who speaks your language.<br />And help them discover yours.</p>
+            </div>
+            <div className="practice-content practice-copy-waiting" aria-hidden={!waiting}>
+              <h2 id={waiting ? "practice-title" : undefined}>Make room for a new hello.</h2>
+              <p>Looking for someone to practice {targetNames} with.<br />Someone whose language goals fit yours, too.</p>
+            </div>
+          </div>
 
-      <div className="queue-form">
-        <div className="queue-label-row">
-          <label id="target-language-label" htmlFor="target-language">I want to practice</label>
-          <span className="queue-timer" aria-hidden={!waiting}><DashboardIcon name="clock" size={12} /><time aria-label="Time in queue">{elapsedLabel}</time></span>
-        </div>
-        <div className="queue-controls">
-          <SelectMenu id="target-language" labelId="target-language-label" value={targetLanguage} onChange={onLanguageChange} options={options} placeholder="N/A — add a target language" disabled={waiting || pending} />
-          <div className="queue-action-slot">
-            <button ref={joinButtonRef} className="join-button" onClick={() => void updateQueue("POST")} inert={waiting} aria-hidden={waiting} disabled={!connected || !queue || pending || !language || !nativeName || !profile.username}>
-              {action === "POST" ? <span className="queue-button-spinner" aria-hidden="true" /> : <DashboardIcon name="video" />}{action === "POST" ? "Joining…" : "Join queue"}<DashboardIcon name="arrow" size={18} />
-            </button>
-            <button ref={leaveButtonRef} className="leave-queue-button" onClick={() => void updateQueue("DELETE")} inert={!waiting} aria-hidden={!waiting} disabled={!ownsEntry || pending || !connected}>
-              {action === "DELETE" ? "Leaving…" : "Leave queue"}<DashboardIcon name="close" size={14} />
-            </button>
+          <div className="queue-form">
+            <div className="queue-label-row">
+              <span id="target-language-label">I want to practice</span>
+              <span className="queue-timer" aria-hidden={!waiting}><DashboardIcon name="clock" size={12} /><time aria-label="Time in queue">{elapsedLabel}</time></span>
+            </div>
+            <div className="queue-controls queue-multi-controls">
+              <fieldset className="practice-languages" aria-labelledby="target-language-label" disabled={waiting || matched || pending}>
+                {options.map(option => (
+                  <label className={`practice-language ${selectedLanguages.includes(option.value) ? "is-selected" : ""}`} key={option.value}>
+                    <input type="checkbox" aria-label={option.label} checked={selectedLanguages.includes(option.value)} onChange={event => setLanguages(current => event.target.checked ? [...current, option.value] : current.filter(language => language !== option.value))} />
+                    <span className={`language-symbol ${option.color}`} aria-hidden="true">{option.code}</span>
+                    <span>{option.label}</span>
+                    <span className="language-checkbox" aria-hidden="true"><DashboardIcon name="check" size={12} /></span>
+                  </label>
+                ))}
+                {!options.length && <span className="practice-languages-empty">N/A — add a target language</span>}
+              </fieldset>
+              <div className="queue-action-slot">
+                <button ref={joinButtonRef} className="join-button" onClick={() => void updateQueue("join")} inert={waiting} aria-hidden={waiting} disabled={!connected || !queue || pending || !languages.length || !nativeName || !profile.username}>
+                  {action === "join" ? <span className="queue-button-spinner" aria-hidden="true" /> : <DashboardIcon name="language" />}{action === "join" ? "Joining…" : "Join queue"}<DashboardIcon name="arrow" size={18} />
+                </button>
+                <button ref={leaveButtonRef} className="leave-queue-button" onClick={() => void updateQueue("leave-queue")} inert={!waiting} aria-hidden={!waiting} disabled={!ownsEntry || pending || !connected}>
+                  {action === "leave-queue" ? "Leaving…" : "Leave queue"}<DashboardIcon name="close" size={14} />
+                </button>
+              </div>
+            </div>
+            <div className="queue-status-line" role="status" aria-live="polite">
+              <span className={`status-dot ${waiting ? "queue-pulse" : ""}`} />
+              <span>{waiting ? "Waiting for a compatible partner" : action === "join" ? "Getting your spot ready…" : !connected ? "Connecting to the queue…" : !queue ? "Checking your queue status…" : !languages.length ? "Choose at least one language to join." : "Ready for a little conversation?"}</span>
+            </div>
+            <div className="queue-caption-slot">
+              <p>{waiting && !ownsEntry ? "Your queue is open in another tab. Leave from that tab." : "We only match people who speak a language the other wants to practice. No time limit."}</p>
+            </div>
+            <div className="queue-footnote">
+              {nativeName ? <span>Your {nativeName} can help someone, too.</span> : <Link href="/profile">Add your native language in your profile.</Link>}
+            </div>
+            {!profile.targets.length && <p className="target-hint"><Link href="/profile">Choose a target language in your profile <DashboardIcon name="arrow" size={13} /></Link></p>}
           </div>
         </div>
-        <div className="queue-status-line" role="status" aria-live="polite">
-          <span className={`status-dot ${waiting ? "queue-pulse" : ""}`} />
-          <span>{waiting ? "Waiting in the queue" : action === "POST" ? "Getting your spot ready…" : !connected ? "Connecting to the queue…" : !queue ? "Checking your queue status…" : "Ready for a little conversation?"}</span>
-        </div>
-        <div className="queue-caption-slot">
-          <p>{waiting && !ownsEntry ? "Your queue is open in another tab. Leave from that tab." : "Partner matching is coming soon."}</p>
-        </div>
-        <div className="queue-feedback">
-          {error && <p className="queue-error" role="alert">{error}</p>}
-          {connected && !queue && !pending && <button className="text-button queue-retry" onClick={() => void syncRef.current()}>Check queue status</button>}
-        </div>
-        <div className="queue-footnote">
-          {nativeName ? <span>Your {nativeName} can help someone, too.</span> : <Link href="/profile">Add your native language in your profile.</Link>}
-        </div>
-        {!profile.targets.length && <p className="target-hint"><Link href="/profile">Choose a target language in your profile <DashboardIcon name="arrow" size={13} /></Link></p>}
+
+        {match && <div className="partner-stage" role="status" aria-live="polite">
+          <div className="partner-found-mark" aria-hidden="true"><DashboardIcon name="check" size={25} /></div>
+          <div className="practice-content">
+            <span className="partner-eyebrow">YOUR LANGUAGES ALIGN</span>
+            <h2 id="partner-title">Partner found</h2>
+            <p>You’re practicing {languageName(match.target_language)}.<br />You both speak a language the other wants to learn.</p>
+          </div>
+          <div className="partner-card">
+            <div className="partner-heading"><span className="partner-avatar" aria-hidden="true">{Array.from(match.partner.display_name.trim())[0]?.toUpperCase() || "?"}</span><div><span>MEET YOUR PARTNER</span><h3>{match.partner.display_name}</h3></div></div>
+            <dl className="partner-details">
+              <div><dt>Native language</dt><dd>{languageName(match.partner.native_language)}</dd></div>
+              <div><dt>Also speaks</dt><dd>{match.partner.proficient.length ? <ul className="partner-proficient">{match.partner.proficient.map(claim => <li key={claim.language}><strong>{languageName(claim.language)}</strong><span>{claim.claimed_cefr}</span><span className={claim.verified ? "partner-verified" : "partner-unverified"}>{claim.verified ? "Verified" : "Unverified"}</span></li>)}</ul> : "N/A"}</dd></div>
+              <div><dt>Wants to practice</dt><dd>{match.partner.targets.map(languageName).join(", ") || "N/A"}</dd></div>
+            </dl>
+          </div>
+          <button ref={leaveMatchButtonRef} className="leave-match-button" onClick={() => void updateQueue("leave-match")} disabled={!ownsMatch || pending || !connected}>{action === "leave-match" ? "Leaving…" : "Leave match"}<DashboardIcon name="close" size={14} /></button>
+          <p className="partner-caption">{!ownsMatch ? "Your match is open in another tab. Leave from that tab." : "Your partner is reserved while you’re here. Calling isn’t available yet."}</p>
+        </div>}
+      </div>
+      <div className="queue-feedback">
+        {error && <p className="queue-error" role="alert">{error}</p>}
+        {connected && !queue && !pending && <button className="text-button queue-retry" onClick={() => void syncRef.current()}>Check queue status</button>}
       </div>
       <div className="practice-bottom"><DashboardIcon name="shield" size={15} /><span>One person. An open mind. A shared conversation.</span></div>
     </section>

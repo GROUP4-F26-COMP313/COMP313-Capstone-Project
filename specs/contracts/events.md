@@ -6,56 +6,29 @@ These are WebSocket messages and the database rows that record them. The prototy
 
 A blocked or missing peer is reported to the sender as `invite.no_response`. The payload has no `reason` field.
 
-## queue.joined
+## queue.state
 
-**Implementation note (2026-10-22):** the current in-memory waiting queue sends a private Socket.IO `queue.state` event containing the same state returned by `GET /queue`. It sends current state on connection and when an entry is joined or removed. Reconnecting clients also read `GET /queue`. There are no durable queue events or replay, and `queue.mode_changed` and `match.ready` are not implemented yet. The contracts below remain the draft target for the later matching feature.
-
-**When:** the user enters the queue.
-**To:** that user's socket.
-
-```json
-{
-  "event_type": "queue.joined",
-  "user_id": "uuid",
-  "joined_at": "2026-10-17T16:00:00Z",
-  "mode": "mutual"
-}
-```
-
-## queue.mode_changed
-
-**When:** 60 seconds pass with no match.
-**To:** that user's socket.
-
-```json
-{
-  "event_type": "queue.mode_changed",
-  "user_id": "uuid",
-  "mode": "one_way"
-}
-```
+The implemented queue and active matches are in memory, with no durable event log or replay. The server sends current state to each user's connected tabs on connection and on changes. Clients also recover through authenticated `GET /queue`. State is idle, waiting, or matched; see `interfaces.md` and `../matchmaking.md`.
 
 ## match.ready
 
-**When:** the server pairs two users. This is not an accept/reject step.
-**To:** both users.
+The server sends this Socket.IO event only to the two owning sockets when a mutual pair is reserved. Each recipient receives their own satisfied target language and the other user's public profile. The card is informational; there is no accept or decline step.
 
 ```json
 {
-  "event_type": "match.ready",
-  "session_id": "uuid",
+  "id": "match-uuid",
+  "connection_id": "recipient-socket-id",
+  "target_language": "fr",
   "partner": {
-    "display_name": "string",
-    "native_language": "es",
-    "proficient": [{ "language": "en", "cefr": "B2", "verified": true }],
-    "targets": ["es"],
-    "displayed_score": 3.5,
-    "negative_tags": ["no-show"]
+    "display_name": "Partner",
+    "native_language": "fr",
+    "proficient": [{ "language": "en", "claimed_cefr": "B2", "verified": false }],
+    "targets": ["en"]
   }
 }
 ```
 
-`displayed_score` and `negative_tags` are omitted in iteration 1. They are present in iteration 2. `displayed_score` is `round(weight / 10) / 2`, clamped to 0–5. The raw weight is never sent.
+The prototype does not send a mode-change event or relax compatibility after 60 seconds. Weight and tags remain iteration 2 fields; the raw weight is never sent. The remaining signaling and call events below describe the separate call feature.
 
 ## signal.sdp / signal.ice
 
