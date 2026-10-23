@@ -20,9 +20,10 @@ type SelectMenuProps = {
   onChange: (value: string) => void;
   compact?: boolean;
   placeholder?: string;
+  disabled?: boolean;
 };
 
-export default function SelectMenu({ id, labelId, label, value, options, onChange, compact = false, placeholder = "N/A" }: SelectMenuProps) {
+export default function SelectMenu({ id, labelId, label, value, options, onChange, compact = false, placeholder = "N/A", disabled = false }: SelectMenuProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [above, setAbove] = useState(false);
@@ -41,7 +42,7 @@ export default function SelectMenu({ id, labelId, label, value, options, onChang
   }, [open]);
 
   function openMenu(index = selectedIndex) {
-    if (!options.length) return;
+    if (disabled || !options.length) return;
     const bounds = triggerRef.current?.getBoundingClientRect();
     const menuHeight = options.reduce((height, option) => height + (option.detail ? 56 : 42), 12);
     setAbove(Boolean(bounds && window.innerHeight - bounds.bottom < menuHeight && bounds.top > menuHeight));
@@ -96,7 +97,7 @@ export default function SelectMenu({ id, labelId, label, value, options, onChang
         ref={triggerRef}
         className="select-trigger"
         role="combobox"
-        disabled={!options.length}
+        disabled={disabled || !options.length}
         aria-label={label}
         aria-labelledby={labelId}
         aria-haspopup="listbox"
@@ -110,7 +111,7 @@ export default function SelectMenu({ id, labelId, label, value, options, onChang
         <span className="select-value">{selected?.triggerLabel ?? selected?.label ?? placeholder}</span>
         <svg className="select-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
       </button>
-      {open && (
+      {open && !disabled && (
         <ul id={`${id}-options`} className="select-options" role="listbox" aria-label={label} aria-labelledby={labelId}>
           {options.map((option, index) => (
             <li

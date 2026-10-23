@@ -2284,6 +2284,17 @@
 .holathere-dashboard .select-value { overflow: hidden; text-overflow: ellipsis; }
 .holathere-dashboard .select-options { max-height: 260px; overflow-y: auto; }
 .holathere-dashboard .queue-footnote { white-space: normal; text-align: center; line-height: 1.6; }
+.holathere-dashboard .queue-connection-note { margin-top: 12px; font-size: 10px; text-align: center; color: #77896c; line-height: 1.7; }
+.holathere-dashboard .queue-waiting { margin-top: 12px; padding: 16px; background: #fafcf4; border: 1px solid #dce6d1; border-radius: 12px; }
+.holathere-dashboard .queue-waiting-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.holathere-dashboard .queue-waiting-heading > span { display: inline-flex; align-items: center; gap: 8px; color: #466a45; font-size: 11px; font-weight: 600; }
+.holathere-dashboard .queue-waiting time { font-size: 20px; font-variant-numeric: tabular-nums; color: #4d7050; letter-spacing: 1px; }
+.holathere-dashboard .queue-waiting > p { margin-top: 9px; color: #819175; font-size: 10px; line-height: 1.7; }
+.holathere-dashboard .leave-queue-button { width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 13px; padding: 10px; background: transparent; border: 1px solid #d5dfcb; border-radius: 7px; font-size: 11px; color: #637b56; }
+.holathere-dashboard .leave-queue-button:hover { background: #edf3e5; }
+.holathere-dashboard .leave-queue-button:disabled { opacity: .55; cursor: default; }
+.holathere-dashboard .queue-error { margin-top: 11px; padding: 10px 12px; background: #fcf0ea; border: 1px solid #ead2c9; border-radius: 8px; color: #8d513c; font-size: 11px; line-height: 1.7; }
+.holathere-dashboard .queue-retry { margin: 8px auto 0; }
 .holathere-dashboard .availability-note { margin-top: 11px; font-size: 9px; color: #8a987e; display: flex; align-items: center; justify-content: center; gap: 7px; line-height: 1.6; }
 .holathere-dashboard .availability-badge { font-size: 8px; font-weight: 600; background: #e5eadb; color: #6f845e; border-radius: 4px; padding: 3px 6px; white-space: nowrap; }
 .holathere-dashboard .target-hint { text-align: center; font-size: 10px; color: #728666; margin-top: 10px; line-height: 1.6; }

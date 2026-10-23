@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import SelectMenu from "@/components/SelectMenu";
 import DashboardIcon from "@/components/DashboardIcon";
+import QueuePanel from "@/components/QueuePanel";
 import { clearGoogleClientCredential, forgetAccountEmail, knownAccountEmail } from "@/lib/googleSession";
 import { LANGUAGES, type EditableProfile } from "@/lib/languages";
 
@@ -132,18 +133,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
                 <h2 id="practice-title">A conversation can change your day.</h2>
                 <p>Meet someone who speaks your language.<br />And help them discover yours.</p>
               </div>
-              <div className="queue-form">
-                <label id="target-language-label" htmlFor="target-language">I want to practice</label>
-                <div className="queue-controls">
-                  <SelectMenu id="target-language" labelId="target-language-label" value={language} onChange={setLanguage} options={targetOptions} placeholder="N/A — add a target language" />
-                  <button className="join-button" disabled aria-describedby="partner-availability"><DashboardIcon name="video" />Find a partner<DashboardIcon name="arrow" size={18} /></button>
-                </div>
-                <div className="queue-footnote">
-                  {profile.native_language ? <span>Your {languageName(profile.native_language)} can help someone, too.</span> : <Link href="/profile">Add your native language in your profile.</Link>}
-                </div>
-                <p className="availability-note" id="partner-availability"><span className="availability-badge">Coming soon</span>Partner matching isn’t available yet.</p>
-                {!profile.targets.length && <p className="target-hint"><Link href="/profile">Choose a target language in your profile <DashboardIcon name="arrow" size={13} /></Link></p>}
-              </div>
+              <QueuePanel profile={profile} language={language} onLanguageChange={setLanguage} options={targetOptions} />
               <div className="practice-bottom"><DashboardIcon name="shield" size={15} /><span>One person. An open mind. A shared conversation.</span></div>
             </section>
 

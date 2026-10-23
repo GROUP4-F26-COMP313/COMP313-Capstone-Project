@@ -1,0 +1,56 @@
+import type { Server as HttpServer } from "node:http";
+import { Server } from "socket.io";
+import type { QueueService, QueueState } from "../services/queue.service";
+import type { SessionService } from "../services/session.service";
+import { COOKIE_NAME, cookieValue } from "../utils/sessionCookie";
+
+export function attachQueueSocket(server: HttpServer, sessionService: SessionService, queueService: QueueService) {
+  const io = new Server(server, {
+    addTrailingSlash: false,
+    // The browser connects through Next's same-origin /api rewrite.
+    allowRequest(req, done) {
+      const origin = req.headers.origin;
+      const host = req.headers["x-forwarded-host"] ?? req.headers.host;
+      try {
+        done(null, !origin || new URL(origin).host === host);
+      } catch {
+        done(null, false);
+      }
+    },
+  });
+
+  io.use(async (socket, next) => {
+    try {
+      const token = cookieValue(socket.handshake.headers.cookie, COOKIE_NAME);
+      const account = await sessionService.loadUser(token);
+      if (!account || !token) return next(new Error("Sign in required."));
+      socket.data.userId = account.user.id;
+      socket.data.token = token;
+      next();
+    } catch {
+      next(new Error("Queue connection could not be opened."));
+    }
+  });
+
+  io.on("connection", socket => {
+    const userId = socket.data.userId as string;
+    queueService.connect(socket.id, userId, socket.data.token as string);
+    socket.join(`user:${userId}`);
+    socket.emit("queue.state", queueService.getState(userId));
+    socket.on("disconnect", () => queueService.disconnect(socket.id));
+  });
+
+  const sendState = (userId: string, state: QueueState) => io.to(`user:${userId}`).emit("queue.state", state);
+  const endSession = (token: string) => {
+    for (const socket of io.sockets.sockets.values()) {
+      if (socket.data.token === token) socket.disconnect(true);
+    }
+  };
+  queueService.events.on("state", sendState);
+  queueService.events.on("logout", endSession);
+  server.once("close", () => {
+    queueService.events.off("state", sendState);
+    queueService.events.off("logout", endSession);
+  });
+  return io;
+}

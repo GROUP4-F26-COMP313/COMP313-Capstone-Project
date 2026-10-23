@@ -4,6 +4,16 @@ This file is the log of build decisions that differ from the submitted proposals
 
 Each entry records the date, what the proposal said, what the build does instead, and who decided.
 
+## 2026-10-22 — Small-project waiting queue
+
+**Draft specification.** Queue entries and domain events are described as database records, and all saved target languages are active for a queue entry.
+
+**Build instead.** The waiting queue is an in-memory Map in the repository layer, with one entry per user and one selected saved target language per attempt. It runs in one backend process and empties on restart. Socket.IO carries private status updates; HTTP handles joining, leaving, and reading the current state. Only the tab that joined owns the entry. Disconnecting that tab or logging out removes its entry; reconnecting does not automatically join again. There is no queue timeout, estimated wait, automatic pairing, or call creation.
+
+**Scope.** This implements the waiting-list portion of feature 4. Matchmaking, the 60-second language-mode change, calls, and guidelines publishing/acceptance remain separate features. The queue currently checks the existing session, username, native language, saved selected target, and active ban. It does not imply that guidelines were accepted; the guidelines prerequisite in draft FR-004 remains unfinished until that feature is integrated.
+
+**Decided by.** The project owner requested a simple in-memory queue in this chat, with tests and a local commit, and no database tables or matchmaking.
+
 ## 2026-10-20 — Accounts: form login, with Google as an added sign-in
 
 **Proposal.** The detailed proposal names Google Sign-In as the authentication method. It covers registration, login, logout, and session expiry. The stack table and FR1 say users register and sign in with Google. The short proposal does not describe a second account system.

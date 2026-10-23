@@ -20,7 +20,12 @@ export type ApplicationErrorCode =
   | "CONFLICT"
   | "UNAUTHENTICATED"
   | "EMAIL_TAKEN"
-  | "USERNAME_TAKEN";
+  | "USERNAME_TAKEN"
+  | "BUSY"
+  | "SOCKET_REQUIRED"
+  | "PROFILE_REQUIRED"
+  | "BANNED"
+  | "QUEUE_OWNER_REQUIRED";
 
 export class ApplicationError extends Error {
   constructor(readonly code: ApplicationErrorCode, message: string) {

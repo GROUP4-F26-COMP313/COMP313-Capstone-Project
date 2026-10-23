@@ -13,6 +13,11 @@ const APPLICATION_ERROR_STATUS: Record<ApplicationErrorCode, number> = {
   UNAUTHENTICATED: 401,
   EMAIL_TAKEN: 409,
   USERNAME_TAKEN: 409,
+  BUSY: 409,
+  SOCKET_REQUIRED: 409,
+  PROFILE_REQUIRED: 403,
+  BANNED: 403,
+  QUEUE_OWNER_REQUIRED: 403,
 };
 
 export function assignRequestId(_req: Request, res: Response, next: NextFunction): void {

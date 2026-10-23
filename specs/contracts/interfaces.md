@@ -8,6 +8,8 @@ Session cookie: `holathere_session`, httpOnly, SameSite=Lax, cleared on logout, 
 
 ## Web API
 
+**Implemented queue prototype (2026-10-22):** the current single-process waiting queue uses `GET /queue` for state, `POST /queue` with `{ "target_language": "fr", "connection_id": "socket-id" }`, and `DELETE /queue` with `{ "connection_id": "socket-id" }`. Both mutations return 204. State is `{ "status": "idle", "entry": null }` or `{ "status": "waiting", "entry": { "id": "uuid", "user_id": "uuid", "target_language": "fr", "joined_at": "ISO timestamp", "connection_id": "socket-id" } }`. Socket.IO uses `/socket.io` without a trailing slash (browser proxy: `/api/socket.io`). The draft matching and guidelines contracts below describe later work; the scope decisions are recorded in `docs/proposal-deviations.md`.
+
 Common error body:
 
 ```json

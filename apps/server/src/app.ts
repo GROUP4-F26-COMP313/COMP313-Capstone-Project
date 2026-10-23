@@ -1,10 +1,15 @@
 import express from "express";
+import { createServer as createHttpServer } from "node:http";
 import { createAuthController } from "./controllers/auth.controller";
 import { assignRequestId, createRequireSession, handleError } from "./controllers/middleware";
 import { createProfileController } from "./controllers/profile.controller";
+import { createQueueController } from "./controllers/queue.controller";
+import { attachQueueSocket } from "./controllers/queue.socket";
 import { createAuthService } from "./services/auth.service";
 import { createProfileService } from "./services/profile.service";
 import { createSessionService } from "./services/session.service";
+import { createQueueService } from "./services/queue.service";
+import { createQueueRepository } from "./repositories/queue.repository";
 import type { AccountRepository, GoogleIdentity } from "./types";
 
 interface CreateAppOptions {
@@ -13,13 +18,26 @@ interface CreateAppOptions {
   sessionSecret: string;
 }
 
-export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAppOptions) {
+export function createApp(options: CreateAppOptions) {
+  return createApplication(options).app;
+}
+
+export function createServer(options: CreateAppOptions) {
+  const { app, sessionService, queueService } = createApplication(options);
+  const server = createHttpServer(app);
+  attachQueueSocket(server, sessionService, queueService);
+  return server;
+}
+
+function createApplication({ repository, verifyIdToken, sessionSecret }: CreateAppOptions) {
   const app = express();
   const authService = createAuthService({ repository, verifyIdToken });
   const sessionService = createSessionService(repository, sessionSecret);
   const profileService = createProfileService(repository);
+  const queueService = createQueueService(createQueueRepository());
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);
+  const queue = createQueueController(queueService);
   const requireSession = createRequireSession(sessionService);
 
   app.use(assignRequestId);
@@ -29,10 +47,13 @@ export function createApp({ repository, verifyIdToken, sessionSecret }: CreateAp
   app.post("/session/login", auth.login);
   app.post("/session/google", auth.google);
   app.post("/session/username", requireSession, auth.setUsername);
-  app.post("/session/logout", auth.logout);
+  app.post("/session/logout", queue.logout, auth.logout);
   app.get("/profile", requireSession, profile.getProfile);
   app.put("/profile", requireSession, profile.saveProfile);
+  app.get("/queue", requireSession, queue.get);
+  app.post("/queue", requireSession, queue.join);
+  app.delete("/queue", requireSession, queue.leave);
 
   app.use(handleError);
-  return app;
+  return { app, sessionService, queueService };
 }

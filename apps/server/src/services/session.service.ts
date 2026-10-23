@@ -42,7 +42,8 @@ async function loadUser(
     return null;
   }
   const record = await repository.getByUserId(session.userId);
-  if (!record) {
+  // Logout may revoke the session while the account lookup is in flight.
+  if (!record || !currentSession(token, sessionSecret, revokedUntil)) {
     return null;
   }
   if (session.googleSubject !== null && session.googleSubject !== record.user.google_subject) {
