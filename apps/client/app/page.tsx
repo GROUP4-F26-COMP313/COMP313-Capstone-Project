@@ -170,7 +170,7 @@ export default function SignInPage() {
             <div className="min-h-11" ref={buttonRef} />
           ) : (
             <p className="rounded-xl bg-[#f7f1e6] px-3 py-3 leading-snug">
-              Set NEXT_PUBLIC_GOOGLE_CLIENT_ID in apps/client/.env.local to show the Google button.
+              Set NEXT_PUBLIC_GOOGLE_CLIENT_ID in the repository root .env to show the Google button.
             </p>
           )}
         </div>

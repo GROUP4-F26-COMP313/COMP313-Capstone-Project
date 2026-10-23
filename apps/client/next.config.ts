@@ -1,12 +1,30 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 import type { NextConfig } from "next";
 import { networkInterfaces } from "node:os";
 
+const envFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../.env");
+
+try {
+  const parsed = parseEnv(readFileSync(envFile, "utf8"));
+  for (const [key, value] of Object.entries(parsed)) {
+    process.env[key] = value;
+  }
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  console.error("Repo root .env was not found. The client reads that file only.");
+}
+
 const apiUrl = process.env.API_URL || "http://127.0.0.1:4000";
+const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const localAddresses = Object.values(networkInterfaces()).flatMap(addresses =>
   (addresses ?? []).filter(address => address.family === "IPv4" && !address.internal).map(address => address.address),
 );
 
 const nextConfig: NextConfig = {
+  env: googleClientId ? { NEXT_PUBLIC_GOOGLE_CLIENT_ID: googleClientId } : undefined,
   allowedDevOrigins: ["127.0.0.1", ...localAddresses],
   async rewrites() {
     return [
