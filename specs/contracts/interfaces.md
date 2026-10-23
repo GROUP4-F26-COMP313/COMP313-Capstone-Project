@@ -274,6 +274,26 @@ The receiver of a blocked pair is not told. The sender receives `invite.no_respo
 
 **Auth:** session. The caller's session history: partner display name, languages, start, duration, path, connected flag. No media. **Implements:** FR-009, FR-016.
 
+Returns `{ "sessions": [...] }`: the caller's ended calls, newest first, at most 50. A call that never connected is included with `connected` false. A call still in progress is not listed. Another user's calls are never listed.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | string | Call session id |
+| `kind` | string | `queue`, `friend`, or `group` |
+| `started_at` | string | ISO time |
+| `ended_at` | string | ISO time |
+| `duration_seconds` | number | `ended_at - started_at`, rounded |
+| `connected` | boolean | Media connected during the call |
+| `path` | string or null | `direct` or `relay`. Null when the call never connected. |
+| `partners` | array | Everyone else in the call. Each item has `display_name`, `native_language`, `proficient` (language tags only), and `targets`. |
+
+The body does not include wait time, leave times, early drop-off, email, username, CEFR levels, or the verified checkmark. Those stay with admin session metadata and the partner card.
+
+| Status | Condition |
+|--------|-----------|
+| 200 | History returned. `sessions` may be empty. |
+| 401 | Missing or expired session. |
+
 ### Admin routes
 
 **Auth:** session and admin role.

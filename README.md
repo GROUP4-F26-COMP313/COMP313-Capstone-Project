@@ -6,7 +6,7 @@ HolaThere is a prototype for a live two-person language practice conversation. T
 
 - Node.js and npm. The package files do not set an `engines` field. Use a current Node.js and npm.
 - PostgreSQL is part of the local setup. [Setting up PostgreSQL](docs/postgresql-setup.md) walks through the download, a default install, starting the server, and creating the `holathere` database and its tables in pgAdmin.
-- The secret values for the env files. Contact the project owner for those values.
+- The secret values for the root `.env`. Contact the project owner for those values.
 
 ## Install
 
@@ -21,7 +21,7 @@ npx playwright install
 
 ## Environment
 
-The server loads the repo-root `.env` with `node --env-file=../../.env`. Copy `.env.example` to `.env` in the repository root and fill in the values. `.env` is gitignored.
+Copy `.env.example` to `.env` in the repository root and fill in the values. `.env` is gitignored. That file is the only env file. The server loads it with `node --env-file=../../.env`. The Next.js client loads the same file when it starts, and again from `apps/client/next.config.ts`, so a value in the root file replaces one from anywhere else.
 
 The server starts only when these are set:
 
@@ -29,13 +29,9 @@ The server starts only when these are set:
 - `SESSION_SECRET`
 - `DATABASE_URL`
 
-`.env.example` also names `PORT`, `API_URL`, and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`. With `PORT` unset, the server listens on port 4000.
+`.env.example` also names `PORT`, `API_URL`, and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`. With `PORT` unset, the server listens on port 4000. The sign-in page shows the Google button when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set. The Next rewrite uses `API_URL` and defaults to `http://127.0.0.1:4000`.
 
-The client reads its public variables from `apps/client/.env.local`. Copy `apps/client/.env.example` to that file. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` there. The sign-in page shows the Google button when that variable is set. `apps/client/.env.local` is gitignored.
-
-`apps/client/.env.example` also names `API_URL` and `NEXT_PUBLIC_GOOGLE_CLIENT_SECRET`. The Next rewrite uses `API_URL` and defaults to `http://127.0.0.1:4000`. Leave `NEXT_PUBLIC_GOOGLE_CLIENT_SECRET` unset. The client code reads `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
-
-Restart `npm run dev` after either env file changes. Ask the project owner for the secret values.
+Do not add `apps/client/.env` or `apps/client/.env.local`. Next.js would still read a key from those files when the root `.env` does not define that key. Restart `npm run dev` after changing `.env`. Ask the project owner for the secret values.
 
 ## Database
 
@@ -46,7 +42,7 @@ npm run migrate
 npm run seed
 ```
 
-`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, and `003_user_role.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies `002_accounts.sql` and `003_user_role.sql`. Migrate stays schema-only and does not insert these accounts.
+`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, and `005_call_sessions.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert these accounts.
 
 `npm run seed` applies only `apps/server/sql/seed_demo_accounts.sql`. It is for local initiation. Running it again does not duplicate users. The password for all three is `Sup3r-Secret!`, the same password the Playwright happy-path logins use. Display name is the username. Role is learner.
 
