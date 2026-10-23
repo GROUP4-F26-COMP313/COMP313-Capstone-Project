@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import SelectMenu from "@/components/SelectMenu";
 import DashboardIcon from "@/components/DashboardIcon";
 import QueuePanel from "@/components/QueuePanel";
+import RecentConversations from "@/components/RecentConversations";
 import AccountMenu from "@/components/AccountMenu";
 import { clearGoogleClientCredential, forgetAccountEmail, knownAccountEmail } from "@/lib/googleSession";
 import { LANGUAGES, type EditableProfile } from "@/lib/languages";
@@ -125,20 +126,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
               <span className="sample-caption">Your practice activity will appear here.</span>
             </section>
 
-            <section className="history-card card" id="history" aria-labelledby="history-title">
-              <div className="card-heading"><div><h2 id="history-title">Recent conversations</h2><p>Your latest language exchanges.</p></div><span className="period-label">N/A</span></div>
-              <div className="history-empty">
-                <div className="empty-conversation-art" aria-hidden="true"><span /><span /><span /></div>
-                <h3>Room for a new connection.</h3>
-                <p>Conversation history isn’t available yet.</p>
-                <div className="history-placeholder" aria-label="Conversation details are not available">
-                  <span className="empty-avatar"><DashboardIcon name="headphones" size={20} /></span>
-                  <span><strong>N/A</strong><small>Partner &amp; language</small></span>
-                  <span className="empty-duration">N/A <small>Duration</small></span>
-                </div>
-              </div>
-              <div className="history-footer"><span className="sample-caption">Your conversations, all in one place.</span><span><DashboardIcon name="headphones" size={14} />A little practice, a real connection.</span></div>
-            </section>
+            <RecentConversations />
 
             <section className="language-time-card card" id="language-stats" aria-labelledby="language-time-title">
               <div className="card-heading"><h2 id="language-time-title">Time by language</h2><span className="period-label">{period}</span></div>
@@ -172,7 +160,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
         <span className="dialog-icon"><DashboardIcon name="help" size={27} /></span>
         <span className="eyebrow">YOUR SPACE</span><h2>A little help getting started.</h2>
         <p>Use Edit profile to update the languages you speak and want to practice. Your saved target languages appear in the practice selector.</p>
-        <p className="dialog-muted">Partner matching is coming soon. Speaking time and conversation history show N/A until they’re available.</p>
+        <p className="dialog-muted">Partner matching is coming soon. Speaking time shows N/A until it’s available. Your past conversations appear under Recent conversations.</p>
         <button className="join-button dialog-action" onClick={() => setHelpOpen(false)}>Got it<DashboardIcon name="check" size={17} /></button>
       </dialog>
     </div>
