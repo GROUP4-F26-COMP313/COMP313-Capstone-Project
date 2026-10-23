@@ -27,13 +27,20 @@ async function queueStatus(page: Page) {
 }
 
 test("join uses the saved target, shows elapsed time, and leave clears the queue", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 900 });
   await openDashboard(page);
+  await page.evaluate(() => document.fonts.ready);
+  const hero = page.locator(".practice-card");
+  const history = page.locator("#history");
+  const before = { hero: await hero.boundingBox(), history: await history.boundingBox() };
   const target = page.getByRole("combobox", { name: "I want to practice" });
   await expect(target).toHaveText(/French/);
   await page.getByRole("button", { name: "Join queue", exact: true }).click();
   await expect(page.getByText("Waiting in the queue", { exact: true })).toBeVisible();
   await expect(target).toBeDisabled();
   await expect(page.getByLabel("Time in queue")).not.toHaveText("00:00");
+  expect((await hero.boundingBox())!.height).toBeCloseTo(before.hero!.height, 0);
+  expect((await history.boundingBox())!.y).toBeCloseTo(before.history!.y, 0);
   const waiting = await queueStatus(page);
   expect(waiting.status).toBe("waiting");
   expect(waiting.entry.target_language).toBe("fr");
@@ -41,6 +48,8 @@ test("join uses the saved target, shows elapsed time, and leave clears the queue
   await expect(page.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
   await expect(target).toBeEnabled();
   expect(await queueStatus(page)).toEqual({ status: "idle", entry: null });
+  expect((await hero.boundingBox())!.height).toBeCloseTo(before.hero!.height, 0);
+  expect((await history.boundingBox())!.y).toBeCloseTo(before.history!.y, 0);
 });
 
 test("refresh removes the old connection's entry and does not automatically rejoin", async ({ page }) => {

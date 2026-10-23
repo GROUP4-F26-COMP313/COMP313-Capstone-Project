@@ -15,11 +15,7 @@ const prompts = [
   { title: "Somewhere new", text: "Which place would you love to visit, and what would you do first?", category: "TRAVEL & DISCOVERY" },
 ];
 
-const languagePresentation: Record<string, { color: string; greeting: string }> = {
-  en: { color: "mint", greeting: "hello!" },
-  es: { color: "peach", greeting: "¡hola!" },
-  fr: { color: "lavender", greeting: "salut!" },
-};
+const languageColors: Record<string, string> = { en: "mint", es: "peach", fr: "lavender" };
 
 function languageName(tag: string | null) {
   return LANGUAGES.find(language => language.tag === tag)?.label ?? "N/A";
@@ -45,7 +41,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
     label: languageName(tag),
     detail: "Saved target language",
     code: tag.toUpperCase(),
-    color: languagePresentation[tag]?.color ?? "mint",
+    color: languageColors[tag] ?? "mint",
   }));
 
   useEffect(() => {
@@ -118,24 +114,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
           {logoutError && <p className="dashboard-error" role="alert">{logoutError}</p>}
 
           <div className="dashboard-grid">
-            <section className="practice-card" aria-labelledby="practice-title">
-              <div className="practice-topline">
-                <span className="section-kicker"><span className="tiny-spark">✦</span> YOUR NEXT CONVERSATION</span>
-                <span className="one-to-one"><DashboardIcon name="video" size={14} />1-to-1 practice</span>
-              </div>
-              <div className="conversation-art" aria-hidden="true">
-                <div className="orbit orbit-one" /><div className="orbit orbit-two" />
-                <span className="art-dot dot-one" /><span className="art-dot dot-two" /><span className="art-spark">✧</span>
-                <div className="speech speech-front">hello.<span className="speech-smile">⌣</span></div>
-                <div className="speech speech-back">{languagePresentation[language]?.greeting ?? "hola!"}</div><span className="art-plus">+</span>
-              </div>
-              <div className="practice-content">
-                <h2 id="practice-title">A conversation can change your day.</h2>
-                <p>Meet someone who speaks your language.<br />And help them discover yours.</p>
-              </div>
-              <QueuePanel profile={profile} language={language} onLanguageChange={setLanguage} options={targetOptions} />
-              <div className="practice-bottom"><DashboardIcon name="shield" size={15} /><span>One person. An open mind. A shared conversation.</span></div>
-            </section>
+            <QueuePanel profile={profile} language={language} onLanguageChange={setLanguage} options={targetOptions} />
 
             <section className="activity-card card" aria-labelledby="activity-title">
               <div className="card-heading">

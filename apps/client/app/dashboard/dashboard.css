@@ -2284,15 +2284,6 @@
 .holathere-dashboard .select-value { overflow: hidden; text-overflow: ellipsis; }
 .holathere-dashboard .select-options { max-height: 260px; overflow-y: auto; }
 .holathere-dashboard .queue-footnote { white-space: normal; text-align: center; line-height: 1.6; }
-.holathere-dashboard .queue-connection-note { margin-top: 12px; font-size: 10px; text-align: center; color: #77896c; line-height: 1.7; }
-.holathere-dashboard .queue-waiting { margin-top: 12px; padding: 16px; background: #fafcf4; border: 1px solid #dce6d1; border-radius: 12px; }
-.holathere-dashboard .queue-waiting-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.holathere-dashboard .queue-waiting-heading > span { display: inline-flex; align-items: center; gap: 8px; color: #466a45; font-size: 11px; font-weight: 600; }
-.holathere-dashboard .queue-waiting time { font-size: 20px; font-variant-numeric: tabular-nums; color: #4d7050; letter-spacing: 1px; }
-.holathere-dashboard .queue-waiting > p { margin-top: 9px; color: #819175; font-size: 10px; line-height: 1.7; }
-.holathere-dashboard .leave-queue-button { width: 100%; display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 13px; padding: 10px; background: transparent; border: 1px solid #d5dfcb; border-radius: 7px; font-size: 11px; color: #637b56; }
-.holathere-dashboard .leave-queue-button:hover { background: #edf3e5; }
-.holathere-dashboard .leave-queue-button:disabled { opacity: .55; cursor: default; }
 .holathere-dashboard .queue-error { margin-top: 11px; padding: 10px 12px; background: #fcf0ea; border: 1px solid #ead2c9; border-radius: 8px; color: #8d513c; font-size: 11px; line-height: 1.7; }
 .holathere-dashboard .queue-retry { margin: 8px auto 0; }
 .holathere-dashboard .availability-note { margin-top: 11px; font-size: 9px; color: #8a987e; display: flex; align-items: center; justify-content: center; gap: 7px; line-height: 1.6; }
@@ -2337,4 +2328,202 @@
 @media (max-width: 350px) {
   .holathere-dashboard .breadcrumb { display: none; }
   .holathere-dashboard .topbar-right { width: 100%; justify-content: flex-end; }
+}
+
+/* One continuous hero: both headlines and actions share their layout space. */
+.holathere-dashboard .animated-practice {
+  background: #f0f3e7;
+  transition: background-color .6s ease, border-color .6s ease;
+}
+.holathere-dashboard .animated-practice.is-queuing {
+  background: #edf3e4;
+  border-color: #ceddbf;
+}
+.holathere-dashboard .animated-practice .conversation-art {
+  height: 155px;
+  margin-top: 9px;
+  isolation: isolate;
+}
+.holathere-dashboard .conversation-glow {
+  position: absolute;
+  inset: 0 -5px 5px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #c8dbb47a, #dce8cd20 55%, transparent 72%);
+  opacity: 0;
+  transform: scale(.85);
+  transition: opacity .7s ease;
+}
+.holathere-dashboard .is-queuing .conversation-glow {
+  opacity: 1;
+  animation: hola-queue-glow 4s ease-in-out infinite;
+}
+.holathere-dashboard .animated-practice .speech-front {
+  animation: hola-queue-front 6s ease-in-out infinite;
+}
+.holathere-dashboard .animated-practice .speech-back {
+  animation: hola-queue-back 5.5s ease-in-out -.8s infinite;
+}
+.holathere-dashboard .is-queuing .speech-front { animation-duration: 2.8s; }
+.holathere-dashboard .is-queuing .speech-back { animation-duration: 3.4s; }
+.holathere-dashboard .speech-greeting {
+  transition: opacity .3s ease, transform .4s ease;
+}
+.holathere-dashboard .speech-typing {
+  position: absolute;
+  display: flex;
+  gap: 7px;
+  opacity: 0;
+  transform: translateY(7px);
+  transition: opacity .4s ease, transform .4s ease;
+}
+.holathere-dashboard .speech-typing i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6a884e;
+}
+.holathere-dashboard .is-queuing .speech-greeting { opacity: 0; transform: translateY(-7px); }
+.holathere-dashboard .is-queuing .speech-typing { opacity: 1; transform: translateY(0); }
+.holathere-dashboard .is-queuing .speech-typing i { animation: hola-queue-typing 1.35s ease-in-out infinite; }
+.holathere-dashboard .is-queuing .speech-typing i:nth-child(2) { animation-delay: .16s; }
+.holathere-dashboard .is-queuing .speech-typing i:nth-child(3) { animation-delay: .32s; }
+.holathere-dashboard .is-queuing .orbit-one { animation: hola-queue-ring 4s ease-in-out infinite; }
+.holathere-dashboard .is-queuing .orbit-two { animation: hola-queue-ring-two 5s ease-in-out -.6s infinite; }
+.holathere-dashboard .orbit-traveler {
+  position: absolute;
+  top: 30px;
+  left: 33px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #9bb47d;
+  box-shadow: 0 0 0 4px #a7bf871a;
+  opacity: 0;
+  transition: opacity .4s ease;
+}
+.holathere-dashboard .is-queuing .orbit-traveler { opacity: 1; animation: hola-queue-orbit 7s ease-in-out infinite; }
+.holathere-dashboard .is-queuing .art-spark { animation: hola-queue-spark 3.2s ease-in-out infinite; }
+.holathere-dashboard .is-queuing .dot-two { animation: hola-queue-spark 2.4s ease-in-out -.6s infinite; }
+.holathere-dashboard .practice-copy-stage { display: grid; }
+.holathere-dashboard .practice-copy-stage > .practice-content {
+  grid-area: 1 / 1;
+  transition: opacity .35s ease, transform .45s cubic-bezier(.2, .7, .2, 1), visibility .35s;
+}
+.holathere-dashboard .practice-copy-waiting { opacity: 0; visibility: hidden; transform: translateY(9px); }
+.holathere-dashboard .has-entry .practice-copy-idle { opacity: 0; visibility: hidden; transform: translateY(-9px); }
+.holathere-dashboard .has-entry .practice-copy-waiting { opacity: 1; visibility: visible; transform: translateY(0); }
+.holathere-dashboard .animated-practice .queue-form { margin-top: 18px; margin-bottom: 17px; }
+.holathere-dashboard .queue-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 25px;
+  color: #819175;
+  font-size: 9px;
+}
+.holathere-dashboard .queue-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #5a7850;
+  opacity: 0;
+  transition: opacity .4s ease;
+}
+.holathere-dashboard .has-entry .queue-timer { opacity: 1; }
+.holathere-dashboard .queue-timer time { font-size: 13px; font-weight: 550; letter-spacing: .6px; font-variant-numeric: tabular-nums; }
+.holathere-dashboard .queue-action-slot { display: grid; flex-shrink: 0; }
+.holathere-dashboard .queue-action-slot > button {
+  grid-area: 1 / 1;
+  margin: 0;
+  min-height: 48px;
+  transition: opacity .25s ease, transform .35s ease, background-color .2s ease, visibility .25s;
+}
+.holathere-dashboard .leave-queue-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 18px;
+  border: 1px solid #aebf9b;
+  border-radius: 8px;
+  color: #56744c;
+  background: #e7efdc;
+  font-size: 11px;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(5px);
+}
+.holathere-dashboard .leave-queue-button:hover { background: #dce8ce; }
+.holathere-dashboard .leave-queue-button:disabled { cursor: default; opacity: .6; }
+.holathere-dashboard .has-entry .queue-action-slot .join-button { opacity: 0; visibility: hidden; transform: translateY(-5px); }
+.holathere-dashboard .has-entry .leave-queue-button { opacity: 1; visibility: visible; transform: translateY(0); }
+.holathere-dashboard .has-entry .leave-queue-button:disabled { opacity: .6; }
+.holathere-dashboard .queue-status-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 30px;
+  padding-top: 9px;
+  color: #758b68;
+  font-size: 10px;
+  line-height: 1.7;
+}
+.holathere-dashboard .queue-pulse { animation: hola-queue-pulse 2s ease-out infinite; }
+.holathere-dashboard .queue-caption-slot { min-height: 29px; padding-top: 4px; text-align: center; color: #97a18d; font-size: 9px; line-height: 1.6; }
+.holathere-dashboard .animated-practice .queue-footnote { margin-top: 4px; }
+.holathere-dashboard .queue-feedback:empty { display: none; }
+.holathere-dashboard .queue-button-spinner { width: 14px; height: 14px; border: 1.5px solid #ffffff50; border-top-color: #fff; border-radius: 50%; animation: hola-queue-spin .8s linear infinite; }
+@keyframes hola-queue-front {
+  0%, 100% { transform: rotate(-9deg) translateY(0); }
+  50% { transform: rotate(-6deg) translateY(-6px); }
+}
+@keyframes hola-queue-back {
+  0%, 100% { transform: rotate(10deg) translateY(0); }
+  50% { transform: rotate(7deg) translateY(7px); }
+}
+@keyframes hola-queue-typing {
+  0%, 55%, 100% { transform: translateY(0); opacity: .5; }
+  25% { transform: translateY(-7px); opacity: 1; }
+}
+@keyframes hola-queue-glow {
+  0%, 100% { transform: scale(.9); opacity: .6; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+@keyframes hola-queue-ring {
+  0%, 100% { transform: rotate(-14deg) scale(1); opacity: .7; }
+  50% { transform: rotate(-8deg) scale(1.04); opacity: 1; }
+}
+@keyframes hola-queue-ring-two {
+  0%, 100% { transform: rotate(18deg); }
+  50% { transform: rotate(23deg) scale(1.02); }
+}
+@keyframes hola-queue-orbit {
+  0%, 100% { transform: translate(0, 0); }
+  25% { transform: translate(160px, -6px); }
+  50% { transform: translate(216px, 48px); }
+  75% { transform: translate(47px, 65px); }
+}
+@keyframes hola-queue-spark {
+  0%, 100% { transform: scale(1) rotate(0); opacity: .6; }
+  50% { transform: scale(1.2) rotate(12deg); opacity: 1; }
+}
+@keyframes hola-queue-pulse { 50% { box-shadow: 0 0 0 5px #90a87b20; } }
+@keyframes hola-queue-spin { to { transform: rotate(360deg); } }
+@media (max-width: 760px) {
+  .holathere-dashboard .animated-practice .conversation-art { height: 153px; margin-top: 12px; }
+  .holathere-dashboard .practice-copy-stage .practice-content { padding: 0 18px; }
+}
+@media (max-width: 410px) {
+  .holathere-dashboard .leave-queue-button { font-size: 10px; padding: 12px 11px; gap: 7px; }
+  .holathere-dashboard .queue-caption-slot { font-size: 8px; }
+  .holathere-dashboard .queue-action-slot .join-button > svg:last-child { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holathere-dashboard .animated-practice *,
+  .holathere-dashboard .animated-practice *::before,
+  .holathere-dashboard .animated-practice *::after { animation: none !important; transition: none !important; }
 }
