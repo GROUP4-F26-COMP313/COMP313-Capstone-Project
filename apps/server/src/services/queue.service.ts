@@ -21,6 +21,7 @@ export type QueueState =
 
 export function createQueueService(repository: QueueRepository, matches: MatchRepository) {
   const connections = new Map<string, { userId: string; token: string }>();
+  const disconnected = new Set<string>();
   const events = new EventEmitter();
   const matchmaking = createMatchmakingService(repository, matches);
 
@@ -58,11 +59,15 @@ export function createQueueService(repository: QueueRepository, matches: MatchRe
     events.emit("state", userId, getState(userId));
   }
 
-  function disconnect(connectionId: string) {
+  function disconnect(connectionId: string, preserveMatch = false) {
     const connection = connections.get(connectionId);
-    connections.delete(connectionId);
+    if (preserveMatch) disconnected.add(connectionId);
+    else {
+      connections.delete(connectionId);
+      disconnected.delete(connectionId);
+    }
     if (connection && repository.remove(connection.userId, connectionId)) notify(connection.userId);
-    if (connection) {
+    if (connection && !preserveMatch) {
       const match = matches.get(connection.userId);
       if (match?.participants.some(person => person.connection_id === connectionId)) {
         endMatch(connection.userId);
@@ -70,9 +75,13 @@ export function createQueueService(repository: QueueRepository, matches: MatchRe
     }
   }
 
-  function endMatch(userId: string) {
+  function endMatch(userId: string, reason = "left") {
     const match = matches.remove(userId);
     if (match) {
+      for (const person of match.participants) {
+        if (disconnected.delete(person.connection_id)) connections.delete(person.connection_id);
+      }
+      events.emit("ended", match, reason, userId);
       for (const participant of match.participants) notify(participant.user_id);
     }
   }
@@ -82,11 +91,12 @@ export function createQueueService(repository: QueueRepository, matches: MatchRe
     getState,
     connect(connectionId: string, userId: string, token: string) {
       connections.set(connectionId, { userId, token });
+      disconnected.delete(connectionId);
     },
     disconnect,
     join(account: AccountRecord, connectionId: unknown, targetLanguages: unknown) {
       const userId = account.user.id;
-      if (typeof connectionId !== "string" || connections.get(connectionId)?.userId !== userId) {
+      if (typeof connectionId !== "string" || disconnected.has(connectionId) || connections.get(connectionId)?.userId !== userId) {
         throw new ApplicationError("SOCKET_REQUIRED", "Connect to the queue before joining.");
       }
       if (!account.user.username || !account.profile.native_language) {
@@ -137,20 +147,20 @@ export function createQueueService(repository: QueueRepository, matches: MatchRe
       repository.remove(userId, entry.connection_id);
       notify(userId);
     },
-    endMatch(userId: string, connectionId: unknown) {
+    endMatch(userId: string, connectionId: unknown, reason = "left") {
       const match = matches.get(userId);
       if (!match) return;
       const participant = match.participants.find(person => person.user_id === userId)!;
       if (participant.connection_id !== connectionId) {
         throw new ApplicationError("MATCH_OWNER_REQUIRED", "End the match from the tab where you joined.");
       }
-      endMatch(userId);
+      endMatch(userId, reason);
     },
     logout(token: string) {
+      events.emit("logout", token);
       for (const [connectionId, connection] of connections) {
         if (connection.token === token) disconnect(connectionId);
       }
-      events.emit("logout", token);
     },
   };
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import DashboardIcon from "@/components/DashboardIcon";
 import MultiSelectMenu from "@/components/MultiSelectMenu";
+import CallSession from "@/components/CallSession";
 import { LANGUAGES, type EditableProfile, type ProficientClaim } from "@/lib/languages";
 
 interface QueueEntry {
@@ -41,26 +42,6 @@ function languageName(tag: string) {
   return LANGUAGES.find(item => item.tag === tag)?.label ?? tag;
 }
 
-function RoomCountdown() {
-  const [remaining, setRemaining] = useState(3);
-
-  useEffect(() => {
-    if (remaining === 0) return;
-    const timer = window.setTimeout(() => setRemaining(value => value - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [remaining]);
-
-  return (
-    <div className={`match-room-bar ${remaining === 0 ? "is-ready" : ""}`}>
-      <div className="match-room-status" role="status" aria-live="polite">
-        <span className="match-room-icon" aria-hidden="true"><DashboardIcon name={remaining > 0 ? "video" : "check"} size={18} /></span>
-        <div><strong>{remaining > 0 ? `Joining room in ${remaining}…` : "Room preview ready"}</strong><span>Preview only · no call will start</span></div>
-      </div>
-      <div className="match-room-track" aria-hidden="true"><span /></div>
-    </div>
-  );
-}
-
 export default function QueuePanel({ profile, options }: QueuePanelProps) {
   const socketRef = useRef<Socket | null>(null);
   const joinButtonRef = useRef<HTMLButtonElement>(null);
@@ -70,11 +51,12 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
   const [languages, setLanguages] = useState<string[]>(profile.targets);
   const [connectionId, setConnectionId] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueState | null>(null);
+  const [call, setCall] = useState<{ match: ActiveMatch; socket: Socket } | null>(null);
   const [action, setAction] = useState<"join" | "leave-queue" | "leave-match" | null>(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(0);
   const entry = queue?.status === "waiting" ? queue.entry : null;
-  const match = queue?.status === "matched" ? queue.match : null;
+  const match = queue?.status === "matched" ? queue.match : call?.match ?? null;
   const pending = action !== null;
   const waiting = entry !== null;
   const matched = match !== null;
@@ -96,6 +78,15 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
     let active = true;
     let requestSequence = 0;
 
+    function receive(state: QueueState) {
+      setNow(Date.now());
+      setQueue(state);
+      setError("");
+      if (state.status === "matched" && state.match.connection_id === socket.id) {
+        setCall(current => current?.match.id === state.match.id ? current : { match: state.match, socket });
+      }
+    }
+
     async function syncQueue() {
       const sequence = ++requestSequence;
       try {
@@ -103,9 +94,7 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
         if (!response.ok) throw new Error("Could not load queue status.");
         const state: QueueState = await response.json();
         if (active && socket.connected && sequence === requestSequence) {
-          setNow(Date.now());
-          setQueue(state);
-          setError("");
+          receive(state);
           return state;
         }
       } catch {
@@ -119,23 +108,20 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
     syncRef.current = syncQueue;
     socket.on("connect", () => {
       setConnectionId(socket.id ?? null);
-      setQueue(null);
       void syncQueue();
     });
     socket.on("queue.state", (state: QueueState) => {
       requestSequence++;
-      setNow(Date.now());
-      setQueue(state);
-      setError("");
+      receive(state);
     });
     socket.on("disconnect", () => {
       requestSequence++;
       setConnectionId(null);
-      setQueue(null);
+      setQueue(current => current?.status === "matched" ? current : null);
     });
     socket.on("connect_error", () => {
       setConnectionId(null);
-      setQueue(null);
+      setQueue(current => current?.status === "matched" ? current : null);
       setError("The live connection is unavailable. Reconnecting…");
     });
 
@@ -181,6 +167,14 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
       const button = state.status === "matched" ? leaveMatchButtonRef : state.status === "waiting" ? leaveButtonRef : joinButtonRef;
       button.current?.focus({ preventScroll: true });
     });
+    return state;
+  }
+
+  async function queueAgain() {
+    if (!call) return;
+    const previousMatchId = call.match.id;
+    const state = await updateQueue("join");
+    if (state) setCall(current => current?.match.id === previousMatchId ? null : current);
   }
 
   return (
@@ -260,9 +254,9 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
               <div><dt>Wants to practice</dt><dd>{match.partner.targets.map(languageName).join(", ") || "N/A"}</dd></div>
             </dl>
           </div>
-          <RoomCountdown key={match.id} />
+          {call && <CallSession key={call.match.id} match={call.match} socket={call.socket} displayName={profile.display_name} onDismiss={() => { setCall(null); void syncRef.current(); }} onQueueAgain={() => { void queueAgain(); }} queuing={pending} canQueueAgain={connected && queue?.status === "idle" && languages.length > 0} queueError={error} />}
           <button ref={leaveMatchButtonRef} className="leave-match-button" onClick={() => void updateQueue("leave-match")} disabled={!ownsMatch || pending || !connected}>{action === "leave-match" ? "Leaving…" : "Leave match"}<DashboardIcon name="close" size={14} /></button>
-          <p className="partner-caption">{!ownsMatch ? "Your match is open in another tab. Leave from that tab." : "Your partner is reserved while you’re here. Calling isn’t available yet."}</p>
+          <p className="partner-caption">{!ownsMatch ? "Your match is open in another tab. Leave from that tab." : "Your call starts automatically. You can leave at any time."}</p>
         </div>}
       </div>
       <div className="queue-feedback">

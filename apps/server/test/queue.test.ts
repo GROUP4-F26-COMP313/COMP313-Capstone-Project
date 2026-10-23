@@ -458,3 +458,40 @@ test("owning socket disconnect and logout release both matched users", async (t)
     });
   }
 });
+
+test("call signaling is restricted to owning tabs and temporary transport loss recovers the same match", async t => {
+  const f = await fixture(t);
+  const { ada, bea, first, second } = await f.pair();
+  const state = await f.state(ada.cookie);
+  assert.equal(state.status, "matched");
+  if (state.status !== "matched") return;
+  const payload = { match_id: state.match.id };
+  const otherTab = await f.connect(ada.cookie);
+  assert.equal((await otherTab.timeout(3000).emitWithAck("call.ready", payload)).ok, false);
+  const firstStart = event(first, "call.start");
+  const secondStart = event(second, "call.start");
+  assert.equal((await first.timeout(3000).emitWithAck("call.ready", payload)).ok, true);
+  assert.equal((await second.timeout(3000).emitWithAck("call.ready", payload)).ok, true);
+  await Promise.all([firstStart, secondStart]);
+  const forwarded = event(second, "call.signal");
+  const description = { type: "offer", sdp: "test-sdp" };
+  assert.equal((await first.timeout(3000).emitWithAck("call.signal", { ...payload, description })).ok, true);
+  assert.deepEqual(await forwarded, { ...payload, description });
+  const previousId = first.id;
+  const lost = event(first, "disconnect");
+  const reconnecting = event(second, "call.reconnecting");
+  first.io.engine.close();
+  await Promise.all([lost, reconnecting]);
+  assert.equal((await f.state(bea.cookie)).status, "matched");
+  const connected = event(first, "connect");
+  const restored = event(first, "queue.state");
+  first.connect();
+  await Promise.all([connected, restored]);
+  assert.equal(first.recovered, true);
+  assert.equal(first.id, previousId);
+  assert.equal((await f.state(ada.cookie)).status, "matched");
+  const ended = event(second, "call.ended");
+  assert.equal((await first.timeout(3000).emitWithAck("call.hangup", payload)).ok, true);
+  assert.equal((await ended as { reason: string }).reason, "left");
+  assert.equal((await f.state(bea.cookie)).status, "idle");
+});
