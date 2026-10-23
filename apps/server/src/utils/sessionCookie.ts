@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "crypto";
-import type { SessionPayload } from "./types";
+import type { SessionPayload } from "../types";
 
 export const COOKIE_NAME = "holathere_session";
 const MAX_AGE_SECONDS = 24 * 60 * 60;

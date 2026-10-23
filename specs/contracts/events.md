@@ -8,6 +8,8 @@ A blocked or missing peer is reported to the sender as `invite.no_response`. The
 
 ## queue.joined
 
+**Implementation note (2026-10-22):** the current in-memory waiting queue sends a private Socket.IO `queue.state` event containing the same state returned by `GET /queue`. It sends current state on connection and when an entry is joined or removed. Reconnecting clients also read `GET /queue`. There are no durable queue events or replay, and `queue.mode_changed` and `match.ready` are not implemented yet. The contracts below remain the draft target for the later matching feature.
+
 **When:** the user enters the queue.
 **To:** that user's socket.
 

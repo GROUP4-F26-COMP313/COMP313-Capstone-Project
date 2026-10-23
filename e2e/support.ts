@@ -48,7 +48,9 @@ export async function submitLogin(page: Page, identifier: string, passwordValue:
 
 export async function logIn(page: Page, identifier: string, username: string) {
   await submitLogin(page, identifier);
-  await expectProfile(page, username);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("button", { name: "Account menu", exact: true })).toBeVisible();
+  await expect(page.getByText(username, { exact: true })).toBeVisible();
 }
 
 export async function expectProfile(page: Page, username: string) {

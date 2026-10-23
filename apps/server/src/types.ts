@@ -1,5 +1,5 @@
-import type { CertificateScores, ExamId, ModuleResult } from "./cefrModule";
-import type { CefrLevel, LanguageTag } from "./languages";
+import type { CertificateScores, ExamId, ModuleResult } from "./utils/cefrModule";
+import type { CefrLevel, LanguageTag } from "./utils/languages";
 
 export type UserRole = "learner" | "admin";
 

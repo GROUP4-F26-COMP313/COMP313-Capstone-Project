@@ -1,6 +1,6 @@
-import { createApp } from "./app";
+import { createServer } from "./app";
 import { createPool } from "./db/pool";
-import { verifyGoogleIdToken } from "./googleVerify";
+import { verifyGoogleIdToken } from "./utils/googleVerify";
 import { createPostgresRepository } from "./repositories/postgres";
 
 const sessionSecret = process.env.SESSION_SECRET;
@@ -14,12 +14,12 @@ if (!sessionSecret || !googleClientId || !databaseUrl) {
 }
 
 const pool = createPool(databaseUrl);
-const app = createApp({
+const server = createServer({
   repository: createPostgresRepository(pool),
   verifyIdToken: (credential) => verifyGoogleIdToken(credential, googleClientId),
   sessionSecret,
 });
 
-app.listen(port, () => {
+server.listen(port, () => {
   console.log(`HolaThere server listening on ${port}`);
 });
