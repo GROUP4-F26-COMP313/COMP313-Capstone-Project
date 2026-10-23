@@ -47,7 +47,7 @@ export default function AccountMenu({ name, initials, loggingOut, onLogout }: {
   }
 
   return (
-    <div ref={wrapperRef} className="account-menu" onKeyDown={onKeyDown} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
+    <div ref={wrapperRef} className="account-menu" onKeyDown={onKeyDown} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}>
       <button ref={triggerRef} type="button" className="profile-button" aria-label="Account menu" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? "account-options" : undefined} onClick={() => open ? setOpen(false) : showMenu()}>
         <span className="avatar profile-avatar" aria-hidden="true">{initials}</span>
         <span className="account-name"><span>{name}</span><small>Your account</small></span>
