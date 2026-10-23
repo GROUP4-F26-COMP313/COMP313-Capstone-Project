@@ -19,7 +19,7 @@ Branch: `peer-to-peer-call`, based on `matchmaking` for a future stacked PR.
 - Use direct WebRTC with STUN discovery, with no TURN relay. Some networks cannot establish a direct connection. End unsuccessful setup after 15 seconds.
 - Show “Reconnecting…” on connection loss. Try ICE restart twice within a 15-second recovery window, then end both users' call if recovery fails. A direct data-channel heartbeat detects silent loss even when media is off.
 - Retain the match during temporary socket loss; Socket.IO recovery reauthenticates the user and restores the owning socket. Explicit hang-up, navigation away, or logout ends the match. A lost browser connection is released after the recovery timeout.
-- Show “Call ended” and a button back to the dashboard. Do not automatically rejoin the queue.
+- Show “Call ended” with Back to dashboard and Queue again. Queue again reuses the selected target languages through the existing join action; joining is always an explicit choice. Keep the end screen open with an error if joining fails. A separate call-ended toast is not required.
 
 ## Boundaries
 

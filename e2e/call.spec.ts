@@ -60,18 +60,18 @@ async function observePeers(context: BrowserContext, deny: "camera" | "both" | n
   }, { deny });
 }
 
-async function learner(page: Page, native: string, target: string) {
+async function learner(page: Page, native: string, target: string | string[]) {
   const account = uniqueAccount();
   const signup = await page.request.post("/api/session/signup", { data: { ...account, password } });
   expect(signup.ok(), `${signup.status()} ${await signup.text()}`).toBe(true);
   expect((await page.request.put("/api/profile", { data: {
-    native_language: native, proficient: [{ language: native, claimed_cefr: "C2" }], targets: [target], introduction: "Peer call test",
+    native_language: native, proficient: [{ language: native, claimed_cefr: "C2" }], targets: Array.isArray(target) ? target : [target], introduction: "Peer call test",
   } })).ok()).toBe(true);
   await page.goto("/dashboard");
   await expect(page.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
 }
 
-async function pair(browser: Browser, baseURL: string | undefined, options: { mobile?: boolean; deny?: "camera" | "both"; denyPartner?: "camera" | "both"; screen?: "mock" | "unsupported"; singleCamera?: boolean; unsupportedSpeakers?: boolean; portrait?: boolean } = {}) {
+async function pair(browser: Browser, baseURL: string | undefined, options: { mobile?: boolean; deny?: "camera" | "both"; denyPartner?: "camera" | "both"; screen?: "mock" | "unsupported"; singleCamera?: boolean; unsupportedSpeakers?: boolean; portrait?: boolean; targets?: string[] } = {}) {
   const settings = { baseURL, ignoreHTTPSErrors: true, permissions: ["camera", "microphone"] };
   const first = await browser.newContext({ ...settings, ...(options.mobile ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1" } : {}) });
   const second = await browser.newContext(settings);
@@ -120,17 +120,19 @@ async function pair(browser: Browser, baseURL: string | undefined, options: { mo
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   partner.on("pageerror", error => errors.push(error.message));
-  await learner(page, "en", "fr");
+  await learner(page, "en", options.targets ?? "fr");
   await learner(partner, "fr", "en");
+  const firstJoin = page.waitForRequest(request => request.url().endsWith("/api/queue") && request.method() === "POST");
   await page.getByRole("button", { name: "Join queue", exact: true }).click();
+  const queuedLanguages: string[] = (await firstJoin).postDataJSON().target_languages;
   await partner.getByRole("button", { name: "Join queue", exact: true }).click();
-  return { page, partner, first, second, errors, close: async () => { await first.close(); await second.close(); } };
+  return { page, partner, first, second, errors, queuedLanguages, close: async () => { await first.close(); await second.close(); } };
 }
 
 async function connected(page: Page) {
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByText("You’re connected", { exact: true })).toBeVisible();
-  await expect.poll(() => page.evaluate(() => window.testPeers[0]?.connectionState)).toBe("connected");
+  await expect.poll(() => page.evaluate(() => window.testPeers.at(-1)?.connectionState)).toBe("connected");
 }
 
 async function share(page: Page, source = "Entire screen") {
@@ -530,3 +532,50 @@ test("a portrait phone camera keeps its full frame on desktop at different windo
     expect(f.errors).toEqual([]);
   } finally { await f.close(); }
 });
+
+for (const mobile of [false, true]) {
+  test(`ended calls can queue again with the same languages on ${mobile ? "mobile" : "desktop"}`, async ({ browser, baseURL }) => {
+    const f = await pair(browser, baseURL, { mobile, targets: ["fr", "es"] });
+    try {
+      await connected(f.page);
+      await connected(f.partner);
+      const previousMatchId = (await (await f.page.request.get("/api/queue")).json()).match.id;
+      await f.page.getByRole("button", { name: "Hang up", exact: true }).click();
+      for (const current of [f.page, f.partner]) {
+        await expect(current.getByRole("heading", { name: "Call ended", exact: true })).toBeVisible();
+        await expect(current.locator(".call-ended-actions button")).toHaveCount(2);
+        await expect(current.getByRole("button", { name: "Queue again", exact: true })).toBeEnabled();
+        expect((await (await current.request.get("/api/queue")).json()).status).toBe("idle");
+      }
+      expect(await f.page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+      await f.page.screenshot({ path: `test-results/call-ended-${mobile ? "mobile" : "desktop"}.png` });
+      await f.partner.getByRole("button", { name: "Back to dashboard", exact: true }).click();
+      await expect(f.partner.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
+      if (mobile) {
+        await f.partner.getByRole("button", { name: "Join queue", exact: true }).click();
+        await expect.poll(async () => (await (await f.partner.request.get("/api/queue")).json()).status).toBe("waiting");
+      }
+      await f.page.route("**/api/queue", route => route.request().method() === "POST"
+        ? route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ message: "Please try joining again." }) })
+        : route.continue());
+      await f.page.getByRole("button", { name: "Queue again", exact: true }).click();
+      await expect(f.page.locator(".call-ended").getByRole("alert")).toHaveText("Please try joining again.");
+      await expect(f.page.getByRole("button", { name: "Queue again", exact: true })).toBeEnabled();
+      await f.page.unroute("**/api/queue");
+      const request = f.page.waitForRequest(request => request.url().endsWith("/api/queue") && request.method() === "POST");
+      await f.page.getByRole("button", { name: "Queue again", exact: true }).click();
+      expect((await request).postDataJSON().target_languages).toEqual(f.queuedLanguages);
+      await expect(f.page.getByRole("heading", { name: "Call ended", exact: true })).toHaveCount(0);
+      if (!mobile) {
+        await expect.poll(async () => (await (await f.page.request.get("/api/queue")).json()).status).toBe("waiting");
+        expect((await (await f.page.request.get("/api/queue")).json()).entry.target_languages).toEqual(f.queuedLanguages);
+        await f.partner.getByRole("button", { name: "Join queue", exact: true }).click();
+      }
+      await connected(f.page);
+      await connected(f.partner);
+      expect((await (await f.page.request.get("/api/queue")).json()).match.id).not.toBe(previousMatchId);
+      await end(f.page, f.partner);
+      expect(f.errors).toEqual([]);
+    } finally { await f.close(); }
+  });
+}

@@ -167,6 +167,14 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
       const button = state.status === "matched" ? leaveMatchButtonRef : state.status === "waiting" ? leaveButtonRef : joinButtonRef;
       button.current?.focus({ preventScroll: true });
     });
+    return state;
+  }
+
+  async function queueAgain() {
+    if (!call) return;
+    const previousMatchId = call.match.id;
+    const state = await updateQueue("join");
+    if (state) setCall(current => current?.match.id === previousMatchId ? null : current);
   }
 
   return (
@@ -246,7 +254,7 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
               <div><dt>Wants to practice</dt><dd>{match.partner.targets.map(languageName).join(", ") || "N/A"}</dd></div>
             </dl>
           </div>
-          {call && <CallSession key={call.match.id} match={call.match} socket={call.socket} displayName={profile.display_name} onDismiss={() => { setCall(null); void syncRef.current(); }} />}
+          {call && <CallSession key={call.match.id} match={call.match} socket={call.socket} displayName={profile.display_name} onDismiss={() => { setCall(null); void syncRef.current(); }} onQueueAgain={() => { void queueAgain(); }} queuing={pending} canQueueAgain={connected && queue?.status === "idle" && languages.length > 0} queueError={error} />}
           <button ref={leaveMatchButtonRef} className="leave-match-button" onClick={() => void updateQueue("leave-match")} disabled={!ownsMatch || pending || !connected}>{action === "leave-match" ? "Leaving…" : "Leave match"}<DashboardIcon name="close" size={14} /></button>
           <p className="partner-caption">{!ownsMatch ? "Your match is open in another tab. Leave from that tab." : "Your call starts automatically. You can leave at any time."}</p>
         </div>}
