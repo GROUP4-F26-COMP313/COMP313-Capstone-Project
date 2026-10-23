@@ -4,6 +4,14 @@ This file is the log of build decisions that differ from the submitted proposals
 
 Each entry records the date, what the proposal said, what the build does instead, and who decided.
 
+## 2026-10-22 — Mutual matchmaking with checked targets
+
+**Previous draft.** Every saved target participated, with a one-way fallback after 60 seconds.
+
+**Build instead.** The user checks one or more saved targets for this attempt. Each participant must offer at least one checked language wanted by the other. Native and proficient languages count, verified or not. Compatibility never relaxes. Matches are automatic and FIFO among compatible users. Queue entries and active matches remain in memory; neither requires a new table. Ending a match, owning-socket disconnect, or logout returns both users to idle. Call media and durable call records remain separate work.
+
+**Decided by.** The project owner in this chat. Feature #174 is specified in `specs/matchmaking.md`. This replaces the earlier single-target queue decision for new attempts.
+
 ## 2026-10-22 — Small-project waiting queue
 
 **Draft specification.** Queue entries and domain events are described as database records, and all saved target languages are active for a queue entry.

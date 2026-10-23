@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
-import type { QueueService, QueueState } from "../services/queue.service";
+import type { MatchDetails, QueueService, QueueState } from "../services/queue.service";
 import type { SessionService } from "../services/session.service";
 import { COOKIE_NAME, cookieValue } from "../utils/sessionCookie";
 
@@ -41,15 +41,18 @@ export function attachQueueSocket(server: HttpServer, sessionService: SessionSer
   });
 
   const sendState = (userId: string, state: QueueState) => io.to(`user:${userId}`).emit("queue.state", state);
+  const sendMatch = (connectionId: string, match: MatchDetails) => io.to(connectionId).emit("match.ready", match);
   const endSession = (token: string) => {
     for (const socket of io.sockets.sockets.values()) {
       if (socket.data.token === token) socket.disconnect(true);
     }
   };
   queueService.events.on("state", sendState);
+  queueService.events.on("match", sendMatch);
   queueService.events.on("logout", endSession);
   server.once("close", () => {
     queueService.events.off("state", sendState);
+    queueService.events.off("match", sendMatch);
     queueService.events.off("logout", endSession);
   });
   return io;

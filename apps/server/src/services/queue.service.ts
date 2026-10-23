@@ -1,18 +1,57 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { ApplicationError } from "../errors";
+import type { MatchRepository } from "../repositories/match.repository";
 import type { QueueEntry, QueueRepository } from "../repositories/queue.repository";
+import type { PartnerProfile } from "../repositories/queue.repository";
 import type { AccountRecord } from "../types";
+import { createMatchmakingService } from "./matchmaking.service";
 
-export type QueueState = { status: "idle"; entry: null } | { status: "waiting"; entry: QueueEntry };
+export interface MatchDetails {
+  id: string;
+  connection_id: string;
+  target_language: string;
+  partner: PartnerProfile;
+}
 
-export function createQueueService(repository: QueueRepository) {
+export type QueueState =
+  | { status: "idle"; entry: null }
+  | { status: "waiting"; entry: QueueEntry }
+  | { status: "matched"; entry: null; match: MatchDetails };
+
+export function createQueueService(repository: QueueRepository, matches: MatchRepository) {
   const connections = new Map<string, { userId: string; token: string }>();
   const events = new EventEmitter();
+  const matchmaking = createMatchmakingService(repository, matches);
 
   function getState(userId: string): QueueState {
+    const match = matches.get(userId);
+    if (match) {
+      const participant = match.participants.find(person => person.user_id === userId)!;
+      const partner = match.participants.find(person => person.user_id !== userId)!;
+      return {
+        status: "matched",
+        entry: null,
+        match: {
+          id: match.id,
+          connection_id: participant.connection_id,
+          target_language: participant.target_language,
+          partner: partner.profile,
+        },
+      };
+    }
     const entry = repository.get(userId);
-    return entry ? { status: "waiting", entry } : { status: "idle", entry: null };
+    if (!entry) return { status: "idle", entry: null };
+    return {
+      status: "waiting",
+      entry: {
+        id: entry.id,
+        user_id: entry.user_id,
+        target_languages: [...entry.target_languages],
+        joined_at: entry.joined_at,
+        connection_id: entry.connection_id,
+      },
+    };
   }
 
   function notify(userId: string) {
@@ -23,6 +62,19 @@ export function createQueueService(repository: QueueRepository) {
     const connection = connections.get(connectionId);
     connections.delete(connectionId);
     if (connection && repository.remove(connection.userId, connectionId)) notify(connection.userId);
+    if (connection) {
+      const match = matches.get(connection.userId);
+      if (match?.participants.some(person => person.connection_id === connectionId)) {
+        endMatch(connection.userId);
+      }
+    }
+  }
+
+  function endMatch(userId: string) {
+    const match = matches.remove(userId);
+    if (match) {
+      for (const participant of match.participants) notify(participant.user_id);
+    }
   }
 
   return {
@@ -32,7 +84,7 @@ export function createQueueService(repository: QueueRepository) {
       connections.set(connectionId, { userId, token });
     },
     disconnect,
-    join(account: AccountRecord, connectionId: unknown, targetLanguage: unknown) {
+    join(account: AccountRecord, connectionId: unknown, targetLanguages: unknown) {
       const userId = account.user.id;
       if (typeof connectionId !== "string" || connections.get(connectionId)?.userId !== userId) {
         throw new ApplicationError("SOCKET_REQUIRED", "Connect to the queue before joining.");
@@ -43,18 +95,38 @@ export function createQueueService(repository: QueueRepository) {
       if (account.profile.banned_until && Date.parse(account.profile.banned_until) > Date.now()) {
         throw new ApplicationError("BANNED", "You cannot join the queue while your account is suspended.");
       }
-      if (typeof targetLanguage !== "string" || !account.profile.targets.includes(targetLanguage)) {
-        throw new ApplicationError("VALIDATION_ERROR", "Choose one of your saved target languages.");
+      if (
+        !Array.isArray(targetLanguages) ||
+        targetLanguages.length === 0 ||
+        targetLanguages.some(language => typeof language !== "string" || !account.profile.targets.includes(language)) ||
+        new Set(targetLanguages).size !== targetLanguages.length
+      ) {
+        throw new ApplicationError("VALIDATION_ERROR", "Choose one or more of your saved target languages without duplicates.");
       }
+      if (matches.get(userId)) throw new ApplicationError("BUSY", "You are already matched with a partner.");
       const added = repository.add({
         id: randomUUID(),
         user_id: userId,
-        target_language: targetLanguage,
+        target_languages: [...targetLanguages],
         joined_at: new Date().toISOString(),
         connection_id: connectionId,
+        profile: {
+          display_name: account.user.display_name,
+          native_language: account.profile.native_language,
+          proficient: account.profile.proficient.map(({ language, claimed_cefr, verified }) => ({ language, claimed_cefr, verified })),
+          targets: [...account.profile.targets],
+        },
       });
       if (!added) throw new ApplicationError("BUSY", "You are already in the queue.");
-      notify(userId);
+      const createdMatches = matchmaking.match();
+      for (const match of createdMatches) {
+        for (const participant of match.participants) {
+          notify(participant.user_id);
+          const state = getState(participant.user_id);
+          if (state.status === "matched") events.emit("match", participant.connection_id, state.match);
+        }
+      }
+      if (!matches.get(userId)) notify(userId);
     },
     leave(userId: string, connectionId: unknown) {
       const entry = repository.get(userId);
@@ -64,6 +136,15 @@ export function createQueueService(repository: QueueRepository) {
       }
       repository.remove(userId, entry.connection_id);
       notify(userId);
+    },
+    endMatch(userId: string, connectionId: unknown) {
+      const match = matches.get(userId);
+      if (!match) return;
+      const participant = match.participants.find(person => person.user_id === userId)!;
+      if (participant.connection_id !== connectionId) {
+        throw new ApplicationError("MATCH_OWNER_REQUIRED", "End the match from the tab where you joined.");
+      }
+      endMatch(userId);
     },
     logout(token: string) {
       for (const [connectionId, connection] of connections) {

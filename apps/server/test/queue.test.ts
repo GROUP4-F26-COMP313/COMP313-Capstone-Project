@@ -4,19 +4,26 @@ import test, { type TestContext } from "node:test";
 import { io, type Socket } from "socket.io-client";
 import { createServer } from "../src/app";
 import { createMemoryRepository, type MemoryRepository } from "../src/repositories/memory";
+import type { ProfileInput } from "../src/types";
 import { COOKIE_NAME, signSession } from "../src/utils/sessionCookie";
 
 const SECRET = "queue-test-session-secret";
-type QueueState = {
-  status: "idle" | "waiting";
-  entry: null | {
-    id: string;
-    user_id: string;
-    target_language: string;
-    joined_at: string;
-    connection_id: string;
+type Match = {
+  id: string;
+  connection_id: string;
+  target_language: string;
+  partner: {
+    display_name: string;
+    native_language: string;
+    proficient: Array<{ language: string; claimed_cefr: string; verified: boolean }>;
+    targets: string[];
   };
 };
+type QueueState =
+  | { status: "idle"; entry: null }
+  | { status: "waiting"; entry: { id: string; user_id: string; target_languages: string[]; joined_at: string; connection_id: string } }
+  | { status: "matched"; entry: null; match: Match };
+type User = { id: string; cookie: string };
 
 async function fixture(t: TestContext, repository: MemoryRepository = createMemoryRepository()) {
   const server = createServer({
@@ -29,18 +36,14 @@ async function fixture(t: TestContext, repository: MemoryRepository = createMemo
   const clients: Socket[] = [];
   t.after(async () => {
     clients.forEach((socket) => socket.disconnect());
-    await new Promise<void>((resolve, reject) => {
-      server.close((error) => error ? reject(error) : resolve());
-    });
+    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   });
 
-  async function user(name: string, complete = true) {
-    const row = repository.seedUser({
-      email: `${name.toLowerCase()}@example.com`, username: name, role: "learner",
-    });
-    if (complete) {
+  async function user(name: string, profile: Partial<ProfileInput> | false = {}) {
+    const row = repository.seedUser({ email: `${name.toLowerCase()}@example.com`, username: name, role: "learner" });
+    if (profile !== false) {
       await repository.saveProfile(row.id, {
-        native_language: "en", introduction: "", proficient: [], targets: ["fr", "es"],
+        native_language: "en", introduction: "Private introduction", proficient: [], targets: ["fr", "es"], ...profile,
       });
     }
     return { id: row.id, cookie: signSession(row.id, null, SECRET) };
@@ -80,7 +83,22 @@ async function fixture(t: TestContext, repository: MemoryRepository = createMemo
     assert.equal(response.status, 200);
     return await response.json() as QueueState;
   }
-  return { repository, user, socket, connect, request, state };
+
+  async function join(user: User, client: Socket, targets = ["fr"]) {
+    assert.equal((await request("POST", user.cookie, { connection_id: client.id, target_languages: targets })).status, 204);
+  }
+
+  async function pair() {
+    const ada = await user("Ada");
+    const bea = await user("Bea", { native_language: "fr", targets: ["en"] });
+    const first = await connect(ada.cookie);
+    const second = await connect(bea.cookie);
+    await join(ada, first);
+    await join(bea, second, ["en"]);
+    assert.equal((await state(ada.cookie)).status, "matched");
+    return { ada, bea, first, second };
+  }
+  return { repository, user, socket, connect, request, state, join, pair };
 }
 
 function event(socket: Socket, name: string): Promise<unknown> {
@@ -110,38 +128,41 @@ async function error(response: Response, status: number, code: string) {
   assert.equal((await response.json() as { error_code: string }).error_code, code);
 }
 
-test("queue HTTP and socket connections require a valid session", async (t) => {
+test("queue HTTP, match exit, and socket connections require a valid session", async (t) => {
   const f = await fixture(t);
   await error(await f.request("GET"), 401, "UNAUTHENTICATED");
   await error(await f.request("POST", undefined, {}), 401, "UNAUTHENTICATED");
   await error(await f.request("DELETE", undefined, {}), 401, "UNAUTHENTICATED");
+  await error(await f.request("DELETE", undefined, {}, "/match"), 401, "UNAUTHENTICATED");
   for (const cookie of [undefined, "invalid-session"]) {
-    const socket = f.socket(cookie);
-    const rejected = event(socket, "connect_error");
-    socket.connect();
+    const client = f.socket(cookie);
+    const rejected = event(client, "connect_error");
+    client.connect();
     await rejected;
-    assert.equal(socket.connected, false);
+    assert.equal(client.connected, false);
   }
-  const user = await f.user("Ada");
-  assert.deepEqual(await f.state(user.cookie), { status: "idle", entry: null });
+  const ada = await f.user("Ada");
+  assert.deepEqual(await f.state(ada.cookie), { status: "idle", entry: null });
 });
 
-test("joining validates the saved target language, profile, ban, and socket ownership", async (t) => {
+test("joining validates saved targets, profile, ban, and socket ownership", async (t) => {
   const f = await fixture(t);
   const ada = await f.user("Ada");
   const bea = await f.user("Bea");
   const incomplete = await f.user("Incomplete", false);
-  const socket = await f.connect(ada.cookie);
-  const incompleteSocket = await f.connect(incomplete.cookie);
-  await error(await f.request("POST", ada.cookie, { target_language: "fr" }), 409, "SOCKET_REQUIRED");
+  const client = await f.connect(ada.cookie);
+  const incompleteClient = await f.connect(incomplete.cookie);
+  await error(await f.request("POST", ada.cookie, { target_languages: ["fr"] }), 409, "SOCKET_REQUIRED");
   await error(await f.request("POST", bea.cookie, {
-    connection_id: socket.id, target_language: "fr",
+    connection_id: client.id, target_languages: ["fr"],
   }), 409, "SOCKET_REQUIRED");
-  await error(await f.request("POST", ada.cookie, {
-    connection_id: socket.id, target_language: "ja",
-  }), 422, "VALIDATION_ERROR");
+  for (const targets of [undefined, null, "fr", [], ["fr", "fr"], ["ja"], ["fr", "ja"], [3], [""]]) {
+    await error(await f.request("POST", ada.cookie, {
+      connection_id: client.id, target_languages: targets,
+    }), 422, "VALIDATION_ERROR");
+  }
   await error(await f.request("POST", incomplete.cookie, {
-    connection_id: incompleteSocket.id, target_language: "fr",
+    connection_id: incompleteClient.id, target_languages: ["fr"],
   }), 403, "PROFILE_REQUIRED");
   const loadAccount = f.repository.getByUserId;
   f.repository.getByUserId = async (id) => {
@@ -151,46 +172,43 @@ test("joining validates the saved target language, profile, ban, and socket owne
     } : account;
   };
   await error(await f.request("POST", ada.cookie, {
-    connection_id: socket.id, target_language: "fr",
+    connection_id: client.id, target_languages: ["fr"],
   }), 403, "BANNED");
   f.repository.getByUserId = loadAccount;
   assert.equal((await f.state(ada.cookie)).status, "idle");
 });
 
-test("concurrent joins create only one entry and preserve its selected language and join time", async (t) => {
+test("concurrent joins create only one entry and preserve selected languages and join time", async (t) => {
   const f = await fixture(t);
   const ada = await f.user("Ada");
-  const socket = await f.connect(ada.cookie);
-  const body = { connection_id: socket.id, target_language: "es" };
-  const changed = event(socket, "queue.state");
+  const client = await f.connect(ada.cookie);
+  const body = { connection_id: client.id, target_languages: ["fr", "es"] };
+  const changed = event(client, "queue.state");
   const responses = await Promise.all([f.request("POST", ada.cookie, body), f.request("POST", ada.cookie, body)]);
   assert.deepEqual(responses.map((response) => response.status).sort(), [204, 409]);
   await error(responses.find((response) => response.status === 409)!, 409, "BUSY");
   const waiting = await f.state(ada.cookie);
   assert.equal(waiting.status, "waiting");
-  assert.equal(waiting.entry?.user_id, ada.id);
-  assert.equal(waiting.entry?.connection_id, socket.id);
-  assert.equal(waiting.entry?.target_language, "es");
-  assert.ok(waiting.entry?.id);
-  assert.ok(Number.isFinite(Date.parse(waiting.entry!.joined_at)));
+  if (waiting.status !== "waiting") return;
+  assert.equal(waiting.entry.user_id, ada.id);
+  assert.equal(waiting.entry.connection_id, client.id);
+  assert.deepEqual(waiting.entry.target_languages, ["fr", "es"]);
+  assert.ok(waiting.entry.id);
+  assert.ok(Number.isFinite(Date.parse(waiting.entry.joined_at)));
   assert.deepEqual(await changed, waiting);
   assert.deepEqual(await f.state(ada.cookie), waiting);
 });
 
-test("only the owning tab can leave, leaving is idempotent, and unrelated disconnects do not remove entries", async (t) => {
+test("only the owning tab can leave, leaving is idempotent, and unrelated disconnects preserve queue entries", async (t) => {
   const f = await fixture(t);
   const ada = await f.user("Ada");
   const owner = await f.connect(ada.cookie);
   const other = await f.connect(ada.cookie);
-  assert.equal((await f.request("POST", ada.cookie, {
-    connection_id: owner.id, target_language: "fr",
-  })).status, 204);
+  await f.join(ada, owner);
   await error(await f.request("POST", ada.cookie, {
-    connection_id: other.id, target_language: "fr",
+    connection_id: other.id, target_languages: ["fr"],
   }), 409, "BUSY");
-  await error(await f.request("DELETE", ada.cookie, {
-    connection_id: other.id,
-  }), 403, "QUEUE_OWNER_REQUIRED");
+  await error(await f.request("DELETE", ada.cookie, { connection_id: other.id }), 403, "QUEUE_OWNER_REQUIRED");
   other.disconnect();
   assert.equal((await f.state(ada.cookie)).status, "waiting");
   const left = event(owner, "queue.state");
@@ -205,21 +223,19 @@ test("owner disconnect removes the entry and a reconnect stays idle until an exp
   const ada = await f.user("Ada");
   const owner = await f.connect(ada.cookie);
   const oldId = owner.id;
-  assert.equal((await f.request("POST", ada.cookie, {
-    connection_id: oldId, target_language: "fr",
-  })).status, 204);
+  await f.join(ada, owner);
   owner.disconnect();
   await eventually(async () => (await f.state(ada.cookie)).status === "idle");
   await error(await f.request("POST", ada.cookie, {
-    connection_id: oldId, target_language: "fr",
+    connection_id: oldId, target_languages: ["fr"],
   }), 409, "SOCKET_REQUIRED");
   const reconnected = await f.connect(ada.cookie);
   assert.notEqual(reconnected.id, oldId);
   assert.equal((await f.state(ada.cookie)).status, "idle");
-  assert.equal((await f.request("POST", ada.cookie, {
-    connection_id: reconnected.id, target_language: "es",
-  })).status, 204);
-  assert.equal((await f.state(ada.cookie)).entry?.connection_id, reconnected.id);
+  await f.join(ada, reconnected, ["es"]);
+  const waiting = await f.state(ada.cookie);
+  assert.equal(waiting.status, "waiting");
+  if (waiting.status === "waiting") assert.equal(waiting.entry.connection_id, reconnected.id);
 });
 
 test("logout clears the queue, disconnects that session, and rejects cookie replay", async (t) => {
@@ -227,9 +243,7 @@ test("logout clears the queue, disconnects that session, and rejects cookie repl
   const ada = await f.user("Ada");
   const owner = await f.connect(ada.cookie);
   const otherTab = await f.connect(ada.cookie);
-  assert.equal((await f.request("POST", ada.cookie, {
-    connection_id: owner.id, target_language: "fr",
-  })).status, 204);
+  await f.join(ada, owner);
   const ownerDisconnected = event(owner, "disconnect");
   const otherDisconnected = event(otherTab, "disconnect");
   assert.equal((await f.request("POST", ada.cookie, undefined, "/session/logout")).status, 204);
@@ -260,9 +274,9 @@ test("logout also rejects a socket whose session lookup was already in flight", 
     }
     return loadAccount(id);
   };
-  const socket = f.socket(ada.cookie);
-  const rejected = event(socket, "connect_error");
-  socket.connect();
+  const client = f.socket(ada.cookie);
+  const rejected = event(client, "connect_error");
+  client.connect();
   await started;
   try {
     assert.equal((await f.request("POST", ada.cookie, undefined, "/session/logout")).status, 204);
@@ -270,28 +284,22 @@ test("logout also rejects a socket whose session lookup was already in flight", 
     releaseLookup();
   }
   await rejected;
-  assert.equal(socket.connected, false);
+  assert.equal(client.connected, false);
   await error(await f.request("GET", ada.cookie), 401, "UNAUTHENTICATED");
 });
 
-test("users have isolated updates, remain waiting together, and a new server has an empty queue", async (t) => {
+test("incompatible users remain waiting with private updates and a restarted server has an empty queue", async (t) => {
   const f = await fixture(t);
   const ada = await f.user("Ada");
-  const bea = await f.user("Bea");
-  await f.repository.saveProfile(bea.id, {
-    native_language: "fr", introduction: "", proficient: [], targets: ["en"],
-  });
+  const bea = await f.user("Bea", { native_language: "fr", targets: ["es"] });
   const first = await f.connect(ada.cookie);
   const second = await f.connect(bea.cookie);
   const firstUpdates: QueueState[] = [];
   const secondUpdates: QueueState[] = [];
   first.on("queue.state", (state: QueueState) => firstUpdates.push(state));
   second.on("queue.state", (state: QueueState) => secondUpdates.push(state));
-  for (const [user, socket, language] of [[ada, first, "fr"], [bea, second, "en"]] as const) {
-    assert.equal((await f.request("POST", user.cookie, {
-      connection_id: socket.id, target_language: language,
-    })).status, 204);
-  }
+  await f.join(ada, first);
+  await f.join(bea, second, ["es"]);
   await eventually(async () => firstUpdates.some((state) => state.status === "waiting") &&
     secondUpdates.some((state) => state.status === "waiting"));
   assert.equal((await f.state(ada.cookie)).status, "waiting");
@@ -300,4 +308,153 @@ test("users have isolated updates, remain waiting together, and a new server has
   assert.ok(secondUpdates.every((state) => !state.entry || state.entry.user_id === bea.id));
   const fresh = await fixture(t, f.repository);
   assert.deepEqual(await fresh.state(ada.cookie), { status: "idle", entry: null });
+});
+
+test("reciprocal native languages automatically match and only owning sockets receive match.ready", async (t) => {
+  const f = await fixture(t);
+  const ada = await f.user("Ada");
+  const bea = await f.user("Bea", { native_language: "fr", targets: ["en"] });
+  const observer = await f.user("Observer", { native_language: "ja", targets: ["it"] });
+  const first = await f.connect(ada.cookie);
+  const second = await f.connect(bea.cookie);
+  const otherTab = await f.connect(ada.cookie);
+  const watching = await f.connect(observer.cookie);
+  const otherReady: unknown[] = [];
+  const observerReady: unknown[] = [];
+  otherTab.on("match.ready", (value) => otherReady.push(value));
+  watching.on("match.ready", (value) => observerReady.push(value));
+  const firstReady = event(first, "match.ready");
+  const secondReady = event(second, "match.ready");
+  const tabMatched = new Promise<void>((resolve) => otherTab.on("queue.state", (state: QueueState) => {
+    if (state.status === "matched") resolve();
+  }));
+  await f.join(ada, first);
+  await f.join(bea, second, ["en"]);
+  const [firstPayload, secondPayload] = await Promise.all([firstReady, secondReady]);
+  const adaState = await f.state(ada.cookie);
+  const beaState = await f.state(bea.cookie);
+  assert.equal(adaState.status, "matched");
+  assert.equal(beaState.status, "matched");
+  if (adaState.status !== "matched" || beaState.status !== "matched") return;
+  assert.equal(adaState.entry, null);
+  assert.equal(adaState.match.id, beaState.match.id);
+  assert.equal(adaState.match.connection_id, first.id);
+  assert.equal(adaState.match.target_language, "fr");
+  assert.equal(beaState.match.target_language, "en");
+  assert.equal(adaState.match.partner.display_name, "Bea");
+  assert.equal(beaState.match.partner.display_name, "Ada");
+  assert.deepEqual(firstPayload, adaState.match);
+  assert.deepEqual(secondPayload, beaState.match);
+  assert.deepEqual(Object.keys(adaState.match.partner).sort(), ["display_name", "native_language", "proficient", "targets"]);
+  assert.equal(JSON.stringify(adaState).includes("@example.com"), false);
+  assert.equal(JSON.stringify(adaState).includes("Private introduction"), false);
+  await tabMatched;
+  const observerUpdate = event(watching, "queue.state");
+  await f.join(observer, watching, ["it"]);
+  await observerUpdate;
+  assert.deepEqual(otherReady, []);
+  assert.deepEqual(observerReady, []);
+});
+
+test("multiple selected targets match through verified or unverified proficient languages", async (t) => {
+  for (const verified of [false, true]) {
+    await t.test(`verified=${verified}`, async (t) => {
+      const f = await fixture(t);
+      const ada = await f.user("Ada");
+      const bea = await f.user("Bea", {
+        native_language: "de", proficient: [{ language: "es", claimed_cefr: "B2" }], targets: ["en"],
+      });
+      assert.equal(f.repository.setProficientVerified(bea.id, "es", verified), true);
+      const first = await f.connect(ada.cookie);
+      const second = await f.connect(bea.cookie);
+      await f.join(ada, first, ["fr", "es"]);
+      await f.join(bea, second, ["en"]);
+      const state = await f.state(ada.cookie);
+      assert.equal(state.status, "matched");
+      if (state.status === "matched") {
+        assert.equal(state.match.target_language, "es");
+        assert.deepEqual(state.match.partner.proficient, [{ language: "es", claimed_cefr: "B2", verified }]);
+      }
+    });
+  }
+});
+
+test("saved but unchecked targets are excluded from matching", async (t) => {
+  const f = await fixture(t);
+  const ada = await f.user("Ada");
+  const bea = await f.user("Bea", { native_language: "es", targets: ["en"] });
+  const first = await f.connect(ada.cookie);
+  const second = await f.connect(bea.cookie);
+  await f.join(ada, first, ["fr"]);
+  await f.join(bea, second, ["en"]);
+  assert.equal((await f.state(ada.cookie)).status, "waiting");
+  assert.equal((await f.state(bea.cookie)).status, "waiting");
+});
+
+test("the oldest compatible person wins and concurrent arrivals cannot reserve them twice", async (t) => {
+  const f = await fixture(t);
+  const ada = await f.user("Ada");
+  const bea = await f.user("Bea");
+  const cora = await f.user("Cora", { native_language: "fr", targets: ["en"] });
+  const dana = await f.user("Dana", { native_language: "fr", targets: ["en"] });
+  const first = await f.connect(ada.cookie);
+  const second = await f.connect(bea.cookie);
+  const third = await f.connect(cora.cookie);
+  const fourth = await f.connect(dana.cookie);
+  await f.join(ada, first);
+  await f.join(bea, second);
+  await f.join(cora, third, ["en"]);
+  const oldest = await f.state(ada.cookie);
+  assert.equal(oldest.status, "matched");
+  if (oldest.status === "matched") assert.equal(oldest.match.partner.display_name, "Cora");
+  assert.equal((await f.state(bea.cookie)).status, "waiting");
+  const body = { connection_id: fourth.id, target_languages: ["en"] };
+  const responses = await Promise.all([f.request("POST", dana.cookie, body), f.request("POST", dana.cookie, body)]);
+  assert.deepEqual(responses.map((response) => response.status).sort(), [204, 409]);
+  const beaState = await f.state(bea.cookie);
+  const danaState = await f.state(dana.cookie);
+  assert.equal(beaState.status, "matched");
+  assert.equal(danaState.status, "matched");
+  if (beaState.status === "matched" && danaState.status === "matched" && oldest.status === "matched") {
+    assert.equal(beaState.match.id, danaState.match.id);
+    assert.notEqual(beaState.match.id, oldest.match.id);
+  }
+  await error(await f.request("POST", ada.cookie, {
+    connection_id: first.id, target_languages: ["fr"],
+  }), 409, "BUSY");
+});
+
+test("only matched partners can read the card and only the owning tab can end a match", async (t) => {
+  const f = await fixture(t);
+  const outsider = await f.user("Outsider");
+  const { ada, bea, first } = await f.pair();
+  const otherTab = await f.connect(ada.cookie);
+  const path = "/partners/Bea/profile";
+  await error(await f.request("GET", outsider.cookie, undefined, path), 403, "NOT_A_MATCH");
+  assert.equal((await f.request("GET", ada.cookie, undefined, path)).status, 200);
+  await error(await f.request("DELETE", ada.cookie, { connection_id: otherTab.id }, "/match"), 403, "MATCH_OWNER_REQUIRED");
+  otherTab.disconnect();
+  assert.equal((await f.state(ada.cookie)).status, "matched");
+  assert.equal((await f.request("DELETE", ada.cookie, { connection_id: first.id }, "/match")).status, 204);
+  assert.deepEqual(await f.state(ada.cookie), { status: "idle", entry: null });
+  assert.deepEqual(await f.state(bea.cookie), { status: "idle", entry: null });
+  await error(await f.request("GET", ada.cookie, undefined, path), 403, "NOT_A_MATCH");
+  assert.equal((await f.request("DELETE", ada.cookie, { connection_id: first.id }, "/match")).status, 204);
+});
+
+test("owning socket disconnect and logout release both matched users", async (t) => {
+  for (const action of ["disconnect", "logout"]) {
+    await t.test(action, async (t) => {
+      const f = await fixture(t);
+      const { ada, bea, first, second } = await f.pair();
+      const partnerIdle = event(second, "queue.state");
+      if (action === "disconnect") first.disconnect();
+      else assert.equal((await f.request("POST", ada.cookie, undefined, "/session/logout")).status, 204);
+      assert.deepEqual(await partnerIdle, { status: "idle", entry: null });
+      assert.deepEqual(await f.state(bea.cookie), { status: "idle", entry: null });
+      const freshCookie = signSession(ada.id, null, SECRET, Date.now() + 1);
+      assert.deepEqual(await f.state(freshCookie), { status: "idle", entry: null });
+      await error(await f.request("GET", bea.cookie, undefined, "/partners/Ada/profile"), 403, "NOT_A_MATCH");
+    });
+  }
 });

@@ -38,7 +38,7 @@ PostgreSQL is the system of record. Media bytes exist only on a misconduct reten
 **TargetLanguage**
 - `user_id` UUID
 - `language` BCP 47 tag
-- Many rows. All of them are active whenever the user is in the queue.
+- Many rows. The user checks one or more saved targets for each queue attempt.
 
 **CertificateSubmission**
 - `id` UUID
@@ -60,7 +60,9 @@ PostgreSQL is the system of record. Media bytes exist only on a misconduct reten
 **QueueEntry**
 - `user_id` UUID, at most one open entry
 - `joined_at` timestamp
-- `mode` `mutual` until 60 seconds after `joined_at`, then `one_way`
+- `target_languages` nonempty checked subset of the user's saved targets
+- `connection_id` owning socket id
+- Matching remains mutual for the entire wait.
 - `pool` `regular` or `lower_priority` (iteration 2; iteration 1 always `regular`)
 
 **CallSession**
@@ -156,6 +158,6 @@ A good finished session is a call whose socket duration is greater than 5 second
 ## Matching sets
 
 - Offer set = {native language} ∪ {proficient languages}, verified or not.
-- Want set = all target languages.
+- Want set = target languages checked for the current queue attempt.
 - Mutual: some language in A's offer is in B's want, and some language in B's offer is in A's want. The two languages may be the same.
-- One-way, used only after 60 seconds in queue: some language in the other person's offer is in the waiting user's want.
+- One-way pairs are never eligible, regardless of waiting time.

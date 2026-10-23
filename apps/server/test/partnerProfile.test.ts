@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
-import { createApp } from "../src/app";
+import { io, type Socket } from "socket.io-client";
+import { createServer } from "../src/app";
 import { createMemoryRepository, type MemoryRepository } from "../src/repositories/memory";
 import { COOKIE_NAME, cookieValue } from "../src/utils/sessionCookie";
 
@@ -10,23 +10,33 @@ const SECRET = "test-session-secret";
 const HIDDEN_INTRODUCTION = "Do not show this introduction";
 
 function listen(repository: MemoryRepository) {
-  const app = createApp({
+  const server = createServer({
     repository,
     sessionSecret: SECRET,
-    verifyIdToken: async () => {
-      throw new Error("unused");
-    },
+    verifyIdToken: async () => { throw new Error("unused"); },
   });
-  const server = createServer(app);
-  return new Promise<{ baseUrl: string; close: () => Promise<void> }>((resolve) => {
+  const clients: Socket[] = [];
+  return new Promise<{ baseUrl: string; connect: (token: string) => Promise<Socket>; close: () => Promise<void> }>((resolve) => {
     server.listen(0, "127.0.0.1", () => {
-      const address = server.address() as AddressInfo;
+      const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
       resolve({
-        baseUrl: `http://127.0.0.1:${address.port}`,
-        close: () =>
-          new Promise((done, reject) => {
-            server.close((error) => (error ? reject(error) : done()));
-          }),
+        baseUrl,
+        connect(token) {
+          return new Promise<Socket>((connected, reject) => {
+            const client = io(baseUrl, {
+              autoConnect: false, reconnection: false, transports: ["websocket"],
+              extraHeaders: { cookie: `${COOKIE_NAME}=${token}` },
+            });
+            clients.push(client);
+            client.once("queue.state", () => connected(client));
+            client.once("connect_error", reject);
+            client.connect();
+          });
+        },
+        close: () => {
+          clients.forEach(client => client.disconnect());
+          return new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done()));
+        },
       });
     });
   });
@@ -129,13 +139,26 @@ test("an unmatched signed-in user gets 403 and no partner profile", async () => 
 
 test("a matched signed-in user gets only the public partner fields", async () => {
   const repository = createMemoryRepository();
-  const { baseUrl, close } = await listen(repository);
+  const { baseUrl, close, connect } = await listen(repository);
   try {
     const caller = await signedUp(baseUrl, "caller.matched@example.com", "CallerMatched");
     const partner = await signedUp(baseUrl, "partner.hidden@example.com", "HiddenPartner");
     await savePartnerProfile(baseUrl, partner.token);
     assert.equal(repository.setProficientVerified(partner.userId, "es", true), true);
-    repository.recordActiveMatch(caller.userId, partner.userId);
+    const savedCaller = await fetch(`${baseUrl}/profile`, withSession(caller.token, "PUT", {
+      native_language: "fr", introduction: "", proficient: [{ language: "fr", claimed_cefr: "C2" }], targets: ["en"],
+    }));
+    assert.equal(savedCaller.status, 200);
+    const first = await connect(caller.token);
+    const second = await connect(partner.token);
+    for (const [token, client, targets] of [
+      [caller.token, first, ["en"]], [partner.token, second, ["fr"]],
+    ] as const) {
+      const joined = await fetch(`${baseUrl}/queue`, withSession(token, "POST", {
+        connection_id: client.id, target_languages: targets,
+      }));
+      assert.equal(joined.status, 204);
+    }
     const response = await fetch(
       `${baseUrl}/partners/hiddenpartner/profile`,
       withSession(caller.token, "GET"),

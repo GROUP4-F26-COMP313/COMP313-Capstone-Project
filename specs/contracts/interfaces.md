@@ -8,7 +8,7 @@ Session cookie: `holathere_session`, httpOnly, SameSite=Lax, cleared on logout, 
 
 ## Web API
 
-**Implemented queue prototype (2026-10-22):** the current single-process waiting queue uses `GET /queue` for state, `POST /queue` with `{ "target_language": "fr", "connection_id": "socket-id" }`, and `DELETE /queue` with `{ "connection_id": "socket-id" }`. Both mutations return 204. State is `{ "status": "idle", "entry": null }` or `{ "status": "waiting", "entry": { "id": "uuid", "user_id": "uuid", "target_language": "fr", "joined_at": "ISO timestamp", "connection_id": "socket-id" } }`. Socket.IO uses `/socket.io` without a trailing slash (browser proxy: `/api/socket.io`). The draft matching and guidelines contracts below describe later work; the scope decisions are recorded in `docs/proposal-deviations.md`.
+**Implemented mutual matchmaking:** the single-process in-memory queue accepts `POST /queue` with `{ "target_languages": ["fr", "es"], "connection_id": "socket-id" }`. `GET /queue` and private `queue.state` events return idle, waiting, or matched state. A waiting entry contains `id`, `user_id`, `target_languages`, `joined_at`, and `connection_id`. Matched state contains `entry: null` and `match` with `id`, `connection_id`, `target_language`, and the partner public profile. `DELETE /queue` cancels waiting; `DELETE /match` ends an active match. Both require the owning `connection_id` and return 204. Socket.IO uses `/socket.io` without a trailing slash (browser proxy `/api/socket.io`). See `../matchmaking.md`.
 
 Common error body:
 
@@ -134,7 +134,7 @@ Language tags in this demo slice are `en`, `es`, and `fr`. A `verified` value se
 **Auth:** session. The caller must be in an active match with the user named by `username`. Lookup uses the existing username lookup and ignores case. Anyone who is not that matched partner is rejected. No HTTP route creates a match.
 **Implements:** FR-006.
 
-There is no match table yet. Until the match story records an active pair, Postgres answers `hasActiveMatch` with false, so a signed-in caller who names a real user receives 403.
+The shared in-memory active-match registry authorizes this route. Once a match ends or either owning socket disconnects, the pair no longer has access. There is no match table.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -192,13 +192,17 @@ Multipart: `exam` (`ielts_overall`, `celpip_general`, `toefl_ibt_0_120`, `toefl_
 
 | Status | Condition |
 |--------|-----------|
-| 204 | Queue entry created |
+| 204 | Queue entry created or immediately paired with a compatible waiting user |
 | 403 | Guidelines missing, or ban in force. Error code `GUIDELINES_REQUIRED` or `BANNED`. |
-| 409 | Already in a queue or a call. Error code `BUSY`. |
+| 409 | Already in a queue, active match, or call. Error code `BUSY`. |
 
 ### DELETE /queue
 
 **Auth:** session. Leaves the queue. **Implements:** FR-004.
+
+### DELETE /match
+
+**Auth:** session. Body: `{ "connection_id": "owning-socket-id" }`. Ends the caller's active match and returns both users to idle. Returns 204, including when already idle; a different owning connection returns 403 `MATCH_OWNER_REQUIRED`. Neither user automatically rejoins.
 
 ### POST /calls/{sessionId}/report
 
@@ -297,7 +301,7 @@ Non-admins receive 403 `NOT_ADMIN`.
 
 | Method | Behaviour |
 |--------|-----------|
-| `tick()` | Pairs FIFO. Mutual while the entry is younger than 60 seconds, then one-way. Iteration 2 applies the lower-priority pool rules. Never pairs a blocked pair. Never pairs a user who is already in a call. |
+| `tick()` | Pairs FIFO on queue joins. Only mutual language fits are eligible, regardless of wait length. Iteration 2 applies the lower-priority pool rules. Never pairs a blocked pair. Never pairs a user who is already in a call. |
 
 ### IWeightService
 
