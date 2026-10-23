@@ -8,14 +8,15 @@ test.use({
   launchOptions: { args: ["--use-fake-device-for-media-stream=device-count=3", "--use-fake-ui-for-media-stream", "--auto-select-desktop-capture-source=Entire screen", "--enable-usermedia-screen-capturing"] },
 });
 
-declare global { interface Window { testPeers: RTCPeerConnection[]; testDisplays: MediaStreamTrack[]; testCancelShare: boolean; testShareActivated: boolean } }
+declare global { interface Window { testPeers: RTCPeerConnection[]; testDisplays: MediaStreamTrack[]; testCancelShare: boolean; testShareActivated: boolean; testSelectedSurface?: string; testShareOptions: { monitorTypeSurfaces: string; selfBrowserSurface: string; surfaceSwitching: string; video: { displaySurface: string } } } }
 
 async function screenPicker(context: BrowserContext, mode: "mock" | "unsupported") {
   await context.addInitScript(mode => {
     window.testDisplays = [];
     window.testCancelShare = false;
-    Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", { configurable: true, value: mode === "unsupported" ? undefined : async () => {
+    Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", { configurable: true, value: mode === "unsupported" ? undefined : async (options: Window["testShareOptions"]) => {
       window.testShareActivated = navigator.userActivation.isActive;
+      window.testShareOptions = options;
       if (window.testCancelShare) throw new DOMException("Picker cancelled", "NotAllowedError");
       const canvas = document.createElement("canvas");
       canvas.width = 960;
@@ -23,6 +24,8 @@ async function screenPicker(context: BrowserContext, mode: "mock" | "unsupported
       const paint = canvas.getContext("2d")!;
       const stream = canvas.captureStream(15);
       const track = stream.getVideoTracks()[0];
+      const settings = track.getSettings.bind(track);
+      track.getSettings = () => ({ ...settings(), displaySurface: window.testSelectedSurface ?? options.video.displaySurface });
       window.testDisplays.push(track);
       function draw() {
         if (track.readyState !== "live") return;
@@ -72,7 +75,7 @@ async function learner(page: Page, native: string, target: string) {
 
 async function pair(browser: Browser, baseURL: string | undefined, options: { mobile?: boolean; deny?: "camera" | "both"; denyPartner?: "camera" | "both"; screen?: "mock" | "unsupported"; singleCamera?: boolean } = {}) {
   const settings = { baseURL, ignoreHTTPSErrors: true, permissions: ["camera", "microphone"] };
-  const first = await browser.newContext({ ...settings, ...(options.mobile ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true } : {}) });
+  const first = await browser.newContext({ ...settings, ...(options.mobile ? { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1" } : {}) });
   const second = await browser.newContext(settings);
   await observePeers(first, options.deny);
   await observePeers(second, options.denyPartner);
@@ -101,6 +104,12 @@ async function connected(page: Page) {
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByText("You’re connected", { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.testPeers[0]?.connectionState)).toBe("connected");
+}
+
+async function share(page: Page, source = "Entire screen") {
+  await page.getByRole("button", { name: "Share screen", exact: true }).click();
+  await expect(page.locator(".share-picker")).toBeVisible();
+  await page.getByRole("button", { name: source, exact: true }).click();
 }
 
 async function end(page: Page, partner: Page) {
@@ -235,10 +244,14 @@ test.describe("camera and screen controls", () => {
       await expect(f.partner.locator(".call-camera-placeholder")).toContainText("Camera is off");
       await f.page.getByRole("button", { name: "Turn camera on", exact: true }).tap();
       await expect.poll(() => f.partner.locator(".call-remote video").evaluate(video => (video as HTMLVideoElement).videoWidth)).toBeGreaterThan(0);
-      const frames = await f.partner.evaluate(async () => [...(await window.testPeers[0].getStats()).values()].find(item => item.type === "inbound-rtp" && item.kind === "video").framesDecoded);
+      const cameraFrames = () => f.partner.evaluate(async () => {
+        const camera = window.testPeers[0].getTransceivers().find(item => item.receiver.track.kind === "video")!;
+        return [...(await camera.receiver.getStats()).values()].find(item => item.type === "inbound-rtp")?.framesDecoded ?? 0;
+      });
+      const frames = await cameraFrames();
       await f.page.getByRole("button", { name: "Flip camera", exact: true }).tap();
       await expect.poll(selected).toBe(initial[1]);
-      await expect.poll(() => f.partner.evaluate(async () => [...(await window.testPeers[0].getStats()).values()].find(item => item.type === "inbound-rtp" && item.kind === "video").framesDecoded)).toBeGreaterThan(frames + 5);
+      await expect.poll(cameraFrames).toBeGreaterThan(frames + 5);
       expect(await f.page.evaluate(() => window.testPeers.length)).toBe(1);
       expect(await f.page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
       await f.page.screenshot({ path: "test-results/call-extra-controls-mobile.png" });
@@ -247,32 +260,50 @@ test.describe("camera and screen controls", () => {
     } finally { await f.close(); }
   });
 
-  test("sharing swaps the video source, keeps mic audio, and restores camera preferences on either stop action", async ({ browser, baseURL }) => {
+  test("sharing sends camera and screen together while camera controls and either stop action keep working", async ({ browser, baseURL }) => {
     const f = await pair(browser, baseURL, { screen: "mock" });
     try {
       await connected(f.page);
       await connected(f.partner);
-      await f.page.getByRole("button", { name: "Turn camera off", exact: true }).click();
+      const cameraId = await f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "video")!.track!.id);
       await f.page.getByRole("button", { name: "Share screen", exact: true }).click();
+      await expect(f.page.locator(".share-source-option")).toHaveCount(2);
+      await expect(f.page.locator(".share-picker")).toHaveCSS("opacity", "1");
+      await f.page.screenshot({ path: "test-results/share-picker-desktop.png" });
+      await f.page.getByRole("button", { name: "Entire screen", exact: true }).click();
       await expect(f.partner.locator(".call-sharing-label")).toContainText("Sharing screen");
       await expect(f.partner.locator(".call-remote video")).toHaveCSS("object-fit", "contain");
-      await expect(f.page.getByLabel("Your shared screen")).toHaveCSS("transform", "none");
+      await expect(f.page.getByLabel("Shared screen")).toHaveCSS("transform", "none");
+      await expect(f.page.getByRole("button", { name: "Turn camera off", exact: true })).toBeEnabled();
+      expect(await f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "video")!.track!.id)).toBe(cameraId);
+      expect(await f.page.evaluate(() => window.testPeers[0].getSenders().filter(sender => sender.track?.kind === "video" && sender.track.enabled).length)).toBe(2);
+      await expect.poll(() => f.partner.evaluate(async () => [...(await window.testPeers[0].getStats()).values()].filter(item => item.type === "inbound-rtp" && item.kind === "video" && item.framesDecoded > 5).length)).toBe(2);
+      await expect(f.partner.locator(".call-partner-camera video")).toBeVisible();
+      const layout = await f.partner.evaluate(() => {
+        const screen = document.querySelector(".call-remote")!.getBoundingClientRect();
+        return [...document.querySelectorAll(".call-local")].every(camera => camera.getBoundingClientRect().left >= screen.right);
+      });
+      expect(layout).toBe(true);
+      expect(await f.partner.locator(".call-partner-camera video").evaluate(video => (video as HTMLVideoElement).muted)).toBe(false);
       expect(await f.page.evaluate(() => window.testShareActivated)).toBe(true);
       expect(await f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "audio")!.track!.enabled)).toBe(true);
       await expect.poll(() => f.partner.locator(".call-remote video").evaluate(video => (video as HTMLVideoElement).videoWidth / (video as HTMLVideoElement).videoHeight)).toBeCloseTo(16 / 9, 1);
       await f.partner.screenshot({ path: "test-results/call-screen-share.png" });
+      await f.page.getByRole("button", { name: "Turn camera off", exact: true }).click();
+      await expect(f.partner.locator(".call-partner-camera .call-local-placeholder")).toContainText("Camera is off");
+      await expect(f.partner.locator(".call-sharing-label")).toBeVisible();
       await f.page.evaluate(() => { const track = window.testDisplays[0]; track.stop(); track.dispatchEvent(new Event("ended")); });
       await expect(f.page.getByRole("button", { name: "Share screen", exact: true })).toBeEnabled();
       await expect(f.partner.locator(".call-camera-placeholder")).toContainText("Camera is off");
       await f.page.getByRole("button", { name: "Turn camera on", exact: true }).click();
-      const cameraId = await f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "video")!.track!.id);
-      await f.page.getByRole("button", { name: "Share screen", exact: true }).click();
+      await share(f.page, "Application window");
+      expect(await f.page.evaluate(() => window.testShareOptions)).toMatchObject({ video: { displaySurface: "window" }, monitorTypeSurfaces: "exclude", selfBrowserSurface: "exclude", surfaceSwitching: "exclude" });
       await expect(f.page.getByRole("button", { name: "Stop sharing screen", exact: true })).toBeEnabled();
       await f.page.getByRole("button", { name: "Stop sharing screen", exact: true }).click();
       await expect.poll(() => f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "video")!.track!.id)).toBe(cameraId);
       await expect(f.page.getByRole("button", { name: "Turn camera off", exact: true })).toBeEnabled();
       expect(await f.page.evaluate(() => window.testDisplays.every(track => track.readyState === "ended"))).toBe(true);
-      await f.page.getByRole("button", { name: "Share screen", exact: true }).click();
+      await share(f.page);
       await expect(f.partner.locator(".call-sharing-label")).toBeVisible();
       await end(f.page, f.partner);
       expect(await f.page.evaluate(() => window.testDisplays.every(track => track.readyState === "ended"))).toBe(true);
@@ -286,11 +317,11 @@ test.describe("camera and screen controls", () => {
       await connected(f.page);
       await connected(f.partner);
       await f.partner.evaluate(() => { window.testCancelShare = true; });
-      await f.partner.getByRole("button", { name: "Share screen", exact: true }).click();
+      await share(f.partner);
       await expect(f.partner.getByRole("button", { name: "Share screen", exact: true })).toBeEnabled();
       expect(await f.partner.evaluate(() => window.testDisplays.length)).toBe(0);
       await f.partner.evaluate(() => { window.testCancelShare = false; });
-      await f.partner.getByRole("button", { name: "Share screen", exact: true }).click();
+      await share(f.partner);
       await expect(f.page.locator(".call-sharing-label")).toBeVisible();
       await expect.poll(() => f.page.locator(".call-remote video").evaluate(video => (video as HTMLVideoElement).videoWidth)).toBeGreaterThan(0);
       await f.partner.getByRole("button", { name: "Stop sharing screen", exact: true }).click();
@@ -319,13 +350,59 @@ test("native browser screen capture reaches the partner and stopping restores th
     await connected(f.page);
     await connected(f.partner);
     const camera = await f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "video")!.track!.id);
-    await f.page.getByRole("button", { name: "Share screen", exact: true }).click();
+    await share(f.page);
     await expect(f.page.getByRole("button", { name: "Stop sharing screen", exact: true })).toBeEnabled();
     await expect(f.partner.locator(".call-sharing-label")).toBeVisible();
-    expect(await f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "video")!.track!.getSettings().displaySurface)).toBe("monitor");
+    expect(await f.page.evaluate(() => window.testPeers[0].getTransceivers().filter(item => item.receiver.track.kind === "video")[1].sender.track!.getSettings().displaySurface)).toBe("monitor");
+    expect(await f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "video")!.track!.id)).toBe(camera);
     await expect.poll(() => f.partner.locator(".call-remote video").evaluate(video => (video as HTMLVideoElement).videoWidth)).toBeGreaterThan(0);
     await f.page.getByRole("button", { name: "Stop sharing screen", exact: true }).click();
     await expect.poll(() => f.page.evaluate(() => window.testPeers[0].getSenders().find(sender => sender.track?.kind === "video")!.track!.id)).toBe(camera);
+    await expect(f.page.getByRole("button", { name: "Turn camera off", exact: true })).toBeEnabled();
+    await end(f.page, f.partner);
+    expect(f.errors).toEqual([]);
+  } finally { await f.close(); }
+});
+
+test("mobile has no sharing control but receives a desktop screen and both camera previews", async ({ browser, baseURL }) => {
+  const f = await pair(browser, baseURL, { mobile: true, screen: "mock" });
+  try {
+    await connected(f.page);
+    await connected(f.partner);
+    expect(await f.page.evaluate(() => typeof navigator.mediaDevices.getDisplayMedia)).toBe("function");
+    await expect(f.page.getByRole("button", { name: "Share screen", exact: true })).toHaveCount(0);
+    await share(f.partner);
+    await expect(f.page.locator(".call-sharing-label")).toBeVisible();
+    await expect(f.page.getByLabel("Your video")).toBeVisible();
+    await expect(f.page.locator(".call-partner-camera video")).toBeVisible();
+    await expect.poll(() => f.page.evaluate(async () => [...(await window.testPeers[0].getStats()).values()].filter(item => item.type === "inbound-rtp" && item.kind === "video" && item.framesDecoded > 5).length)).toBe(2);
+    await expect.poll(() => f.page.locator(".call-partner-camera video").evaluate(video => (video as HTMLVideoElement).videoWidth)).toBeGreaterThan(0);
+    expect(await f.page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+    await f.page.screenshot({ path: "test-results/screen-share-receiver-mobile.png" });
+    await end(f.page, f.partner);
+    expect(f.errors).toEqual([]);
+  } finally { await f.close(); }
+});
+
+test("the sharing menu dismisses cleanly and rejects tabs or a source outside the selected option", async ({ browser, baseURL }) => {
+  const f = await pair(browser, baseURL, { screen: "mock" });
+  try {
+    await connected(f.page);
+    await connected(f.partner);
+    await f.page.getByRole("button", { name: "Share screen", exact: true }).click();
+    await expect(f.page.locator(".share-source-option")).toHaveCount(2);
+    await f.page.keyboard.press("Escape");
+    await expect(f.page.locator(".share-picker")).toHaveCount(0);
+    await expect(f.page.getByRole("button", { name: "Hang up", exact: true })).toBeVisible();
+    await f.page.evaluate(() => { window.testSelectedSurface = "browser"; });
+    await share(f.page);
+    await expect(f.page.getByText("Choose an entire screen to share. Browser tabs aren’t supported.")).toBeVisible();
+    expect(await f.page.evaluate(() => window.testDisplays.every(track => track.readyState === "ended"))).toBe(true);
+    await expect(f.partner.locator(".call-sharing-label")).toHaveCount(0);
+    await f.page.evaluate(() => { window.testSelectedSurface = "monitor"; });
+    await share(f.page, "Application window");
+    await expect(f.page.getByText("Choose an application window to share. Browser tabs aren’t supported.")).toBeVisible();
+    expect(await f.page.evaluate(() => window.testDisplays.every(track => track.readyState === "ended"))).toBe(true);
     await expect(f.page.getByRole("button", { name: "Turn camera off", exact: true })).toBeEnabled();
     await end(f.page, f.partner);
     expect(f.errors).toEqual([]);

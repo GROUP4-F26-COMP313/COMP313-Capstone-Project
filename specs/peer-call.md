@@ -11,7 +11,9 @@ Branch: `peer-to-peer-call`, based on `matchmaking` for a future stacked PR.
 - Start duration when the peer connection connects. Brief recovery does not reset it.
 - Show a name/avatar and “Camera is off” when video is disabled or unavailable. Send media toggle state only to the matched partner.
 - Offer camera flipping when more than one video input is detected. Release the old camera before opening the next one, preserve camera-off choices, and replace the outgoing video track without restarting the call.
-- On supported browsers, a user can choose a screen, window, or tab to share. Screen sharing replaces the camera video while microphone audio continues. Fit the shared picture without cropping or mirroring, and tell the partner it is a screen share. Stopping via the call controls or browser sharing indicator restores the previous camera setting. Cancelling the picker leaves the call unchanged.
+- Desktop users get a styled two-option menu: entire screen or application window. The browser's required source/permission picker opens next. Request the chosen source category and reject tab captures or a different category before sending any screen video. The browser/OS owns its picker appearance and may still show other source categories.
+- Keep camera, microphone, and screen on separate tracks. Sharing does not change camera settings; mute and camera flipping remain available. Fit the shared picture without cropping or mirroring and keep both camera previews visible. Stopping via call controls or the browser indicator stops only the screen track. Cancelling either picker leaves the call unchanged.
+- Mobile devices do not get a screen-sharing control, even if their browser exposes the capture API. They can still receive a desktop screen share alongside the camera previews.
 - Use direct WebRTC with STUN discovery, with no TURN relay. Some networks cannot establish a direct connection. End unsuccessful setup after 15 seconds.
 - Show “Reconnecting…” on connection loss. Try ICE restart twice within a 15-second recovery window, then end both users' call if recovery fails. A direct data-channel heartbeat detects silent loss even when media is off.
 - Retain the match during temporary socket loss; Socket.IO recovery reauthenticates the user and restores the owning socket. Explicit hang-up, navigation away, or logout ends the match. A lost browser connection is released after the recovery timeout.
@@ -19,13 +21,13 @@ Branch: `peer-to-peer-call`, based on `matchmaking` for a future stacked PR.
 
 ## Boundaries
 
-Existing authenticated Socket.IO connections carry SDP, ICE, media status, and lifecycle events. Audio/video and shared-screen video go directly between the two browsers. The server authorizes every call event against the match and its owning tab. There are no new tables, dependencies, recording, or post-call review features. Screen sharing is offered only when the browser exposes `getDisplayMedia`; support varies by browser, particularly on phones.
+Existing authenticated Socket.IO connections carry SDP, ICE, media status, and lifecycle events. Audio/video and shared-screen video go directly between the two browsers. The server authorizes every call event against the match and its owning tab. Negotiate audio, camera video, and a dedicated screen-video transceiver when the call starts so sharing needs no new offer/answer exchange. There are no new tables, dependencies, recording, or post-call review features. Screen sharing is offered only on desktop browsers exposing `getDisplayMedia`.
 
 These decisions replace the older draft's TURN fallback and immediate teardown on temporary socket loss for this feature.
 
 ## Verification
 
-Backend tests cover matched-tab authorization, private signaling, invalid messages, media state, hang-up, logout, recovery deadlines, and a real Socket.IO transport reconnect. Browser tests use two signed-in contexts and simulated cameras to verify bidirectional RTP traffic with no relay candidates, mobile preparation controls, camera switching, denied-device cases, duration, reconnect, timeout, and returning to the dashboard. Screen tests exercise both native browser capture and simulated capture for cancellation, browser-driven stop, camera restoration, and unsupported browsers. Existing queue and mobile dashboard tests also run against the HTTPS LAN address.
+Backend tests cover matched-tab authorization, private signaling, invalid messages, media state, hang-up, logout, recovery deadlines, and a real Socket.IO transport reconnect. Browser tests use two signed-in contexts and simulated cameras to verify bidirectional RTP traffic with no relay candidates, mobile preparation controls, camera switching, denied-device cases, duration, reconnect, timeout, and returning to the dashboard. Screen tests exercise native browser capture, simultaneous camera and screen RTP, source filtering, cancellation, browser-driven stop, and unsupported browsers. Mobile checks verify the share control is absent and desktop shares remain viewable with both camera previews. Existing queue and mobile dashboard tests also run against the HTTPS LAN address.
 
 ## Local HTTPS
 

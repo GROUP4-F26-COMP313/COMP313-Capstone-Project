@@ -7,6 +7,15 @@ type Phase = "preparing" | "connecting" | "connected" | "reconnecting" | "ended"
 type Media = { audio: boolean; video: boolean; sharing?: boolean };
 type Signal = { match_id: string; description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
 const RECOVERY_MS = 15_000;
+export type ShareSource = "monitor" | "window";
+
+function supportsScreenSharing() {
+  if (typeof navigator === "undefined") return false;
+  const mobile = /Android|iPhone|iPad|iPod|Mobile|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) ||
+    Boolean((navigator as Navigator & { userAgentData?: { mobile: boolean } }).userAgentData?.mobile);
+  return !mobile && typeof navigator.mediaDevices?.getDisplayMedia === "function";
+}
 
 export function usePeerCall(matchId: string, socket: Socket) {
   const [phase, setPhase] = useState<Phase>("preparing");
@@ -15,15 +24,17 @@ export function usePeerCall(matchId: string, socket: Socket) {
   const [remoteMedia, setRemoteMedia] = useState<Media>({ audio: false, video: false });
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [localScreenStream, setLocalScreenStream] = useState<MediaStream | null>(null);
+  const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
   const [notice, setNotice] = useState("");
   const [endReason, setEndReason] = useState("");
   const [duration, setDuration] = useState(0);
   const [canFlip, setCanFlip] = useState(false);
-  const [canShare, setCanShare] = useState(() => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function");
+  const [canShare, setCanShare] = useState(supportsScreenSharing);
   const [videoBusy, setVideoBusy] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(true);
   const [mirrorLocal, setMirrorLocal] = useState(true);
-  const controls = useRef<{ toggle: (kind: "audio" | "video") => void; hangup: () => void; flip: () => void; share: () => void }>({ toggle() {}, hangup() {}, flip() {}, share() {} });
+  const controls = useRef<{ toggle: (kind: "audio" | "video") => void; hangup: () => void; flip: () => void; share: (source?: ShareSource) => void }>({ toggle() {}, hangup() {}, flip() {}, share() {} });
 
   useEffect(() => {
     let disposed = false;
@@ -33,6 +44,8 @@ export function usePeerCall(matchId: string, socket: Socket) {
     let joined = false;
     let initiator = false;
     let pc: RTCPeerConnection | undefined;
+    let cameraSender: RTCRtpSender | undefined;
+    let screenSender: RTCRtpSender | undefined;
     let channel: RTCDataChannel | undefined;
     let startedAt = 0;
     let lastHeartbeat = 0;
@@ -43,6 +56,8 @@ export function usePeerCall(matchId: string, socket: Socket) {
     let preferences: Media = { audio: true, video: true };
     const stream = new MediaStream();
     const incoming = new MediaStream();
+    const outgoingScreen = new MediaStream();
+    const incomingScreen = new MediaStream();
     let candidates: RTCIceCandidateInit[] = [];
     let signalChain = Promise.resolve();
     let recoveryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -73,6 +88,7 @@ export function usePeerCall(matchId: string, socket: Socket) {
       stream.getTracks().forEach(track => track.stop());
       if (screenTrack) { screenTrack.onended = null; screenTrack.stop(); }
       incoming.getTracks().forEach(track => track.stop());
+      incomingScreen.getTracks().forEach(track => track.stop());
     }
 
     function finish(reason: string, notify = true) {
@@ -93,19 +109,20 @@ export function usePeerCall(matchId: string, socket: Socket) {
       setEndReason(reason);
       setLocalStream(null);
       setRemoteStream(null);
+      setLocalScreenStream(null);
+      setRemoteScreenStream(null);
     }
 
     function publishMedia() {
-      const video = screenTrack ?? cameraTrack;
       const media = {
         audio: preferences.audio && stream.getAudioTracks().some(track => track.readyState === "live"),
-        video: Boolean(video?.enabled && video.readyState === "live"),
+        video: Boolean(cameraTrack?.enabled && cameraTrack.readyState === "live"),
         sharing: Boolean(screenTrack?.readyState === "live"),
       };
       setCameraEnabled(Boolean(cameraTrack?.enabled && cameraTrack.readyState === "live"));
       const facing = cameraTrack?.getSettings().facingMode;
       const cameraIndex = cameras.findIndex(device => device.deviceId === cameraTrack?.getSettings().deviceId);
-      setMirrorLocal(!screenTrack && (facing ? facing !== "environment" : cameraIndex <= 0));
+      setMirrorLocal(facing ? facing !== "environment" : cameraIndex <= 0);
       setLocalMedia(media);
       send("call.media", media);
     }
@@ -120,13 +137,11 @@ export function usePeerCall(matchId: string, socket: Socket) {
     }
 
     async function replaceVideo(track: MediaStreamTrack | null) {
-      const sender = pc?.getTransceivers().find(item => item.receiver.track.kind === "video")?.sender;
-      if (sender) await sender.replaceTrack(track);
+      if (cameraSender) await cameraSender.replaceTrack(track);
     }
 
     function updatePreview() {
-      const video = screenTrack ?? cameraTrack;
-      setLocalStream(new MediaStream([...stream.getAudioTracks(), ...(video ? [video] : [])]));
+      setLocalStream(new MediaStream([...stream.getAudioTracks(), ...(cameraTrack ? [cameraTrack] : [])]));
       publishMedia();
     }
 
@@ -145,7 +160,7 @@ export function usePeerCall(matchId: string, socket: Socket) {
     }
 
     async function flipCamera() {
-      if (ended || disposed || changingVideo || screenTrack || !cameraTrack || cameras.length < 2) return;
+      if (ended || disposed || changingVideo || !cameraTrack || cameras.length < 2) return;
       changingVideo = true;
       setVideoBusy(true);
       setNotice("");
@@ -177,43 +192,52 @@ export function usePeerCall(matchId: string, socket: Socket) {
       screenTrack = undefined;
       previous.onended = null;
       try {
-        await replaceVideo(cameraTrack ?? null);
-        if (cameraTrack) cameraTrack.enabled = preferences.video;
+        await screenSender?.replaceTrack(null);
       } catch {
-        if (!disposed && !ended) { preferences.video = false; setNotice("Couldn’t restore the camera. Try turning it on again."); }
+        if (!disposed && !ended) setNotice("Screen sharing has stopped.");
       } finally {
         previous.stop();
+        outgoingScreen.removeTrack(previous);
         changingVideo = false;
-        if (!disposed && !ended) { updatePreview(); setVideoBusy(false); }
+        if (!disposed && !ended) { setLocalScreenStream(null); publishMedia(); setVideoBusy(false); }
       }
     }
 
-    async function shareScreen() {
+    async function shareScreen(source?: ShareSource) {
       if (ended || disposed || changingVideo) return;
       if (screenTrack) { await stopSharing(); return; }
-      if (pc?.connectionState !== "connected") return;
-      if (typeof navigator.mediaDevices.getDisplayMedia !== "function") return;
+      if (pc?.connectionState !== "connected" || !screenSender || !source || !supportsScreenSharing()) return;
       changingVideo = true;
       setVideoBusy(true);
       setNotice("");
       let display: MediaStream | undefined;
       try {
-        display = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        const options: DisplayMediaStreamOptions & { monitorTypeSurfaces: "include" | "exclude"; selfBrowserSurface: "exclude"; surfaceSwitching: "exclude"; preferCurrentTab: false } = {
+          video: { displaySurface: source, frameRate: { ideal: 15, max: 30 }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+          monitorTypeSurfaces: source === "window" ? "exclude" : "include", selfBrowserSurface: "exclude", surfaceSwitching: "exclude", preferCurrentTab: false,
+        };
+        display = await navigator.mediaDevices.getDisplayMedia(options);
         if (disposed || ended) { display.getTracks().forEach(track => track.stop()); return; }
         const track = display.getVideoTracks()[0];
-        await replaceVideo(track);
+        if (track.getSettings().displaySurface !== source) {
+          display.getTracks().forEach(item => item.stop());
+          setNotice(source === "monitor" ? "Choose an entire screen to share. Browser tabs aren’t supported." : "Choose an application window to share. Browser tabs aren’t supported.");
+          return;
+        }
+        await screenSender.replaceTrack(track);
         if (disposed || ended) { display.getTracks().forEach(item => item.stop()); return; }
         screenTrack = track;
-        if (cameraTrack) cameraTrack.enabled = false;
+        outgoingScreen.addTrack(track);
         track.onended = () => { void stopSharing(); };
-        updatePreview();
+        setLocalScreenStream(display);
+        publishMedia();
       } catch (error) {
         display?.getTracks().forEach(track => track.stop());
         if (!disposed && !ended && error instanceof DOMException && error.name === "NotSupportedError") {
           setCanShare(false);
           setNotice("Screen sharing isn’t supported in this browser.");
         } else if (!disposed && !ended && !(error instanceof DOMException && error.name === "NotAllowedError")) {
-          setNotice("Couldn’t share that screen. Try another tab or window.");
+          setNotice("Couldn’t share that source. Try another screen or application window.");
         }
       } finally {
         changingVideo = false;
@@ -279,13 +303,21 @@ export function usePeerCall(matchId: string, socket: Socket) {
       if (initiator) {
         for (const kind of ["audio", "video"] as const) {
           const track = stream.getTracks().find(item => item.kind === kind);
-          pc.addTransceiver(track ?? kind, { direction: "sendrecv", streams: [stream] });
+          const transceiver = pc.addTransceiver(track ?? kind, { direction: "sendrecv", streams: [stream] });
+          if (kind === "video") cameraSender = transceiver.sender;
         }
+        screenSender = pc.addTransceiver("video", { direction: "sendrecv", streams: [outgoingScreen] }).sender;
       } else for (const track of stream.getTracks()) pc.addTrack(track, stream);
       pc.onicecandidate = event => { if (event.candidate) send("call.signal", { candidate: event.candidate.toJSON() }); };
       pc.ontrack = event => {
-        if (!incoming.getTrackById(event.track.id)) incoming.addTrack(event.track);
-        setRemoteStream(incoming);
+        const video = pc!.getTransceivers().filter(item => item.receiver.track.kind === "video");
+        if (event.track.kind === "video" && event.transceiver === video[1]) {
+          if (!incomingScreen.getTrackById(event.track.id)) incomingScreen.addTrack(event.track);
+          setRemoteScreenStream(incomingScreen);
+        } else {
+          if (!incoming.getTrackById(event.track.id)) incoming.addTrack(event.track);
+          setRemoteStream(incoming);
+        }
       };
       pc.onconnectionstatechange = () => {
         if (pc?.connectionState === "connected") recovered();
@@ -304,6 +336,9 @@ export function usePeerCall(matchId: string, socket: Socket) {
           await pc.setRemoteDescription(data.description);
           if (data.description.type === "offer") {
             for (const transceiver of pc.getTransceivers()) transceiver.direction = "sendrecv";
+            const video = pc.getTransceivers().filter(item => item.receiver.track.kind === "video");
+            cameraSender = video[0]?.sender;
+            screenSender = video[1]?.sender;
           }
           for (const candidate of candidates.splice(0)) await pc.addIceCandidate(candidate);
           if (data.description.type === "offer") {
@@ -353,7 +388,7 @@ export function usePeerCall(matchId: string, socket: Socket) {
 
     controls.current = {
       toggle(kind) {
-        if (kind === "video" && (changingVideo || screenTrack)) return;
+        if (kind === "video" && changingVideo) return;
         preferences = { ...preferences, [kind]: !preferences[kind] };
         stream.getTracks().filter(track => track.kind === kind).forEach(track => { track.enabled = preferences[kind]; });
         if (kind === "video" && cameraTrack) void replaceVideo(cameraTrack).catch(() => setNotice("The camera couldn’t restart. Try flipping it or rejoining."));
@@ -362,7 +397,7 @@ export function usePeerCall(matchId: string, socket: Socket) {
       },
       hangup: () => finish("You left the call."),
       flip: () => { void flipCamera(); },
-      share: () => { void shareScreen(); },
+      share: source => { void shareScreen(source); },
     };
 
     socket.on("call.start", startCall);
@@ -424,9 +459,10 @@ export function usePeerCall(matchId: string, socket: Socket) {
   return {
     phase, remaining, localMedia, remoteMedia, localStream, remoteStream, notice, endReason, duration,
     canFlip, canShare, videoBusy, cameraEnabled, mirrorLocal,
+    localScreenStream, remoteScreenStream,
     toggle: (kind: "audio" | "video") => controls.current.toggle(kind),
     hangup: () => controls.current.hangup(),
     flipCamera: () => controls.current.flip(),
-    shareScreen: () => controls.current.share(),
+    shareScreen: (source?: ShareSource) => controls.current.share(source),
   };
 }
