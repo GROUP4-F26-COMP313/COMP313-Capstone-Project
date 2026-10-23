@@ -86,11 +86,15 @@ function Video({ stream, mirrored = false, label }: { stream: MediaStream | null
   return <><video ref={video} autoPlay playsInline muted className={mirrored ? "is-mirrored" : ""} aria-label={label} />{blocked && <button className="call-play" type="button" onClick={() => { void video.current?.play().then(() => setBlocked(false)).catch(() => {}); }}>Tap to play</button>}</>;
 }
 
-export default function CallSession({ match, socket, displayName, onDismiss }: {
+export default function CallSession({ match, socket, displayName, onDismiss, onQueueAgain, queuing, canQueueAgain, queueError }: {
   match: { id: string; partner: { display_name: string } };
   socket: Socket;
   displayName: string;
   onDismiss: () => void;
+  onQueueAgain: () => void;
+  queuing: boolean;
+  canQueueAgain: boolean;
+  queueError: string;
 }) {
   const call = usePeerCall(match.id, socket);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -173,7 +177,11 @@ export default function CallSession({ match, socket, displayName, onDismiss }: {
         <h1 id="call-title">Call ended</h1>
         <p>{call.endReason}</p>
         <span className="call-final-duration">Conversation duration · {time}</span>
-        <button type="button" className="call-return" onClick={onDismiss}>Back to dashboard <DashboardIcon name="arrow" size={17} /></button>
+        <div className="call-ended-actions">
+          <button type="button" className="call-return is-secondary" disabled={queuing} onClick={onDismiss}>Back to dashboard <DashboardIcon name="arrow" size={17} /></button>
+          <button type="button" className="call-return" disabled={queuing || !canQueueAgain} onClick={onQueueAgain}>{queuing ? "Queuing…" : "Queue again"}<DashboardIcon name="language" size={17} /></button>
+        </div>
+        {queueError && <p className="call-requeue-error" role="alert">{queueError}</p>}
       </main> : <>
         <main className={`call-stage ${showingShare ? "has-presentation" : ""}`}>
           <h1 id="call-title" className="call-screen-title">Conversation with {partner}</h1>

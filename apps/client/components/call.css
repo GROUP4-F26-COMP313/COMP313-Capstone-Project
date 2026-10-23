@@ -70,6 +70,11 @@
 .call-ended p { color: #c1cbb5; font-size: 14px; max-width: 420px; line-height: 1.7; }
 .call-final-duration { color: #99ab88; font-size: 11px; }
 .call-return { display: flex; align-items: center; gap: 25px; margin-top: 18px; padding: 15px 21px; background: #c2d3a6; border: 1px solid #d1e0b9; border-radius: 13px; color: #2e3c29; font-size: 12px; font-weight: 550; cursor: pointer; }
+.call-ended-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.call-ended-actions .call-return { justify-content: space-between; margin-top: 0; min-height: 49px; }
+.call-return.is-secondary { background: #333e31; border-color: #59694c; color: #dce5d1; }
+.call-return:disabled { opacity: .5; cursor: default; }
+.call-ended .call-requeue-error { margin: 0; color: #ecc4b1; font-size: 12px; }
 .share-picker { box-sizing: border-box; width: min(560px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); margin: auto; padding: 28px; overflow: auto; border: 1px solid #d2dac3; border-radius: 25px; background: #f6f5e9; color: #34412e; font-family: var(--font-geist-sans), "Segoe UI", sans-serif; box-shadow: 0 30px 110px #10201460; animation: share-picker-arrive .35s ease both; }
 .share-picker::backdrop { background: #101b12aa; backdrop-filter: blur(7px); }
 .share-picker-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
@@ -149,5 +154,6 @@
   .call-controls button span { font-size: 9px; }
   .call-controls button.call-hangup { min-width: 68px; }
   .call-mobile-status { font-size: 10px; }
+  .call-ended-actions { flex-direction: column-reverse; width: min(280px, 100%); }
 }
 @media (prefers-reduced-motion: reduce) { .call-shell, .share-picker, .audio-settings { animation: none; } .call-controls button, .share-source-option, .audio-device-option { transition: none; } }
