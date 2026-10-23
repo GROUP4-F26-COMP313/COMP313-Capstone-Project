@@ -2567,6 +2567,15 @@
 .holathere-dashboard .select-multiple .select-option:hover, .holathere-dashboard .select-multiple .select-option:has(input:focus-visible) { background: #eaf1e1; }
 .holathere-dashboard .select-multiple .select-option:has(input:checked) { background: #f5f8ef; }
 .holathere-dashboard .select-multiple input { width: 16px; height: 16px; margin: 0 0 0 auto; accent-color: #64835a; cursor: pointer; }
+.holathere-dashboard .select-multiple .select-options { animation: hola-language-menu-enter .35s cubic-bezier(.16, 1, .3, 1) both; }
+.holathere-dashboard .select-multiple.opens-above { --language-menu-offset: 8px; }
+@keyframes hola-language-menu-enter {
+  from { opacity: 0; transform: translateY(var(--language-menu-offset, -8px)); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .holathere-dashboard .select-multiple .select-options { animation: none; }
+}
 .holathere-dashboard .queue-caption-slot { min-height: 35px; }
 .holathere-dashboard .practice-body-stage { display: grid; }
 .holathere-dashboard .practice-body-stage > div { grid-area: 1 / 1; min-width: 0; }

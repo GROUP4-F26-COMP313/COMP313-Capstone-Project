@@ -42,7 +42,7 @@ export default function MultiSelectMenu({ value, options, onChange, disabled = f
 
   return (
     <div ref={wrapperRef} className={`select-menu select-multiple ${open && !disabled ? "is-open" : ""} ${above ? "opens-above" : ""}`}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
       onKeyDown={event => {
         if (event.key === "Escape") {
           event.preventDefault();

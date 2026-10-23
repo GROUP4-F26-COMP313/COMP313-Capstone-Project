@@ -88,6 +88,33 @@ test("refresh removes the old connection's entry and does not automatically rejo
   await expect(page.getByText("Waiting for a compatible partner", { exact: true })).toHaveCount(0);
 });
 
+test("mobile language dropdown closes on a second tap after checkbox focus is lost", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 375, height: 900 }, isMobile: true, hasTouch: true });
+  try {
+    const page = await context.newPage();
+    await openDashboard(page, { targets: ["fr", "es"] });
+    const trigger = page.getByRole("button", { name: "I want to practice", exact: true });
+    await trigger.tap();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("checkbox", { name: "Spanish", exact: true }).evaluate(input => (input as HTMLInputElement).focus());
+    await page.getByRole("checkbox", { name: "Spanish", exact: true }).evaluate(input => (input as HTMLInputElement).blur());
+    await trigger.tap();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await trigger.tap();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("heading", { name: "A conversation can change your day.", exact: true }).tap();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await trigger.focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("checkbox", { name: "Spanish", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  } finally {
+    await context.close();
+  }
+});
+
 test("another tab sees the same entry, cannot leave it, and closing that tab preserves it", async ({ page, context }) => {
   await openDashboard(page);
   await page.getByRole("button", { name: "Join queue", exact: true }).click();
