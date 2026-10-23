@@ -14,6 +14,7 @@ import { createQueueService } from "./services/queue.service";
 import { createQueueRepository } from "./repositories/queue.repository";
 import { createMatchRepository } from "./repositories/match.repository";
 import type { AccountRepository, GoogleIdentity } from "./types";
+import { createCallService } from "./services/call.service";
 
 interface CreateAppOptions {
   repository: AccountRepository;
@@ -26,9 +27,9 @@ export function createApp(options: CreateAppOptions) {
 }
 
 export function createServer(options: CreateAppOptions) {
-  const { app, sessionService, queueService } = createApplication(options);
+  const { app, sessionService, queueService, matches } = createApplication(options);
   const server = createHttpServer(app);
-  attachQueueSocket(server, sessionService, queueService);
+  attachQueueSocket(server, sessionService, queueService, createCallService(matches, queueService));
   return server;
 }
 
@@ -63,5 +64,5 @@ function createApplication({ repository, verifyIdToken, sessionSecret }: CreateA
   app.delete("/match", requireSession, queue.endMatch);
 
   app.use(handleError);
-  return { app, sessionService, queueService };
+  return { app, sessionService, queueService, matches };
 }
