@@ -151,14 +151,16 @@ test("independent users with reciprocal native languages automatically see their
     expect(firstState.match.target_language).toBe("fr");
     expect(secondState.match.target_language).toBe("en");
     for (const current of [page, partnerPage]) {
-      await expect(current.getByText("Room preview ready", { exact: true })).toBeVisible();
-      await expect(current.getByText("Preview only · no call will start", { exact: true })).toBeVisible();
+      await expect(current.getByText(/Joining room in [1-6]…/)).toBeVisible();
+      await expect(current.getByRole("button", { name: /^(Mute|Unmute) microphone$/ })).toBeVisible();
       await expect(current.getByRole("button", { name: "Leave match", exact: true })).toBeEnabled();
       expect((await queueStatus(current)).match.id).toBe(firstState.match.id);
       await expect(current).toHaveURL(/\/dashboard$/);
     }
     await page.getByRole("button", { name: "Leave match", exact: true }).click();
     for (const current of [page, partnerPage]) {
+      await expect(current.getByRole("heading", { name: "Call ended", exact: true })).toBeVisible();
+      await current.getByRole("button", { name: "Back to dashboard" }).click();
       await expect(current.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
       expect(await queueStatus(current)).toEqual({ status: "idle", entry: null });
     }
@@ -188,6 +190,8 @@ test("multiple checked languages can match through a partner's proficient langua
     expect(matched.match.target_language).toBe("es");
     await expect(page.getByRole("button", { name: "I want to practice", exact: true, includeHidden: true })).toBeDisabled();
     await partnerPage.getByRole("button", { name: "Leave match", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Call ended", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Back to dashboard" }).click();
     await expect(page.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
   } finally {
     await partnerContext.close();

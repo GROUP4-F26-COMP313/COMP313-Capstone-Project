@@ -9,6 +9,7 @@ import { createQueueController } from "./controllers/queue.controller";
 import { attachQueueSocket } from "./controllers/queue.socket";
 import { createAuthService } from "./services/auth.service";
 import { createCallSessionService } from "./services/callSession.service";
+import { createCallService } from "./services/call.service";
 import { createCertificateService } from "./services/certificate.service";
 import { createProfileService } from "./services/profile.service";
 import { createSessionService } from "./services/session.service";
@@ -34,9 +35,9 @@ export function createApp(options: CreateAppOptions) {
 }
 
 export function createServer(options: CreateAppOptions) {
-  const { app, sessionService, queueService } = createApplication(options);
+  const { app, sessionService, queueService, matches } = createApplication(options);
   const server = createHttpServer(app);
-  attachQueueSocket(server, sessionService, queueService);
+  attachQueueSocket(server, sessionService, queueService, createCallService(matches, queueService));
   return server;
 }
 
@@ -78,5 +79,5 @@ function createApplication({
   app.delete("/match", requireSession, queue.endMatch);
 
   app.use(handleError);
-  return { app, sessionService, queueService };
+  return { app, sessionService, queueService, matches };
 }

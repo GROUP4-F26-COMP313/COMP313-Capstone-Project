@@ -3,10 +3,17 @@ import { Server } from "socket.io";
 import type { MatchDetails, QueueService, QueueState } from "../services/queue.service";
 import type { SessionService } from "../services/session.service";
 import { COOKIE_NAME, cookieValue } from "../utils/sessionCookie";
+import type { CallService } from "../services/call.service";
+import { CALL_RECOVERY_MS } from "../services/call.service";
+import { attachCallSocket, forwardCallEvents } from "./call.socket";
 
-export function attachQueueSocket(server: HttpServer, sessionService: SessionService, queueService: QueueService) {
+export function attachQueueSocket(server: HttpServer, sessionService: SessionService, queueService: QueueService, calls: CallService) {
   const io = new Server(server, {
     addTrailingSlash: false,
+    connectionStateRecovery: { maxDisconnectionDuration: CALL_RECOVERY_MS, skipMiddlewares: false },
+    maxHttpBufferSize: 100_000,
+    pingInterval: 5000,
+    pingTimeout: 5000,
     // The browser connects through Next's same-origin /api rewrite.
     allowRequest(req, done) {
       const origin = req.headers.origin;
@@ -36,9 +43,16 @@ export function attachQueueSocket(server: HttpServer, sessionService: SessionSer
     const userId = socket.data.userId as string;
     queueService.connect(socket.id, userId, socket.data.token as string);
     socket.join(`user:${userId}`);
+    attachCallSocket(socket, calls);
+    calls.resume(userId, socket.id);
     socket.emit("queue.state", queueService.getState(userId));
-    socket.on("disconnect", () => queueService.disconnect(socket.id));
+    socket.on("disconnect", reason => {
+      const temporary = reason === "transport close" || reason === "transport error" || reason === "ping timeout";
+      const preserveMatch = temporary && calls.disconnect(userId, socket.id);
+      queueService.disconnect(socket.id, preserveMatch);
+    });
   });
+  forwardCallEvents(io, calls);
 
   const sendState = (userId: string, state: QueueState) => io.to(`user:${userId}`).emit("queue.state", state);
   const sendMatch = (connectionId: string, match: MatchDetails) => io.to(connectionId).emit("match.ready", match);
