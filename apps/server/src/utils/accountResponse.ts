@@ -1,4 +1,5 @@
 import type { AccountRecord, ProficientRow, UserRecord } from "../types";
+import { CURRENT_GUIDELINES_VERSION } from "./guidelines";
 
 function publicUser(user: UserRecord) {
   return {
@@ -36,6 +37,9 @@ export function editableProfile(record: AccountRecord) {
     introduction: record.profile.introduction,
     proficient: record.profile.proficient.map(ownerProficient),
     targets: record.profile.targets,
+    guidelines_accepted:
+      record.profile.guidelines_version_accepted === CURRENT_GUIDELINES_VERSION,
+    guidelines_version: CURRENT_GUIDELINES_VERSION,
   };
 }
 

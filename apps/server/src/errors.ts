@@ -29,7 +29,8 @@ export type ApplicationErrorCode =
   | "MATCH_OWNER_REQUIRED"
   | "NOT_FOUND"
   | "USER_NOT_FOUND"
-  | "NOT_A_MATCH";
+  | "NOT_A_MATCH"
+  | "GUIDELINES_REQUIRED";
 
 export class ApplicationError extends Error {
   constructor(readonly code: ApplicationErrorCode, message: string) {

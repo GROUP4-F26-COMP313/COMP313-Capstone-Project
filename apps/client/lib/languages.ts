@@ -23,6 +23,8 @@ export interface EditableProfile {
   introduction: string;
   proficient: ProficientClaim[];
   targets: LanguageTag[];
+  guidelines_accepted?: boolean;
+  guidelines_version?: number;
 }
 
 export interface ApiError {

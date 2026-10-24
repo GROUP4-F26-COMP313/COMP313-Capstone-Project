@@ -30,6 +30,7 @@ interface ProfileRow extends QueryResultRow {
   warning_gate_open: boolean;
   banned_until: Date | string | null;
   guidelines_version_accepted: number | null;
+  guidelines_accepted_at: Date | string | null;
 }
 
 interface ProficientRow extends QueryResultRow {
@@ -163,6 +164,18 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
       return repository.getByUserId(userId);
     },
 
+    async acceptGuidelines(userId, version) {
+      await pool.query(
+        `UPDATE profiles
+         SET guidelines_version_accepted = $2,
+             guidelines_accepted_at = now(),
+             warning_gate_open = FALSE
+         WHERE user_id = $1`,
+        [userId, version],
+      );
+      return repository.getByUserId(userId);
+    },
+
     async getByUserId(userId) {
       const userResult = await pool.query<UserRow>(
         `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`,
@@ -174,7 +187,8 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
       }
       const profileResult = await pool.query<ProfileRow>(
         `SELECT native_language, introduction, weight, consecutive_misconduct_reports,
-                warning_gate_open, banned_until, guidelines_version_accepted
+                warning_gate_open, banned_until, guidelines_version_accepted,
+                guidelines_accepted_at
          FROM profiles WHERE user_id = $1`,
         [userId],
       );
@@ -203,6 +217,9 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
             ? new Date(profileRow.banned_until).toISOString()
             : null,
           guidelines_version_accepted: profileRow.guidelines_version_accepted,
+          guidelines_accepted_at: profileRow.guidelines_accepted_at
+            ? new Date(profileRow.guidelines_accepted_at).toISOString()
+            : null,
           proficient: proficientResult.rows.map((row) => ({
             id: row.id,
             language: row.language,

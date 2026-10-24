@@ -34,6 +34,10 @@ export default function DashboardPage() {
           router.replace("/profile");
           return;
         }
+        if (body.guidelines_accepted === false) {
+          router.replace("/guidelines");
+          return;
+        }
         setProfile(body);
       } catch {
         if (!controller.signal.aborted) setLoadError(true);

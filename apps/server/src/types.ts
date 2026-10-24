@@ -38,6 +38,7 @@ export interface ProfileRecord {
   warning_gate_open: boolean;
   banned_until: string | null;
   guidelines_version_accepted: number | null;
+  guidelines_accepted_at: string | null;
   proficient: ProficientRow[];
   targets: string[];
 }
@@ -99,6 +100,7 @@ export interface AccountRepository {
   findProficientLanguage(id: string): Promise<OwnedProficientRow | null>;
   createCertificateSubmission(input: NewCertificateInput): Promise<CertificateSubmission | null>;
   hasActiveMatch(userId: string, otherUserId: string): Promise<boolean>;
+  acceptGuidelines(userId: string, version: number): Promise<AccountRecord | null>;
 }
 
 export interface GoogleIdentity {

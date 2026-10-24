@@ -62,3 +62,15 @@ WHERE id IN (
   '00000000-0000-4000-8000-000000000003'
 )
 ON CONFLICT (user_id) DO NOTHING;
+
+-- Guidelines gate: the demo accounts have already accepted guidelines v1,
+-- so the Playwright logins still land on /dashboard.
+UPDATE profiles
+SET guidelines_version_accepted = 1,
+    guidelines_accepted_at = now()
+WHERE guidelines_version_accepted IS NULL
+  AND user_id IN (
+    '00000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000002',
+    '00000000-0000-4000-8000-000000000003'
+  );

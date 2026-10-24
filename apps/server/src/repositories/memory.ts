@@ -20,6 +20,7 @@ interface StoredProfile {
   warning_gate_open: boolean;
   banned_until: string | null;
   guidelines_version_accepted: number | null;
+  guidelines_accepted_at: string | null;
 }
 
 export interface MemoryRepository extends AccountRepository {
@@ -175,6 +176,20 @@ export function createMemoryRepository(): MemoryRepository {
       user.display_name = username;
       return bundle(user);
     },
+    async acceptGuidelines(userId, version) {
+      const user = users.find((row) => row.id === userId);
+      const current = profiles.get(userId);
+      if (!user || !current) {
+        return null;
+      }
+      profiles.set(userId, {
+        ...current,
+        guidelines_version_accepted: version,
+        guidelines_accepted_at: new Date().toISOString(),
+        warning_gate_open: false,
+      });
+      return bundle(user);
+    },
     async getByUserId(userId) {
       const user = users.find((row) => row.id === userId);
       if (!user) {
@@ -297,5 +312,6 @@ function emptyProfile(): StoredProfile {
     warning_gate_open: false,
     banned_until: null,
     guidelines_version_accepted: null,
+    guidelines_accepted_at: null,
   };
 }
