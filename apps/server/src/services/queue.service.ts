@@ -122,6 +122,7 @@ export function createQueueService(repository: QueueRepository, matches: MatchRe
         connection_id: connectionId,
         profile: {
           display_name: account.user.display_name,
+          username: account.user.username,
           native_language: account.profile.native_language,
           proficient: account.profile.proficient.map(({ language, claimed_cefr, verified }) => ({ language, claimed_cefr, verified })),
           targets: [...account.profile.targets],

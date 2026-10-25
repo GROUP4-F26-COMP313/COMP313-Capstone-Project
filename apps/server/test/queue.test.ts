@@ -14,6 +14,7 @@ type Match = {
   target_language: string;
   partner: {
     display_name: string;
+    username: string;
     native_language: string;
     proficient: Array<{ language: string; claimed_cefr: string; verified: boolean }>;
     targets: string[];
@@ -343,9 +344,11 @@ test("reciprocal native languages automatically match and only owning sockets re
   assert.equal(beaState.match.target_language, "en");
   assert.equal(adaState.match.partner.display_name, "Bea");
   assert.equal(beaState.match.partner.display_name, "Ada");
+  assert.equal(adaState.match.partner.username, "Bea");
+  assert.equal(beaState.match.partner.username, "Ada");
   assert.deepEqual(firstPayload, adaState.match);
   assert.deepEqual(secondPayload, beaState.match);
-  assert.deepEqual(Object.keys(adaState.match.partner).sort(), ["display_name", "native_language", "proficient", "targets"]);
+  assert.deepEqual(Object.keys(adaState.match.partner).sort(), ["display_name", "native_language", "proficient", "targets", "username"]);
   assert.equal(JSON.stringify(adaState).includes("@example.com"), false);
   assert.equal(JSON.stringify(adaState).includes("Private introduction"), false);
   await tabMatched;
