@@ -1,4 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import DashboardIcon from "@/components/DashboardIcon";
+import PartnerCard from "@/components/PartnerCard";
 import {
   formatDuration,
   formatWhen,
@@ -14,6 +18,8 @@ const avatarColors: Record<string, string> = { en: "mint", es: "peach", fr: "lav
 // so it must render inside a .holathere-dashboard element.
 export default function CallHistoryRow({ entry }: { entry: CallHistoryEntry }) {
   const color = avatarColors[entry.partners[0]?.native_language ?? ""] ?? "mint";
+  // A partner's display name is their username, which the partner card looks up.
+  const [profileFor, setProfileFor] = useState<string | null>(null);
   return (
     <li className="history-row" aria-label={`Call with ${partnerNames(entry)}, ${formatWhen(entry.started_at)}`}>
       <span className={`language-symbol conversation-avatar ${color}`} aria-hidden="true">{partnerInitials(entry)}</span>
@@ -34,7 +40,20 @@ export default function CallHistoryRow({ entry }: { entry: CallHistoryEntry }) {
             {formatDuration(entry.duration_seconds)}
           </span>
         </span>
+        {entry.partners.map(partner => partner.display_name ? (
+          <button
+            key={partner.display_name}
+            type="button"
+            className="conversation-open"
+            aria-label={`View ${partner.display_name}’s profile`}
+            title={`View ${partner.display_name}’s profile`}
+            onClick={() => setProfileFor(partner.display_name)}
+          >
+            <DashboardIcon name="arrow" size={14} />
+          </button>
+        ) : null)}
       </span>
+      <PartnerCard username={profileFor ?? ""} open={profileFor !== null} onClose={() => setProfileFor(null)} />
     </li>
   );
 }

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ProfileForm from "@/components/ProfileForm";
 import UsernameForm from "@/components/UsernameForm";
-import { clearGoogleClientCredential, forgetAccountEmail, knownAccountEmail } from "@/lib/googleSession";
+import { clearGoogleClientCredential, forgetAccountEmail, forgetGoogleSignIn, knownAccountEmail } from "@/lib/googleSession";
 import type { EditableProfile } from "@/lib/languages";
 
 export default function ProfilePage() {
@@ -51,6 +51,7 @@ export default function ProfilePage() {
       clearGoogleClientCredential(email),
     ]);
     forgetAccountEmail();
+    forgetGoogleSignIn();
     router.replace("/");
   }
 
