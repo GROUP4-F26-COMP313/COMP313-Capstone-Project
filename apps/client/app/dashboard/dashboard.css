@@ -1758,14 +1758,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  border: 0;
   border-radius: 50%;
+  background: transparent;
   color: #9aac8b;
+  cursor: pointer;
   transition: background .18s, color .18s;
 }
 
-.holathere-dashboard .history-row:hover .conversation-open {
+.holathere-dashboard .history-row:hover .conversation-open,
+.holathere-dashboard .conversation-open:focus-visible {
   background: #eaf0df;
   color: #486e42;
+}
+
+/* The partner card a history row opens. Tailwind's reset zeroes the margin a dialog centers with. */
+.holathere-dashboard .history-row dialog {
+  margin: auto;
 }
 
 .holathere-dashboard .history-footer {
