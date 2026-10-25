@@ -1,0 +1,11 @@
+-- To cleanse the DB for testing purposes, run this script. It will delete all data from the database and reset the auto-increment counters for all tables. Use with caution!
+
+DROP TABLE IF EXISTS
+  certificate_submissions,
+  call_participants,
+  call_sessions,
+  target_languages,
+  proficient_languages,
+  profiles,
+  users
+CASCADE;

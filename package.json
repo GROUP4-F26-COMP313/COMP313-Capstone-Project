@@ -12,6 +12,7 @@
     "test": "playwright test",
     "test:e2e": "playwright test",
     "migrate": "npm run migrate -w @holathere/server",
+    "nuke": "npm run nuke -w @holathere/server",
     "seed": "npm run seed -w @holathere/server"
   },
   "devDependencies": {
