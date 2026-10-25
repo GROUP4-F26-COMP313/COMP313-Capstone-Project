@@ -37,6 +37,8 @@ export interface CallSessionRepository {
   find(id: string): Promise<CallSessionRecord | null>;
   // Ended sessions the user took part in, newest first.
   listEndedForUser(userId: string, limit: number): Promise<CallSessionRecord[]>;
+  // True when both users took part in the same ended session.
+  haveSharedEndedCall(userId: string, otherUserId: string): Promise<boolean>;
   markConnected(id: string, path: CallPath): Promise<void>;
   markLeft(id: string, userId: string, leftAt: string): Promise<void>;
   finish(id: string, endedAt: string, earlyDropoff: boolean): Promise<void>;
@@ -98,6 +100,14 @@ export function createMemoryCallSessionRepository(): CallSessionRepository {
         )
         .slice(0, limit)
         .map(copy);
+    },
+    async haveSharedEndedCall(userId, otherUserId) {
+      return [...sessions.values()].some(
+        (session) =>
+          session.ended_at !== null &&
+          session.participants.some((row) => row.user_id === userId) &&
+          session.participants.some((row) => row.user_id === otherUserId),
+      );
     },
     async markConnected(id, path) {
       const session = open(id);
@@ -190,6 +200,18 @@ export function createPostgresCallSessionRepository(pool: Pool): CallSessionRepo
         }
       }
       return sessions;
+    },
+    async haveSharedEndedCall(userId, otherUserId) {
+      const result = await pool.query(
+        `SELECT 1
+         FROM call_sessions s
+         JOIN call_participants mine ON mine.session_id = s.id AND mine.user_id = $1
+         JOIN call_participants theirs ON theirs.session_id = s.id AND theirs.user_id = $2
+         WHERE s.ended_at IS NOT NULL
+         LIMIT 1`,
+        [userId, otherUserId],
+      );
+      return result.rows.length > 0;
     },
     async markConnected(id, path) {
       await pool.query(

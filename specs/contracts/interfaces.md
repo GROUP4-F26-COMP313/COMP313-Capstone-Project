@@ -103,7 +103,7 @@ Clears the cookie and invalidates that cookie value, including when the session 
 
 **Auth:** session. **Implements:** FR-002.
 
-Returns the signed-in caller's profile using the same fields as `PUT /profile`, plus read-only `display_name`, `username`, and on each proficient language an `id` and `verified`. `id` is that proficient language row's id. `display_name` is the username. `username` is null until a Google-created account saves one. `verified` stays false until a later certificate approval. There is no public profile-by-id route. A matched partner may see that partner's card from `GET /partners/{username}/profile`. The partner card does not include proficient row ids.
+Returns the signed-in caller's profile using the same fields as `PUT /profile`, plus read-only `display_name`, `username`, and on each proficient language an `id` and `verified`. `id` is that proficient language row's id. `display_name` is the username. `username` is null until a Google-created account saves one. `verified` stays false until a later certificate approval. There is no public profile-by-id route. A matched partner, or someone the user finished a call with, may see that partner's card from `GET /partners/{username}/profile`. The partner card does not include proficient row ids.
 
 | Status | Condition |
 |--------|-----------|
@@ -131,10 +131,10 @@ Language tags in this demo slice are `en`, `es`, and `fr`. A `verified` value se
 ### GET /partners/{username}/profile
 
 **Purpose:** Return the partner card for a popup. This is not a public profile page, and there is no `/profile/{id}` route.
-**Auth:** session. The caller must be in an active match with the user named by `username`. Lookup uses the existing username lookup and ignores case. Anyone who is not that matched partner is rejected. No HTTP route creates a match.
-**Implements:** FR-006.
+**Auth:** session. The caller must be in an active match with the user named by `username`, or share an ended call session with them. Lookup uses the existing username lookup and ignores case. Anyone else, including the caller looking up themselves, is rejected. No HTTP route creates a match.
+**Implements:** FR-006, FR-009 (opened from a call history entry).
 
-The shared in-memory active-match registry authorizes this route. Once a match ends or either owning socket disconnects, the pair no longer has access. There is no match table.
+The shared in-memory active-match registry authorizes this route during a match. After the match ends, access continues only through an ended call session both users took part in (`call_sessions` and `call_participants`). A call still in progress does not grant access. History entries open the card with the partner's `display_name`, which is their username. There is no match table.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -147,9 +147,9 @@ The body does not include email, password hash, Google subject, weight, miscondu
 
 | Status | Condition |
 |--------|-----------|
-| 200 | The caller is in an active match with that user. Public fields only. |
+| 200 | The caller is in an active match with that user, or they share an ended call. Public fields only. |
 | 401 | Missing or expired session. |
-| 403 | Signed in, but not in an active match with that user. `error_code` is `NOT_A_MATCH`. The message does not include the other profile. The body is the common error body. |
+| 403 | Signed in, but neither in an active match nor sharing an ended call with that user. `error_code` is `NOT_A_MATCH`. The message does not include the other profile. The body is the common error body. |
 | 404 | That username does not exist. `error_code` is `USER_NOT_FOUND`. The message is generic and the body does not include a profile. |
 
 ### POST /proficient-languages/{id}/certificates

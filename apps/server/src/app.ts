@@ -58,7 +58,7 @@ function createApplication({
   const authService = createAuthService({ repository, verifyIdToken });
   const sessionService = createSessionService(repository, sessionSecret);
   const matches = createMatchRepository();
-  const profileService = createProfileService(repository, matches);
+  const profileService = createProfileService(repository, matches, callSessions);
   const queueService = createQueueService(createQueueRepository(), matches);
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);

@@ -95,7 +95,14 @@ async function fixture(t: TestContext) {
     });
   }
 
-  return { calls, user, call, history };
+  // The partner card a history entry opens. History shows display_name, which is the username.
+  async function card(cookie: string, username: string) {
+    return fetch(`${baseUrl}/partners/${encodeURIComponent(username)}/profile`, {
+      headers: { Cookie: `${COOKIE_NAME}=${cookie}` },
+    });
+  }
+
+  return { calls, user, call, history, card };
 }
 
 test("signed-out callers get 401", async (t) => {
@@ -258,4 +265,45 @@ test("history is capped at the most recent calls", async (t) => {
     body.sessions[0].started_at,
     new Date(START + HISTORY_LIMIT * 15 * 60_000).toISOString(),
   );
+});
+
+test("a past call partner can open the partner card from history", async (t) => {
+  const { user, call, history, card } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  await call(ada.id, ben.id);
+
+  const entry = ((await (await history(ada.cookie)).json()) as HistoryBody).sessions[0];
+  const response = await card(ada.cookie, entry.partners[0].display_name);
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    display_name: "Ben",
+    native_language: "en",
+    proficient: [{ language: "es", claimed_cefr: "B2", verified: false }],
+    targets: ["fr"],
+  });
+  assert.equal((await card(ben.cookie, "Ada")).status, 200);
+});
+
+test("the partner card stays closed without a finished call together", async (t) => {
+  const { calls, user, call, card } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  const cal = await user("Cal");
+  await call(ben.id, cal.id);
+  await calls.start(
+    { kind: "queue", participants: [{ userId: ada.id, queuedAt: null }, { userId: cal.id, queuedAt: null }] },
+    new Date(START),
+  );
+
+  for (const [cookie, username] of [
+    [ada.cookie, "Ben"],
+    [ada.cookie, "Cal"],
+    [ada.cookie, "Ada"],
+  ]) {
+    const response = await card(cookie, username);
+    assert.equal(response.status, 403, `${username} must stay hidden`);
+    assert.equal(((await response.json()) as { error_code: string }).error_code, "NOT_A_MATCH");
+  }
 });
