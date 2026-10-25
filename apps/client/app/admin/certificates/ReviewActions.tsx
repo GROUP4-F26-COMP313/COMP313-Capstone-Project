@@ -3,6 +3,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { defaultLevel, suggestedLevels, type CefrSuggestion } from "@/lib/cefrSuggestion";
 
 const CEFR = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 
@@ -11,13 +12,18 @@ type Decision = "approved" | "rejected";
 export default function ReviewActions({
   id,
   status,
+  suggestion,
 }: {
   id: string;
   status: string;
+  suggestion: CefrSuggestion;
 }) {
   const router = useRouter();
 
-  const [cefr, setCefr] = useState<(typeof CEFR)[number]>("B1");
+  // Start on the module's level when it proposed exactly one; otherwise the
+  // admin has to pick before approving.
+  const [cefr, setCefr] = useState<(typeof CEFR)[number] | "">(defaultLevel(suggestion) ?? "");
+  const suggested = suggestedLevels(suggestion);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -114,16 +120,21 @@ export default function ReviewActions({
             disabled={busy}
             className="w-full rounded-xl border border-[#dde5d5] bg-white px-3 py-2.5 text-sm text-[#304432] focus:border-[#627d55] focus:outline-none focus:ring-2 focus:ring-[#627d55]/20"
           >
+            {cefr === "" && (
+              <option value="" disabled>
+                Choose a level
+              </option>
+            )}
             {CEFR.map((level) => (
               <option key={level} value={level}>
-                {level}
+                {suggested.includes(level) ? `${level} (suggested)` : level}
               </option>
             ))}
           </select>
 
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || cefr === ""}
             onClick={() => {
               setError("");
               setConfirmDecision("approved");
