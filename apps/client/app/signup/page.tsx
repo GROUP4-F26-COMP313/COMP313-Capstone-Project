@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { passwordError } from "@/lib/accountRules";
-import { rememberAccountEmail } from "@/lib/googleSession";
+import { forgetGoogleSignIn, rememberAccountEmail } from "@/lib/googleSession";
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -38,6 +38,7 @@ export default function SignUpPage() {
         return;
       }
       rememberAccountEmail(body?.user?.email);
+      forgetGoogleSignIn();
       router.push("/profile");
     } catch {
       setError("Account could not be created.");

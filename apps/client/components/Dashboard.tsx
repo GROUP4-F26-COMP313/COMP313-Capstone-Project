@@ -8,7 +8,7 @@ import DashboardIcon from "@/components/DashboardIcon";
 import QueuePanel from "@/components/QueuePanel";
 import RecentConversations from "@/components/RecentConversations";
 import AccountMenu from "@/components/AccountMenu";
-import { clearGoogleClientCredential, forgetAccountEmail, knownAccountEmail } from "@/lib/googleSession";
+import { clearGoogleClientCredential, forgetAccountEmail, forgetGoogleSignIn, knownAccountEmail } from "@/lib/googleSession";
 import { LANGUAGES, type EditableProfile } from "@/lib/languages";
 
 const prompts = [
@@ -59,6 +59,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
       if (!response.ok && response.status !== 401) throw new Error("Logout failed");
       await Promise.allSettled([clearGoogleClientCredential(knownAccountEmail())]);
       forgetAccountEmail();
+      forgetGoogleSignIn();
       router.replace("/");
     } catch {
       setLogoutError("We couldn’t sign you out. Please try again.");
