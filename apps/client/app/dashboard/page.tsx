@@ -43,3 +43,5 @@ export default async function DashboardPage() {
 
   return <DashboardClient />;
 }
+
+export const instant = false;

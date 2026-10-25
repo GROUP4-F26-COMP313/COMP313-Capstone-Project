@@ -236,3 +236,5 @@ export default async function CertificatesPage() {
     </main>
   );
 }
+
+export const instant = false;
