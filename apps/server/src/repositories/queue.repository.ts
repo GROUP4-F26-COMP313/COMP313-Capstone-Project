@@ -8,6 +8,7 @@ export interface QueueEntry {
 
 export interface PartnerProfile {
   display_name: string;
+  username: string;
   native_language: string;
   proficient: { language: string; claimed_cefr: string; verified: boolean }[];
   targets: string[];

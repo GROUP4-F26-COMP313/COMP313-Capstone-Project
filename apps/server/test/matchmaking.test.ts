@@ -11,7 +11,7 @@ function candidate(user: string, native: string, targets: string[], minutesWaiti
     connection_id: `socket-${user}`,
     target_languages: targets,
     joined_at: new Date(Date.now() - minutesWaiting * 60_000).toISOString(),
-    profile: { display_name: user, native_language: native, proficient: [], targets },
+    profile: { display_name: user, username: user, native_language: native, proficient: [], targets },
   };
 }
 
