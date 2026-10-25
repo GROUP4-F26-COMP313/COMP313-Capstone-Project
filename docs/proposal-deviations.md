@@ -4,6 +4,25 @@ This file is the log of build decisions that differ from the submitted proposals
 
 Each entry records the date, what the proposal said, what the build does instead, and who decided.
 
+## 2026-10-25 — Last 60 seconds kept and transcribed when a misconduct report is filed
+
+**Proposal.** Both proposals say calls are not recorded.
+
+- 3.2 Out of Scope lists "Call recording, transcription, and automated analysis of speech or video." It adds "This version does not record" and "Storing calls would break the privacy the user is promised."
+- NFR2 Privacy says "No audio, video, or transcript is persisted."
+- 1.1 Value Proposition says "there is no recording and no live moderation."
+- 1.3 Differentiators says "nothing keeps a copy of the conversation." It also says "The moment a recording feature returns, this paragraph becomes false."
+- The short proposal repeats this in its Executive Summary ("the audio and video are not" stored) and in its Description ("no recording is made").
+- The proposal was not fully consistent: 7.1 and 7.2 anticipated transcription for moderation. 7.1 says "in addition to possibly having the transcription of the video session". 7.2 lists "Call Transcription: Generating full transcription from video calls, in order to better help the moderation system". Both appear in the detailed proposal.
+
+**Build instead.** The spec keeps the latest 60 seconds of a call's recording and discards older media continuously. If a participant files a misconduct report, the system keeps those 60 seconds of video and sends the file to TurboScribe for a transcript. Only admins can open the video and the transcript. If no misconduct report is filed, the buffer is deleted and no video or transcript is stored. A rating, including one with tags, keeps nothing. TurboScribe only receives a retained file and is not on the live call. The community guidelines must tell users about the buffer, the kept file, admin access and the transcription service. This is FR-010, FR-021, NFR-012 and BR-014 in `specs/specs.md`.
+
+**Reason.** The spec gives two. The recording exists as evidence about a bad actor, and admins alone can open it. TurboScribe transcribes pre-recorded files.
+
+**Status.** Planned for Sprint 2 (iteration 2). Tracked in #93, #103, #125, #129 and #131.
+
+**Decided by.** Recorded at Peter's request. The rule comes from the 2026-10-17 intake answers in `specs/specs.md`.
+
 ## 2026-10-22 — Mutual matchmaking with checked targets
 
 **Previous draft.** Every saved target participated, with a one-way fallback after 60 seconds.
