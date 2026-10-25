@@ -73,7 +73,7 @@ Each entry records the date, what the proposal said, what the build does instead
 
 **Proposal.** Google Sign-In covers registration, login, logout, and session expiry. It does not say that one app session belongs to one Google account id, or that sign-out clears Google's remembered sign-in in the browser.
 
-**Build instead.** A Google sign-in session is bound to that token's `sub`. The raw ID token is not stored in the cookie, the database, or a response body. Password sessions have no Google subject. Sign-out clears the app cookie and tells Google Identity Services to disable automatic sign-in and to revoke the credential when the email is known.
+**Build instead.** A Google sign-in session is bound to that token's `sub`. The raw ID token is not stored in the cookie, the database, or a response body. Password sessions have no Google subject. Sign-out clears the app cookie. When this browser session signed in with Google, it tells Google Identity Services to disable automatic sign-in and to revoke that credential. A password session does not.
 
 **Decided by.** Recorded 2026-10-21 while implementing story 1.2.
 

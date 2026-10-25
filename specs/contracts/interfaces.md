@@ -97,7 +97,7 @@ A block never uses 403 with an error code that says blocked. Invites involving a
 
 ### POST /session/logout
 
-Clears the cookie and invalidates that cookie value, including when the session was already missing or expired. **204**. The browser disables Google automatic sign-in (`google.accounts.id.disableAutoSelect()`) and revokes the Google credential (`google.accounts.id.revoke`) when the account email is known. **Implements:** FR-001.
+Clears the cookie and invalidates that cookie value, including when the session was already missing or expired. **204**. When this browser session signed in with Google, the browser disables automatic sign-in (`google.accounts.id.disableAutoSelect()`) and revokes that credential (`google.accounts.id.revoke`). A password session does not load the Google script. **Implements:** FR-001.
 
 ### GET /profile
 
@@ -363,7 +363,7 @@ type ModuleResult =
 | Use | Verify the ID token on `POST /session/google`. The app session is then bound to that token's `sub`, not to the raw token. |
 | Failure | Invalid token: 401, no session |
 | Data kept | Google subject id (`sub`) and the Gmail address. The raw ID token is not stored. The Google account name is not stored as the display name. |
-| Sign-out | Logout clears the httpOnly session cookie and rejects that cookie value. The browser calls `disableAutoSelect()`, and `revoke` when the email is known, so the next person is not silently signed in as the previous Google account. |
+| Sign-out | Logout clears the httpOnly session cookie and rejects that cookie value. When this browser session signed in with Google, the browser calls `disableAutoSelect()` and `revoke` for that account, so the next person is not silently signed in as the previous Google account. A password session does not load the Google script. |
 
 ### TURN
 

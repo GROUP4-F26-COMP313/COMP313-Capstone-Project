@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginIdentifierError } from "@/lib/accountRules";
-import { rememberAccountEmail } from "@/lib/googleSession";
+import { forgetGoogleSignIn, rememberAccountEmail, rememberGoogleSignIn } from "@/lib/googleSession";
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
@@ -58,6 +58,7 @@ export default function SignInPage() {
             user?: { email?: unknown };
           } | null;
           rememberAccountEmail(body?.user?.email);
+          rememberGoogleSignIn();
           router.replace("/dashboard");
         },
       });
@@ -103,6 +104,7 @@ export default function SignInPage() {
         return;
       }
       rememberAccountEmail(body?.user?.email);
+      forgetGoogleSignIn();
       router.replace("/dashboard");
     } catch {
       setError("Email, username, or password is incorrect.");
