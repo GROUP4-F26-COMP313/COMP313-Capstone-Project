@@ -47,6 +47,27 @@ export function createRequireSession(sessionService: SessionService) {
   };
 }
 
+// Allow only authenticated administrators to access admin routes.
+export function requireAdmin(
+  _req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  const account = res.locals.account;
+
+  if (!account || account.user?.role !== "admin") {
+    sendError(
+      res,
+      403,
+      "ADMIN_REQUIRED",
+      "Administrator access required."
+    );
+    return;
+  }
+
+  next();
+}
+
 export function handleError(error: unknown, _req: Request, res: Response, next: NextFunction): void {
   if (res.headersSent) {
     next(error);

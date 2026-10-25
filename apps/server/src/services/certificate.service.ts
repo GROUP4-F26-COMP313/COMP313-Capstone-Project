@@ -37,6 +37,35 @@ export function createCertificateService(repository: AccountRepository) {
       }
       return saved;
     },
+
+    async listSubmissions() {
+      return repository.listCertificateSubmissions();
+    },
+
+    async reviewSubmission(
+      submissionId: string,
+      adminId: string,
+      decision: "approved" | "rejected",
+      cefr: import("../utils/languages").CefrLevel | null,
+      reason: string | null
+    ) {
+      const updated = await repository.reviewCertificateSubmission(
+        submissionId,
+        adminId,
+        decision,
+        cefr,
+        reason
+      );
+
+      if (!updated) {
+        throw new ApplicationError(
+          "CONFLICT",
+          "Submission is not pending or cannot be reviewed."
+        );
+      }
+
+      return updated;
+    },
   };
 }
 

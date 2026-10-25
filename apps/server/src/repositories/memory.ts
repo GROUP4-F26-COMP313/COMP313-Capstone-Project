@@ -3,6 +3,7 @@ import { AccountConflictError } from "../errors";
 import type {
   AccountRecord,
   AccountRepository,
+  AdminCertificateSubmission,
   CertificateSubmission,
   NewAccountInput,
   NewCertificateInput,
@@ -277,6 +278,64 @@ export function createMemoryRepository(): MemoryRepository {
       submissions.push(submission);
       return submission;
     },
+    async listCertificateSubmissions(): Promise<AdminCertificateSubmission[]> {
+      return submissions
+        .map((submission) => {
+          const user = users.find(
+            (user) => user.id === submission.user_id
+          );
+
+          const language = proficient
+            .get(submission.user_id)
+            ?.find(
+              (row) => row.id === submission.proficient_language_id
+            );
+
+          if (!user || !language) {
+            return null;
+          }
+
+          return {
+            ...submission,
+            username: user.username,
+            display_name: user.display_name,
+            email: user.email,
+            language: language.language,
+          };
+        })
+        .filter(
+          (item): item is AdminCertificateSubmission =>
+            item !== null
+        )
+        .sort((a, b) => a.id.localeCompare(b.id));
+    },
+
+    async reviewCertificateSubmission(submissionId, adminId, decision) {
+      const admin = users.find(
+        (user) => user.id === adminId && user.role === "admin"
+      );
+
+      if (!admin) {
+        return null;
+      }
+
+      const submission = submissions.find(
+        (item) =>
+          item.id === submissionId &&
+          item.status === "pending"
+      );
+
+      if (!submission) {
+        return null;
+      }
+
+      submission.status = decision;
+      submission.reviewed_by = adminId;
+
+      return { ...submission };
+    },
+
+
     async hasActiveMatch(userId, otherUserId) {
       if (userId === otherUserId) {
         return false;

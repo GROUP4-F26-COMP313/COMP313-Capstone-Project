@@ -19,6 +19,7 @@ export interface ProficientClaim {
 export interface EditableProfile {
   display_name: string;
   username: string | null;
+  role: "learner" | "admin";
   native_language: LanguageTag | null;
   introduction: string;
   proficient: ProficientClaim[];

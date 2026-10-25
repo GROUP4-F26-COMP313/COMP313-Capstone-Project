@@ -4,6 +4,8 @@ import { AccountConflictError, type AccountConflictField } from "../errors";
 import type {
   AccountRecord,
   AccountRepository,
+  AdminCertificateSubmission,
+  CertificateSubmission,
   NewAccountInput,
   NewCertificateInput,
   ProfileInput,
@@ -295,6 +297,101 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
         reviewed_by: null,
       };
     },
+
+    async listCertificateSubmissions() {
+      const result = await pool.query<AdminCertificateSubmission & QueryResultRow>(
+        `SELECT
+          cs.id,
+          cs.user_id,
+          u.username,
+          u.display_name,
+          u.email,
+          cs.proficient_language_id,
+          pl.language,
+          cs.exam,
+          cs.scores,
+          cs.file_object_key,
+          cs.original_filename,
+          cs.media_type,
+          cs.size_bytes,
+          cs.module_result,
+          cs.status,
+          cs.admin_cefr,
+          cs.reviewed_by
+        FROM certificate_submissions AS cs
+        JOIN users AS u
+          ON u.id = cs.user_id
+        JOIN proficient_languages AS pl
+          ON pl.id = cs.proficient_language_id
+        ORDER BY cs.id ASC;`
+      );
+
+      return result.rows;
+    },
+
+    async reviewCertificateSubmission(submissionId, adminId, decision, cefr, reason) {
+      const client = await pool.connect();
+
+      try {
+        await client.query("BEGIN");
+
+        const result = await client.query<CertificateSubmission & QueryResultRow>(
+          `UPDATE certificate_submissions
+          SET status = $3,
+              reviewed_by = $2,
+              admin_cefr = CASE WHEN $3 = 'approved' THEN $4 ELSE NULL END,
+              rejection_reason = CASE WHEN $3 = 'rejected' THEN $5 ELSE NULL END
+          WHERE id = $1
+            AND status = 'pending'
+            AND EXISTS (
+              SELECT 1 FROM users
+              WHERE id = $2 AND role = 'admin'
+            )
+          RETURNING
+            id, user_id, proficient_language_id, exam, scores,
+            file_object_key, original_filename, media_type,
+            size_bytes, module_result, status, admin_cefr,
+            reviewed_by, rejection_reason`,
+          [submissionId, adminId, decision, cefr, reason]
+        );
+
+        const updated = result.rows[0];
+
+        if (!updated) {
+          await client.query("ROLLBACK");
+          return null;
+        }
+
+        if (decision === "approved") {
+          if (!cefr) {
+            await client.query("ROLLBACK");
+            return null;
+          }
+
+          const verified = await client.query(
+            `UPDATE proficient_languages
+            SET verified = TRUE,
+                verified_cefr = $3
+            WHERE id = $1 AND user_id = $2`,
+            [updated.proficient_language_id, updated.user_id, cefr]
+          );
+
+          if (verified.rowCount !== 1) {
+            await client.query("ROLLBACK");
+            return null;
+          }
+        }
+
+        await client.query("COMMIT");
+        return updated;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
 
     async saveProfile(userId, value) {
       const client = await pool.connect();
