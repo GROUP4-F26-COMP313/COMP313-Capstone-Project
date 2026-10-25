@@ -156,4 +156,37 @@
   .call-mobile-status { font-size: 10px; }
   .call-ended-actions { flex-direction: column-reverse; width: min(280px, 100%); }
 }
+
+/* Issue #130: Responsive call controls for narrow screens */
+@media (max-width: 400px) {
+  .call-footer {
+    padding-inline: 8px;
+  }
+
+  .call-controls {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .call-controls button {
+    min-width: 52px;
+    min-height: 56px;
+    padding: 8px 6px;
+  }
+
+  .call-controls button.call-hangup {
+    min-width: 68px;
+  }
+
+  .call-controls button span {
+    font-size: 9px;
+  }
+
+  .call-audio-group {
+    flex-shrink: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) { .call-shell, .share-picker, .audio-settings { animation: none; } .call-controls button, .share-source-option, .audio-device-option { transition: none; } }
