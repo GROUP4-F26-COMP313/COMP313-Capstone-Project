@@ -1,4 +1,5 @@
--- Local initiation accounts for Playwright.
+-- Local initiation accounts. The three Ada learner rows are for Playwright.
+-- The fourth row is a local admin. Sign-up cannot create that role.
 -- Idempotent. Does not delete or update existing users.
 -- A second run inserts nothing when the email or username is already taken.
 -- ON CONFLICT DO NOTHING covers every unique index, including the expression

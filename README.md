@@ -48,9 +48,10 @@ npm run seed
 
 Learners:
 
-- `ada.signup@example.com` / `AdaSignup`
-- `ada.email@example.com` / `AdaByEmail`
-- `ada.username@example.com` / `AdaByName`
+- `ada.signup@example.com` / `AdaSignup` — learner
+- `ada.email@example.com` / `AdaByEmail` — learner
+- `ada.username@example.com` / `AdaByName` — learner
+- `ada.admin@example.com` / `AdaAdmin` — admin. Sign in with the email or the username and `Sup3r-Secret!`.
 
 Admin:
 
@@ -105,6 +106,7 @@ The project owner provides or seeds these accounts. Happy-path logins use the pa
 - `ada.signup@example.com` / `AdaSignup` — duplicate sign-up
 - `ada.email@example.com` / `AdaByEmail` — duplicate email, and login by email
 - username `AdaByName`, login identifier `adabyname` — duplicate username, and login by username
+- `ada.admin@example.com` / `AdaAdmin` / `Sup3r-Secret!` — local admin seed. The browser tests do not sign in as this account.
 
 The sign-up test "a new email and username open the profile" creates a new user when it passes.
 
