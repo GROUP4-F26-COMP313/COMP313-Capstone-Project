@@ -1,4 +1,9 @@
+
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 const adminSections = [
   {
@@ -28,22 +33,67 @@ const adminSections = [
 ];
 
 export default function AdminPage() {
+  const router = useRouter();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  async function handleLogout() {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+    setLogoutError("");
+
+    try {
+      const response = await fetch("/api/session/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        throw new Error("Logout failed");
+      }
+
+      router.replace("/");
+      router.refresh();
+    } catch {
+      setLogoutError("Could not log out. Please try again.");
+      setLoggingOut(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-[#f8f8f2] px-6 py-8 text-[#304432]">
       <div className="mx-auto max-w-6xl">
 
-        <header className="mb-12 flex items-center justify-between">
+        <header className="mb-12 flex flex-wrap items-center justify-between gap-4">
           <Link
-            href="/dashboard"
+            href="/admin"
             className="font-serif text-3xl"
           >
             holathere.
           </Link>
 
-          <span className="rounded-full bg-[#e5ecd9] px-4 py-2 text-sm">
-            Administration
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="rounded-full bg-[#e5ecd9] px-4 py-2 text-sm">
+              Administration
+            </span>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              className="rounded-xl border border-[#d8dfd0] px-4 py-2 text-sm font-medium text-[#55734d] transition-colors hover:bg-[#edf2e7] disabled:opacity-50"
+            >
+              {loggingOut ? "Logging out..." : "Log out"}
+            </button>
+          </div>
         </header>
+
+        {logoutError && (
+          <p role="alert" className="mb-6 text-sm text-red-700">
+            {logoutError}
+          </p>
+        )}
 
         <section className="mb-10">
           <p className="mb-3 text-xs uppercase tracking-[0.2em] text-[#849575]">
@@ -80,16 +130,16 @@ export default function AdminPage() {
 
               {section.title === "Certificate Management" ? (
                 <Link
-                    href="/admin/certificates"
-                    className="inline-block rounded-xl bg-[#55734d] px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#405c39]"
+                  href="/admin/certificates"
+                  className="inline-block rounded-xl bg-[#55734d] px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#405c39]"
                 >
-                    Manage certificates →
+                  Manage certificates →
                 </Link>
-                ) : (
+              ) : (
                 <span className="text-sm font-medium text-[#849575]">
-                    Not available yet
+                  Not available yet
                 </span>
-                )}
+              )}
             </article>
           ))}
         </section>

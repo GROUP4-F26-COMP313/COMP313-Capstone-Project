@@ -33,6 +33,7 @@ export function editableProfile(record: AccountRecord) {
   return {
     display_name: record.user.display_name,
     username: record.user.username,
+    role: record.user.role,
     native_language: record.profile.native_language,
     introduction: record.profile.introduction,
     proficient: record.profile.proficient.map(ownerProficient),

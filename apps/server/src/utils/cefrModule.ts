@@ -5,6 +5,8 @@ export const EXAM_IDS = [
   "celpip_general",
   "toefl_ibt_0_120",
   "toefl_ibt_1_6",
+  "tef_canada",
+  "tcf_canada",
 ] as const;
 
 export type ExamId = (typeof EXAM_IDS)[number];
@@ -31,6 +33,19 @@ export type ModuleResult =
       speaking: SkillModuleResult;
     };
 
+export type FrenchSkillScore = {
+  score: number;
+  cefr: CefrLevel | "below_A1";
+};
+
+export type FrenchCertificateScores = {
+  listening: FrenchSkillScore;
+  reading: FrenchSkillScore;
+  writing: FrenchSkillScore;
+  speaking: FrenchSkillScore;
+};
+
+
 export type CertificateScores =
   | { overall: number }
   | {
@@ -40,7 +55,8 @@ export type CertificateScores =
       speaking: number | "NA";
     }
   | { band: number }
-  | { total: number };
+  | { total: number }
+  | FrenchCertificateScores;
 
 export interface ICefrModule {
   translate(exam: ExamId, scores: unknown): ModuleResult;
@@ -51,6 +67,59 @@ export const cefrModule: ICefrModule = {
 };
 
 export function translate(exam: ExamId, scores: unknown): ModuleResult {
+  if (
+  (exam === "tef_canada" || exam === "tcf_canada") &&
+  hasFrenchScores(scores)
+) {
+  const validRange =
+    exam === "tef_canada"
+      ? ["listening", "reading", "writing", "speaking"].every(
+          (skill) => {
+            const score =
+              scores[skill as keyof FrenchCertificateScores].score;
+            return Number.isInteger(score) && score >= 0 && score <= 699;
+          }
+        )
+      : ["listening", "reading"].every(
+          (skill) => {
+            const score =
+              scores[skill as "listening" | "reading"].score;
+            return Number.isInteger(score) && score >= 100 && score <= 699;
+          }
+        ) &&
+        ["writing", "speaking"].every(
+          (skill) => {
+            const score =
+              scores[skill as "writing" | "speaking"].score;
+            return Number.isInteger(score) && score >= 0 && score <= 20;
+          }
+        );
+
+  if (!validRange) {
+    return { outcome: "unmapped", source: "Invalid French exam score range" };
+      }
+
+      const source =
+        exam === "tef_canada"
+          ? "https://www.lefrancaisdesaffaires.fr/en/candidate/test-evaluation-francais/tef-canada/results/"
+          : "France Éducation international — TCF Canada";
+
+      const skillResult = (
+        skill: FrenchSkillScore
+      ): SkillModuleResult =>
+        skill.cefr === "below_A1"
+          ? { outcome: "unmapped", source }
+          : { outcome: "proposed", cefr: skill.cefr, source };
+
+      return {
+        listening: skillResult(scores.listening),
+        reading: skillResult(scores.reading),
+        writing: skillResult(scores.writing),
+        speaking: skillResult(scores.speaking),
+      };
+    }
+
+
   if (exam === "ielts_overall" && hasNumber(scores, "overall")) {
     return translateIelts(scores.overall);
   }
@@ -182,3 +251,36 @@ function hasCelpip(value: unknown): value is {
 function isCelpipScore(value: unknown): value is number | "NA" {
   return value === "NA" || typeof value === "number";
 }
+
+function isFrenchSkillScore(value: unknown): value is FrenchSkillScore {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  const validCefrLevels = [
+    "A1", "A2", "B1", "B2", "C1", "C2", "below_A1",
+  ];
+
+  return (
+    typeof value.score === "number" &&
+    Number.isFinite(value.score) &&
+    value.score >= 0 &&
+    typeof value.cefr === "string" &&
+    validCefrLevels.includes(value.cefr)
+  );
+}
+
+function hasFrenchScores(value: unknown): value is FrenchCertificateScores {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return (
+    isFrenchSkillScore(value.listening) &&
+    isFrenchSkillScore(value.reading) &&
+    isFrenchSkillScore(value.writing) &&
+    isFrenchSkillScore(value.speaking)
+  );
+}
+
+

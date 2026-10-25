@@ -77,6 +77,13 @@ export interface CertificateSubmission {
   reviewed_by: string | null;
 }
 
+export interface AdminCertificateSubmission extends CertificateSubmission {
+  username: string | null;
+  display_name: string;
+  email: string | null;
+  language: string;
+}
+
 export interface NewCertificateInput {
   userId: string;
   proficientLanguageId: string;
@@ -99,6 +106,14 @@ export interface AccountRepository {
   saveProfile(userId: string, value: ProfileInput): Promise<AccountRecord | null>;
   findProficientLanguage(id: string): Promise<OwnedProficientRow | null>;
   createCertificateSubmission(input: NewCertificateInput): Promise<CertificateSubmission | null>;
+  listCertificateSubmissions(): Promise<AdminCertificateSubmission[]>;
+  reviewCertificateSubmission(
+    submissionId: string,
+    adminId: string,
+    decision: "approved" | "rejected",
+    cefr: CefrLevel | null,
+    reason: string | null,
+  ): Promise<CertificateSubmission | null>;
   hasActiveMatch(userId: string, otherUserId: string): Promise<boolean>;
   acceptGuidelines(userId: string, version: number): Promise<AccountRecord | null>;
 }

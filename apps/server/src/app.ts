@@ -2,7 +2,12 @@ import express from "express";
 import { createServer as createHttpServer } from "node:http";
 import { createAuthController } from "./controllers/auth.controller";
 import { createCallSessionController } from "./controllers/callSession.controller";
-import { assignRequestId, createRequireSession, handleError } from "./controllers/middleware";
+import {
+  assignRequestId,
+  createRequireSession,
+  requireAdmin,
+  handleError,
+} from "./controllers/middleware";
 import { createCertificateController } from "./controllers/certificate.controller";
 import { createGuidelinesController } from "./controllers/guidelines.controller";
 import { createProfileController } from "./controllers/profile.controller";
@@ -75,6 +80,29 @@ function createApplication({
   app.put("/profile", requireSession, profile.saveProfile);
   app.post("/guidelines/accept", requireSession, guidelines.accept);
   app.post("/proficient-languages/:id/certificates", requireSession, certificate.submit);
+  // Verify that the current session belongs to an administrator.
+  app.get(
+    "/admin/me",
+    requireSession,
+    requireAdmin,
+    (_req, res) => {
+      res.status(200).json({
+        role: "admin",
+      });
+    }
+  );
+  app.get(
+    "/admin/certificates",
+    requireSession,
+    requireAdmin,
+    certificate.list
+  );
+  app.post(
+    "/admin/certificates/:id/review",
+    requireSession,
+    requireAdmin,
+    certificate.review
+  );
   app.get("/partners/:username/profile", requireSession, profile.getPartnerProfile);
   app.get("/queue", requireSession, queue.get);
   app.post("/queue", requireSession, queue.join);
