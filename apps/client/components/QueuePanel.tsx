@@ -6,6 +6,7 @@ import { io, type Socket } from "socket.io-client";
 import DashboardIcon from "@/components/DashboardIcon";
 import MultiSelectMenu from "@/components/MultiSelectMenu";
 import CallSession from "@/components/CallSession";
+import PartnerCard from "@/components/PartnerCard";
 import { LANGUAGES, type EditableProfile, type ProficientClaim } from "@/lib/languages";
 
 interface QueueEntry {
@@ -22,6 +23,7 @@ interface ActiveMatch {
   target_language: string;
   partner: {
     display_name: string;
+    username: string;
     native_language: string;
     proficient: ProficientClaim[];
     targets: string[];
@@ -53,6 +55,8 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
   const [queue, setQueue] = useState<QueueState | null>(null);
   const [call, setCall] = useState<{ match: ActiveMatch; socket: Socket } | null>(null);
   const [action, setAction] = useState<"join" | "leave-queue" | "leave-match" | null>(null);
+  // For the partner pop-up responsible for which profile is open using the partner username via state to do reset it when the match changes
+  const [profileFor, setProfileFor] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(0);
   const entry = queue?.status === "waiting" ? queue.entry : null;
@@ -247,13 +251,14 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
             <p>You’re practicing {languageName(match.target_language)}.<br />You both speak a language the other wants to learn.</p>
           </div>
           <div className="partner-card">
-            <div className="partner-heading"><span className="partner-avatar" aria-hidden="true">{Array.from(match.partner.display_name.trim())[0]?.toUpperCase() || "?"}</span><div><span>MEET YOUR PARTNER</span><h3>{match.partner.display_name}</h3></div></div>
+            <div className="partner-heading"><span className="partner-avatar" aria-hidden="true">{Array.from(match.partner.display_name.trim())[0]?.toUpperCase() || "?"}</span><div><span>MEET YOUR PARTNER</span><h3>{match.partner.display_name}</h3></div><button type="button" className="partner-profile-button" aria-label={`View profile of ${match.partner.display_name}`} aria-haspopup="dialog" onClick={() => setProfileFor(match.partner.username)}>View profile</button></div>
             <dl className="partner-details">
               <div><dt>Native language</dt><dd>{languageName(match.partner.native_language)}</dd></div>
               <div><dt>Also speaks</dt><dd>{match.partner.proficient.length ? <ul className="partner-proficient">{match.partner.proficient.map(claim => <li key={claim.language}><strong>{languageName(claim.language)}</strong><span>{claim.claimed_cefr}</span><span className={claim.verified ? "partner-verified" : "partner-unverified"}>{claim.verified ? "Verified" : "Unverified"}</span></li>)}</ul> : "N/A"}</dd></div>
               <div><dt>Wants to practice</dt><dd>{match.partner.targets.map(languageName).join(", ") || "N/A"}</dd></div>
             </dl>
           </div>
+          <PartnerCard username={match.partner.username} open={profileFor === match.partner.username} onClose={() => setProfileFor(null)} />
           {call && <CallSession key={call.match.id} match={call.match} socket={call.socket} displayName={profile.display_name} onDismiss={() => { setCall(null); void syncRef.current(); }} onQueueAgain={() => { void queueAgain(); }} queuing={pending} canQueueAgain={connected && queue?.status === "idle" && languages.length > 0} queueError={error} />}
           <button ref={leaveMatchButtonRef} className="leave-match-button" onClick={() => void updateQueue("leave-match")} disabled={!ownsMatch || pending || !connected}>{action === "leave-match" ? "Leaving…" : "Leave match"}<DashboardIcon name="close" size={14} /></button>
           <p className="partner-caption">{!ownsMatch ? "Your match is open in another tab. Leave from that tab." : "Your call starts automatically. You can leave at any time."}</p>

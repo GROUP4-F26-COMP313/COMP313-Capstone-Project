@@ -93,7 +93,11 @@ export default function PartnerCard({ username, open, onClose }: PartnerCardProp
       ref={dialogRef}
       aria-labelledby={titleId}
       className="w-[min(28rem,calc(100%-2rem))] rounded-2xl border border-[#e3d7c6] bg-[#fffdf8] p-6 text-[#1c1915] shadow-[0_18px_50px_rgba(58,36,16,0.08)] backdrop:bg-[#1c1915]/40"
-      onClose={onClose}
+      onCancel={(event) => event.stopPropagation()}
+      onClose={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
     >
       <h1 id={titleId} className="font-serif text-3xl font-medium tracking-tight">
         {visible?.display_name || "Partner profile"}

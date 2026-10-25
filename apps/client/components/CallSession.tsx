@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
 import { usePeerCall, type ShareSource } from "@/lib/usePeerCall";
 import DashboardIcon from "./DashboardIcon";
+import PartnerCard from "./PartnerCard";
 import "./call.css";
 
 function CallIcon({ kind, off = false }: { kind: "audio" | "video" | "hangup" | "flip" | "screen" | "window"; off?: boolean }) {
@@ -87,7 +88,7 @@ function Video({ stream, mirrored = false, label }: { stream: MediaStream | null
 }
 
 export default function CallSession({ match, socket, displayName, onDismiss, onQueueAgain, queuing, canQueueAgain, queueError }: {
-  match: { id: string; partner: { display_name: string } };
+  match: { id: string; partner: { display_name: string; username: string } };
   socket: Socket;
   displayName: string;
   onDismiss: () => void;
@@ -101,6 +102,7 @@ export default function CallSession({ match, socket, displayName, onDismiss, onQ
   const fullscreen = call.phase !== "preparing";
   const [sharePickerOpen, setSharePickerOpen] = useState(false);
   const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [speakerId, setSpeakerId] = useState("");
   const [speakerBusy, setSpeakerBusy] = useState(false);
   const [speakerNotice, setSpeakerNotice] = useState("");
@@ -188,7 +190,7 @@ export default function CallSession({ match, socket, displayName, onDismiss, onQ
           <div className={`call-remote ${showingShare ? "is-sharing" : ""} ${!showingShare && (!call.remoteMedia.video || !call.remoteStream) ? "camera-off" : ""}`}>
             <Video stream={mainStream} label={showingShare ? "Shared screen" : `${partner} video`} />
             {!showingShare && (!call.remoteMedia.video || !call.remoteStream) && <div className="call-camera-placeholder"><span className="call-avatar">{Array.from(partner.trim())[0]?.toUpperCase() ?? "?"}</span><h2>{partner}</h2><p>{call.phase === "connecting" ? "Waiting for your partner…" : "Camera is off"}</p></div>}
-            <div className="call-partner-label"><span className="call-live-dot" /><strong>{mainName}</strong>{showingShare && <span className="call-sharing-label"><CallIcon kind="screen" />Sharing screen</span>}{!showingShare && !call.remoteMedia.audio && <><CallIcon kind="audio" off /><span>Mic off</span></>}</div>
+            <div className="call-partner-label"><span className="call-live-dot" /><strong>{mainName}</strong><button type="button" className="call-profile-button" aria-label={`View profile of ${partner}`} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>View profile</button>{showingShare && <span className="call-sharing-label"><CallIcon kind="screen" />Sharing screen</span>}{!showingShare && !call.remoteMedia.audio && <><CallIcon kind="audio" off /><span>Mic off</span></>}</div>
           </div>
           {showingShare && <div className={`call-local call-partner-camera ${!call.remoteMedia.video ? "camera-off" : ""}`}>
             <Video stream={call.remoteStream} label={`${partner} video`} />
@@ -205,6 +207,7 @@ export default function CallSession({ match, socket, displayName, onDismiss, onQ
         <footer className="call-footer"><div className="call-footer-copy"><strong>A little conversation. A bigger world.</strong><span>{call.notice || "Just you and your language partner."}</span></div>{controls}{audioBlocked ? <button type="button" className="call-enable-audio" onClick={() => { void audio.current?.play().then(() => setAudioBlocked(false)).catch(() => {}); }}>Tap to hear your partner</button> : <span className="call-mobile-status" role="status">{call.phase === "connected" ? "You’re connected" : call.phase === "reconnecting" ? "Reconnecting…" : "Connecting…"}</span>}</footer>
         {sharePickerOpen && <SharePicker onClose={() => setSharePickerOpen(false)} onSelect={source => { setSharePickerOpen(false); call.shareScreen(source); }} />}
         {audioSettingsOpen && <AudioSettings devices={call.audioDevices} microphoneId={call.microphoneId} speakerId={speakerId} microphoneBusy={call.audioBusy} speakerBusy={speakerBusy} outputSupported={outputSupported} canRequestOutput={outputSupported && canRequestOutput} notice={speakerNotice || call.audioNotice} onMicrophone={call.selectMicrophone} onSpeaker={deviceId => { void selectSpeaker(deviceId); }} onClose={() => setAudioSettingsOpen(false)} />}
+        <PartnerCard username={match.partner.username} open={profileOpen} onClose={() => setProfileOpen(false)} />
       </>}
     </div>
   </dialog>, document.body);

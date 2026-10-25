@@ -2586,9 +2586,12 @@
 .holathere-dashboard .partner-found-mark { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 1px; border-radius: 50%; background: #dce9ce; color: #65834c; box-shadow: 0 0 0 9px #e6efdc; }
 .holathere-dashboard .partner-eyebrow { display: block; margin-bottom: 10px; font-size: 8px; letter-spacing: 1.5px; color: #7e956d; font-weight: 600; }
 .holathere-dashboard .partner-card { width: 100%; max-width: 379px; padding: 20px; border: 1px solid #e0e8d5; border-radius: 14px; background: #fffffb; box-shadow: 0 4px 18px #66795405; }
-.holathere-dashboard .partner-heading { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #edf0e6; }
+.holathere-dashboard .partner-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #edf0e6; }
 .holathere-dashboard .partner-avatar { display: grid; place-items: center; flex-shrink: 0; width: 43px; height: 43px; border-radius: 14px; background: #e6ecd9; color: #71885e; font-size: 21px; font-family: Georgia, serif; }
 .holathere-dashboard .partner-heading > div { min-width: 0; }
+.holathere-dashboard .partner-profile-button { flex-shrink: 0; min-height: 40px; margin-left: auto; padding: 8px 14px; border: 1px solid #bcccad; border-radius: 9px; background: #e4edd9; color: #5c7650; font-size: 11px; cursor: pointer; }
+.holathere-dashboard .partner-profile-button:hover { background: #dae7cd; }
+.holathere-dashboard .partner-profile-button:focus-visible { outline: 2px solid #5c7650; outline-offset: 2px; }
 .holathere-dashboard .partner-heading > div > span { font-size: 7px; letter-spacing: 1.25px; color: #95a387; }
 .holathere-dashboard .partner-heading h3 { margin-top: 4px; font-size: 18px; font-weight: 550; letter-spacing: -.3px; overflow-wrap: anywhere; }
 .holathere-dashboard .partner-details { display: grid; gap: 13px; margin: 17px 0 0; }
