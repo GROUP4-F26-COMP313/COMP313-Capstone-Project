@@ -43,3 +43,6 @@ yarn-error.log*
 next-env.d.ts
 /apps/server/node_modules
 /apps/client/.next
+
+# Local development CA and HTTPS private keys
+/.local-https/
