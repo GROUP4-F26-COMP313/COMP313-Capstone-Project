@@ -42,7 +42,7 @@ npm run migrate
 npm run seed
 ```
 
-`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, and `005_call_sessions.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert these accounts.
+`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, `005_call_sessions.sql`, `006_guidelines.sql`, and `007_certificate_review_reason.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert these accounts.
 
 `npm run seed` applies only `apps/server/sql/seed_demo_accounts.sql`. It is for local initiation. Running it again does not duplicate users. The password for every seeded account is `Sup3r-Secret!`, the same password the Playwright happy-path logins use. Display name is the username. Sign in with the email or the username. Google sign-in does not open the admin account.
 
@@ -65,15 +65,19 @@ Admin:
 npm run dev
 ```
 
-`npm run dev` starts both workspaces. The client is http://127.0.0.1:3000. The API is http://127.0.0.1:4000. The browser talks to the API through the Next rewrite (`/api/*` on port 3000), not by calling port 4000 itself.
+`npm run dev` starts both workspaces on Windows, macOS, or Linux. Next.js serves the client directly at https://localhost:3000 and prints the HTTPS addresses available on your local network. The API stays at http://127.0.0.1:4000. The browser reaches it through the same-origin Next rewrite.
 
-The root `dev` script starts the server, then uses PowerShell to wait three seconds before the client. `npm run dev:server` and `npm run dev:client` start one workspace each.
+The project's `scripts/dev-client.mjs` prepares the development certificates using the JavaScript `mkcert` npm dependency, then starts Next.js with its built-in HTTPS support. No separate proxy, external certificate program, or demo folder is needed. Certificates and private keys stay in the gitignored `.local-https` directory.
+
+Before testing calls, open https://localhost:3000/local-dev and follow the certificate trust instructions once on each device. Browsers require trusted HTTPS for camera and microphone access over Wi-Fi.
+
+`npm run dev:server` and `npm run dev:client` start one workspace each. HTTPS preparation runs only for development. Production build/start commands keep the deployed HTTPS proxy setup; `/local-dev` returns 404 outside development.
 
 ## Tests
 
 ### Playwright
 
-Playwright does not start the app. Run `npm run dev` first. Tests open http://127.0.0.1:3000. `npm test` and `npm run test:e2e` both run that Playwright suite.
+Playwright does not start the app. Run `npm run dev` first. Tests open https://localhost:3000 and automatically accept the local development certificate. Set PLAYWRIGHT_BASE_URL to test another address; explicit remote URLs validate TLS unless PLAYWRIGHT_IGNORE_HTTPS_ERRORS=1 is set. `npm test` and `npm run test:e2e` both run that Playwright suite.
 
 A rejection test attempts the successful action and fails when the product blocks it. That red result is the failure on purpose. A passing test is only one whose success state is visible, including the duplicate-account alert.
 
@@ -130,7 +134,7 @@ The test files are `accountRules.test.ts`, `adminGoogle.test.ts`, `profile.test.
 
 ## Local dashboard
 
-With dependencies installed, the database migrated, and local environment files configured, run `npm run dev` from the repository root. Open http://127.0.0.1:3000 and sign in to reach `/dashboard`. Click your name in the top right for **Edit profile** and **Log out**. Edit profile opens the original editor at `/profile`.
+With dependencies installed, the database migrated, and the root .env configured, run `npm run dev` from the repository root. Open https://localhost:3000 and sign in to reach `/dashboard`. Click your name in the top right for **Edit profile** and **Log out**. Edit profile opens the original editor at `/profile`.
 
 The dashboard reads the current account from `/api/profile`. The practice checkboxes contain the account's saved target languages, initially all checked. Choose one or more for each queue attempt. With no saved targets, the selector shows N/A and links to the profile editor.
 
@@ -156,4 +160,13 @@ Run backend tests with `npm test -w @holathere/server`. With the local app runni
 
 ## Local network testing
 
-Run `npm run dev`. The client listens on `0.0.0.0:3000`, and local IPv4 addresses are allowed as development origins. On another device connected to the same Wi-Fi, open `http://<this-computer-LAN-IP>:3000`. The browser continues using the same-origin `/api` proxy. Sign in with two different accounts, save complementary spoken and target languages, and join from each device to test a mutual match.
+1. Run `npm run dev` on the computer hosting the app. Next.js serves HTTPS on port 3000 and the terminal prints its current LAN addresses.
+2. Connect the other device to the same Wi-Fi and open `https://<this-computer-LAN-IP>:3000/local-dev`.
+3. Follow that page's instructions to trust this computer's development CA once on each device. It provides a CA certificate and an iPhone configuration profile. On iPhone, install the profile in **Settings > General > VPN & Device Management**, then enable full trust under **Settings > General > About > Certificate Trust Settings**. A browser certificate warning can appear before this initial setup.
+4. Reopen the HTTPS address, allow camera and microphone access, and sign in with two different accounts. Save complementary spoken and target languages, then join the queue on both devices.
+
+The computer's firewall must allow incoming connections to port 3000, and the Wi-Fi must allow devices to communicate with each other. Other devices use the same-origin /api proxy and do not need to connect to port 4000.
+
+The local CA remains stable across restarts. If the computer's IP changes after switching Wi-Fi, restart `npm run dev`; it updates the server certificate while retaining the trusted CA. Each teammate's computer creates its own local CA, so devices need to trust that computer when testing against it. The deployed app uses its existing public HTTPS certificate.
+
+Run `npm run test:dev` to check certificate generation, reuse, IP changes, and the production startup guard.
