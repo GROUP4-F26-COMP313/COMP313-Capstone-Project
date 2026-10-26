@@ -1,25 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { LanguageTag } from "@/lib/languages";
 
-const ENGLISH_EXAMS = [
-  { id: "ielts_overall", label: "IELTS overall" },
-  { id: "celpip_general", label: "CELPIP General" },
-  { id: "toefl_ibt_0_120", label: "TOEFL iBT 0–120" },
-  { id: "toefl_ibt_1_6", label: "TOEFL iBT 1–6" },
-] as const;
+// One exam from GET /exams, built on the server from the CEFR module's test
+// templates, so this form never keeps its own list of exams.
+interface ExamScore {
+  name: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  not_assessed: boolean;
+}
 
-const FRENCH_EXAMS = [
-  { id: "tef_canada", label: "TEF Canada" },
-  { id: "tcf_canada", label: "TCF Canada" },
-] as const;
-
-type ExamId =
-  | (typeof ENGLISH_EXAMS)[number]["id"]
-  | (typeof FRENCH_EXAMS)[number]["id"];
+interface Exam {
+  id: string;
+  label: string;
+  scores: ExamScore[];
+}
 
 interface CertificateUploadProps {
   proficientLanguageId: string;
+  language: LanguageTag;
   languageLabel: string;
 }
 
@@ -46,40 +49,13 @@ interface PendingSubmission {
 
 export default function CertificateUpload({
   proficientLanguageId,
+  language,
   languageLabel,
 }: CertificateUploadProps) {
-  const isFrench = languageLabel.trim().toLowerCase() === "french";
-
-  const availableExams = isFrench ? FRENCH_EXAMS : ENGLISH_EXAMS;
-
-  const [exam, setExam] = useState<ExamId>(
-    isFrench ? "tef_canada" : "ielts_overall"
-  );
-
-  useEffect(() => {
-    setExam(isFrench ? "tef_canada" : "ielts_overall");
-    setOverall("");
-    setBand("");
-    setTotal("");
-    setListening("");
-    setReading("");
-    setWriting("");
-    setSpeaking("");
-    setFile(null);
-    setResult(null);
-    setError("");
-  }, [isFrench]);
-
-  const selectedExam = availableExams.some((item) => item.id === exam)
-    ? exam
-    : availableExams[0].id;
-  const [overall, setOverall] = useState("");
-  const [band, setBand] = useState("");
-  const [total, setTotal] = useState("");
-  const [listening, setListening] = useState("");
-  const [reading, setReading] = useState("");
-  const [writing, setWriting] = useState("");
-  const [speaking, setSpeaking] = useState("");
+  // null while loading, then the exams offered for this language.
+  const [exams, setExams] = useState<Exam[] | null>(null);
+  const [examId, setExamId] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
   const [file, setFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -87,13 +63,46 @@ export default function CertificateUpload({
   const [result, setResult] = useState<PendingSubmission | null>(null);
   const [pending, setPending] = useState(false);
 
+  // The profile form remounts this component when the language changes, so
+  // only loading the exams happens here.
+  useEffect(() => {
+    let ignore = false;
+    fetch(`/api/exams?language=${encodeURIComponent(language)}`, { credentials: "include" })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error("Exams could not be loaded.");
+        }
+        return ((await response.json()) as { exams: Exam[] }).exams;
+      })
+      .then((list) => {
+        if (!ignore) {
+          setExams(list);
+          setExamId(list[0]?.id ?? "");
+        }
+      })
+      .catch(() => {
+        if (!ignore) {
+          setExams([]);
+          setError("Exams could not be loaded. Refresh the page to try again.");
+        }
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [language]);
+
+  const selectedExam = exams?.find((item) => item.id === examId) ?? null;
+
   async function submitCertificate() {
     if (pending || result !== null) {
       return;
     }
 
     setError("");
-    const scores = scoresForExam();
+    if (!selectedExam) {
+      return;
+    }
+    const scores = scoresForExam(selectedExam);
     if (!scores) {
       setError("Enter the scores for this exam.");
       return;
@@ -103,7 +112,7 @@ export default function CertificateUpload({
       return;
     }
     const body = new FormData();
-    body.set("exam", selectedExam);
+    body.set("exam", selectedExam.id);
     body.set("scores", JSON.stringify(scores));
     body.set("file", file);
     setPending(true);
@@ -130,40 +139,20 @@ export default function CertificateUpload({
     setResult({ status: payload.status, module_result: payload.module_result });
   }
 
-  function scoresForExam(): Record<string, number | string> | null {
-    if (selectedExam  === "ielts_overall") {
-      const value = numeric(overall);
-      return value === null ? null : { overall: value };
+  // The server checks each score against the exam's scale; this only turns
+  // the typed text into numbers, or "NA" where the exam allows it.
+  function scoresForExam(exam: Exam): Record<string, number | string> | null {
+    const scores: Record<string, number | string> = {};
+    for (const score of exam.scores) {
+      const raw = values[score.name] ?? "";
+      const value =
+        score.not_assessed && raw.trim().toUpperCase() === "NA" ? "NA" : numeric(raw);
+      if (value === null) {
+        return null;
+      }
+      scores[score.name] = value;
     }
-    if (selectedExam  === "toefl_ibt_1_6") {
-      const value = numeric(band);
-      return value === null ? null : { band: value };
-    }
-    if (selectedExam  === "toefl_ibt_0_120") {
-      const value = numeric(total);
-      return value === null ? null : { total: value };
-    }
-    if (selectedExam !== "celpip_general") {
-      return null;
-    }
-    const listeningScore = celpip(listening);
-    const readingScore = celpip(reading);
-    const writingScore = celpip(writing);
-    const speakingScore = celpip(speaking);
-    if (
-      listeningScore === null ||
-      readingScore === null ||
-      writingScore === null ||
-      speakingScore === null
-    ) {
-      return null;
-    }
-    return {
-      listening: listeningScore,
-      reading: readingScore,
-      writing: writingScore,
-      speaking: speakingScore,
-    };
+    return scores;
   }
 
   return (
@@ -183,120 +172,41 @@ export default function CertificateUpload({
         <select
           id={`exam-${proficientLanguageId}`}
           className="w-full rounded-xl border border-[#e3d7c6] bg-white px-3 py-2"
-          value={selectedExam}
-          onChange={(event) => setExam(event.target.value as ExamId)}
+          value={examId}
+          onChange={(event) => {
+            setExamId(event.target.value);
+            setValues({});
+          }}
+          disabled={!exams?.length}
         >
-          {availableExams.map((item) => (
+          {exams === null ? <option value="">Loading exams…</option> : null}
+          {exams?.length === 0 ? <option value="">No exams yet</option> : null}
+          {exams?.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
             </option>
           ))}
         </select>
       </div>
-      {exam === "ielts_overall" ? (
-        <ScoreField
-          id={`overall-${proficientLanguageId}`}
-          label="Overall band"
-          placeholder="0–9, half bands"
-          value={overall}
-          onChange={setOverall}
-        />
+      {exams?.length === 0 && !error ? (
+        <p className="text-sm text-[#6e655c]">
+          No certificate exams are available for {languageLabel} yet.
+        </p>
       ) : null}
-      {exam === "toefl_ibt_1_6" ? (
-        <ScoreField
-          id={`band-${proficientLanguageId}`}
-          label="Band"
-          placeholder="1–6, half bands"
-          value={band}
-          onChange={setBand}
-        />
-      ) : null}
-      {exam === "toefl_ibt_0_120" ? (
-        <ScoreField
-          id={`total-${proficientLanguageId}`}
-          label="Total"
-          placeholder="0–120"
-          value={total}
-          onChange={setTotal}
-        />
-      ) : null}
-      {exam === "celpip_general" ? (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <ScoreField
-            id={`listening-${proficientLanguageId}`}
-            label="Listening"
-            placeholder="0–12 or NA"
-            value={listening}
-            onChange={setListening}
-          />
-          <ScoreField
-            id={`reading-${proficientLanguageId}`}
-            label="Reading"
-            placeholder="0–12 or NA"
-            value={reading}
-            onChange={setReading}
-          />
-          <ScoreField
-            id={`writing-${proficientLanguageId}`}
-            label="Writing"
-            placeholder="0–12 or NA"
-            value={writing}
-            onChange={setWriting}
-          />
-          <ScoreField
-            id={`speaking-${proficientLanguageId}`}
-            label="Speaking"
-            placeholder="0–12 or NA"
-            value={speaking}
-            onChange={setSpeaking}
-          />
+      {selectedExam ? (
+        <div className={selectedExam.scores.length > 1 ? "grid gap-2 sm:grid-cols-2" : ""}>
+          {selectedExam.scores.map((score) => (
+            <ScoreField
+              key={score.name}
+              id={`${score.name}-${proficientLanguageId}`}
+              label={score.label}
+              placeholder={scorePlaceholder(score)}
+              value={values[score.name] ?? ""}
+              onChange={(value) => setValues((current) => ({ ...current, [score.name]: value }))}
+            />
+          ))}
         </div>
       ) : null}
-
-      {(selectedExam === "tef_canada" ||
-        selectedExam === "tcf_canada") && (
-        <div className="grid gap-2 sm:grid-cols-2">
-          <ScoreField
-            id={`french-listening-${proficientLanguageId}`}
-            label="Listening score"
-            placeholder={
-              selectedExam === "tef_canada" ? "0–699" : "100–699"
-            }
-            value={listening}
-            onChange={setListening}
-          />
-
-          <ScoreField
-            id={`french-reading-${proficientLanguageId}`}
-            label="Reading score"
-            placeholder={
-              selectedExam === "tef_canada" ? "0–699" : "100–699"
-            }
-            value={reading}
-            onChange={setReading}
-          />
-
-          <ScoreField
-            id={`french-writing-${proficientLanguageId}`}
-            label="Writing score"
-            placeholder={
-              selectedExam === "tef_canada" ? "0–699" : "0–20"
-            }
-            value={writing}
-            onChange={setWriting}
-          />
-
-          <ScoreField
-            id={`french-speaking-${proficientLanguageId}`}
-            label="Speaking score"
-            placeholder={
-              selectedExam === "tef_canada" ? "0–699" : "0–20"
-            }
-            value={speaking}
-            onChange={setSpeaking}
-          />
-        </div>
-      )}
 
 
       <div>
@@ -407,7 +317,7 @@ export default function CertificateUpload({
           className="rounded-full border border-[#e3d7c6] bg-transparent px-4 py-2 disabled:opacity-50"
           type="button"
           onClick={() => void submitCertificate()}
-          disabled={pending || result !== null || isFrench}
+          disabled={pending || result !== null || !selectedExam}
         >
           {pending
             ? "Submitting…" : result
@@ -457,11 +367,11 @@ function numeric(raw: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-function celpip(raw: string): number | "NA" | null {
-  if (raw.trim().toUpperCase() === "NA") {
-    return "NA";
-  }
-  return numeric(raw);
+// "0–9, half bands", "0–120", "0–12 or NA", built from the exam's scale.
+function scorePlaceholder(score: ExamScore): string {
+  const range = `${score.min}–${score.max}`;
+  const steps = score.step === 1 ? "" : score.step === 0.5 ? ", half bands" : `, steps of ${score.step}`;
+  return `${range}${steps}${score.not_assessed ? " or NA" : ""}`;
 }
 
 function summarizeModule(result: ModuleResult): string {

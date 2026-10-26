@@ -1,10 +1,23 @@
 import { ApplicationError } from "../errors";
 import type { AccountRepository } from "../types";
+import { examsFor } from "../utils/cefrModule";
+import { isLanguageTag } from "../utils/languages";
 import { MAX_CERTIFICATE_BYTES, storedFilename, type ParsedMultipart } from "../utils/multipart";
 import { validateCertificate } from "../utils/validateCertificate";
 
 export function createCertificateService(repository: AccountRepository) {
   return {
+    // The exams a learner can upload for a language, built from the test templates.
+    listExams(language: unknown) {
+      if (language === undefined) {
+        return examsFor();
+      }
+      if (typeof language !== "string" || !isLanguageTag(language)) {
+        throw new ApplicationError("VALIDATION_ERROR", "Unknown language.");
+      }
+      return examsFor(language);
+    },
+
     async submit(userId: string, proficientLanguageId: string, form: ParsedMultipart) {
       const language = await repository.findProficientLanguage(proficientLanguageId);
       if (!language || language.user_id !== userId) {

@@ -80,6 +80,7 @@ function createApplication({
   app.put("/profile", requireSession, profile.saveProfile);
   app.post("/guidelines/accept", requireSession, guidelines.accept);
   app.post("/proficient-languages/:id/certificates", requireSession, certificate.submit);
+  app.get("/exams", requireSession, certificate.exams);
   // Verify that the current session belongs to an administrator.
   app.get(
     "/admin/me",

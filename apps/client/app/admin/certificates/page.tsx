@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import { readSuggestion, sourceLink, type CefrSuggestion } from "@/lib/cefrSuggestion";
 import ReviewActions from "./ReviewActions";
 
 interface CertificateSubmission {
@@ -70,6 +71,53 @@ function ScoreSummary({ scores }: { scores: unknown }) {
           <p className="mt-1 break-words font-semibold text-[#304432]">{formattedScore(value)}</p>
         </div>
       ))}
+    </div>
+  );
+}
+
+// What the CEFR module proposed at upload. It only guides the admin's choice.
+function SuggestionSummary({ suggestion }: { suggestion: CefrSuggestion }) {
+  const link = sourceLink(suggestion.source);
+  return (
+    <div className="rounded-xl border border-[#dde5d5] bg-[#f4f8ef] px-4 py-3 text-sm">
+      <p className="text-[#71816c]">Suggested CEFR</p>
+      {suggestion.kind === "proposed" && (
+        <p className="mt-1 font-serif text-2xl text-[#304432]">{suggestion.level}</p>
+      )}
+      {suggestion.kind === "borderline" && (
+        <p className="mt-1 text-[#304432]">
+          <span className="font-serif text-2xl">{suggestion.choices.join(" or ")}</span>
+          <span className="ml-2 text-xs text-[#71816c]">Borderline score. Choose one.</span>
+        </p>
+      )}
+      {suggestion.kind === "skills" && (
+        <>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {suggestion.skills.map(({ skill, level }) => (
+              <p key={skill} className="rounded-lg bg-white px-3 py-2">
+                <span className="block text-xs capitalize text-[#71816c]">{skill}</span>
+                <span className="font-semibold text-[#304432]">{level ?? "Not mapped"}</span>
+              </p>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-[#71816c]">One level per skill. The module does not pick an overall level.</p>
+        </>
+      )}
+      {suggestion.kind === "none" && (
+        <p className="mt-1 text-[#304432]">No suggestion for this score. Choose a level.</p>
+      )}
+      {suggestion.kind !== "none" && suggestion.source && (
+        <p className="mt-2 text-xs text-[#71816c]">
+          Source:{" "}
+          {link ? (
+            <a href={link} target="_blank" rel="noopener noreferrer" className="text-[#627d55] underline">
+              official score chart
+            </a>
+          ) : (
+            suggestion.source
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -208,6 +256,7 @@ export default async function CertificatesPage() {
                         <h4 className="mb-3 text-sm font-semibold">Submitted scores</h4>
                         <ScoreSummary scores={certificate.scores} />
                       </div>
+                      <SuggestionSummary suggestion={readSuggestion(certificate.module_result)} />
                       <div className="rounded-xl border border-[#edf0e8] px-4 py-3 text-sm">
                         <span className="text-[#71816c]">Approved CEFR: </span>
                         <span className="font-semibold">{certificate.admin_cefr ?? "Not assigned"}</span>
@@ -224,7 +273,11 @@ export default async function CertificatesPage() {
 
                     <div className="min-w-0 border-t border-[#edf0e8] pt-5 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
                       <h4 className="mb-3 text-sm font-semibold">Admin review</h4>
-                      <ReviewActions id={certificate.id} status={certificate.status} />
+                      <ReviewActions
+                        id={certificate.id}
+                        status={certificate.status}
+                        suggestion={readSuggestion(certificate.module_result)}
+                      />
                     </div>
                   </div>
                 </article>

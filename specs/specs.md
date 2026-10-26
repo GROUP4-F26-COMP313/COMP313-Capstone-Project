@@ -270,7 +270,7 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 - **Linked AC:** AC-013
 
 **FR-013: CEFR translation module**
-- **Inputs:** Exam id and scores, plus an uploaded certificate file, for a proficient language the caller owns. Exams in this version: `ielts_overall`, `celpip_general`, `toefl_ibt_0_120`, `toefl_ibt_1_6`. Tables are in `specs/contracts/interfaces.md`.
+- **Inputs:** Exam id and scores, plus an uploaded certificate file, for a proficient language the caller owns. Exams in this version are the CEFR module's test templates: `ielts_overall`, `celpip_general`, `toefl_ibt_0_120`, `toefl_ibt_1_6`. `GET /exams` lists them for a language. Tables are in `specs/contracts/interfaces.md`.
 - **Preconditions:** Signed in.
 - **Behavior:** The system shall store the file and scores, run the mapper registered for that exam id, and return `proposed`, `borderline`, or `unmapped`. The checkmark shall remain false until FR-012 approval. Adding a later exam shall be a new mapper behind the same interface. CELPIP's four component results shall be shown to the admin separately. The module shall not pick a single CELPIP level by itself.
 - **Outputs / side effects:** CertificateSubmission `pending`.
@@ -692,7 +692,7 @@ No uptime percentage was given. None is invented here.
 
 - Provider and consumer agree on `match.ready`, `invite.no_response`, and the review body in `specs/contracts/`.
 - `invite.no_response` has no reason field in every environment.
-- The CEFR module's exam id list is the three exams above until a new mapper is added.
+- The CEFR module's exam ids are its test templates. `GET /exams` lists them, and the certificate upload form offers only those.
 
 ## 9. Architecture & Design Decisions
 

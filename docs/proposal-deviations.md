@@ -4,6 +4,18 @@ This file is the log of build decisions that differ from the submitted proposals
 
 Each entry records the date, what the proposal said, what the build does instead, and who decided.
 
+## 2026-10-25 — Test templates live in the CEFR module, not a database table
+
+**Planned story.** Story 13.3 (#140) planned a `test_templates` table (#156), an admin endpoint to add templates (#157), and an admin form to submit them (#158), so admins could add new types of tests without a code change.
+
+**Build instead.** Each test is a template in the CEFR module (`cefrModule.ts`): its language, score inputs and scale, score ranges with their CEFR level, and the source of the official chart. One mapper translates any template, and certificate validation checks scores against the same template. `GET /exams` lists the templates for a language, and the certificate upload form is built from it. Adding a test means adding one template and its tests in a pull request. Admins do not edit templates in the app. IELTS, CELPIP, TOEFL, TEF Canada and TCF Canada are the first templates.
+
+**Reason.** Official CEFR charts change rarely. A wrong mapping would wrongly verify learners, so a mapping change goes through code review and tests. Keeping the tests in one place also replaces the three lists that had to be kept in sync by hand: the module, the database exam check and the upload form. The spec already describes the module this way (FR-013 and DD-006: one module interface, data per exam).
+
+**Status.** Tracked in #140, #156, #157 and #158.
+
+**Decided by.** The team, 2026-10-25, in the group chat.
+
 ## 2026-10-25 — Last 60 seconds kept and transcribed when a misconduct report is filed
 
 **Proposal.** Both proposals say calls are not recorded.

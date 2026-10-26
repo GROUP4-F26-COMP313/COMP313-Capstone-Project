@@ -90,6 +90,14 @@ export function createCertificateController(certificateService: CertificateServi
       }
     },
 
+    exams(req: Request, res: Response, next: NextFunction) {
+      try {
+        res.status(200).json({ exams: certificateService.listExams(req.query.language) });
+      } catch (error) {
+        next(error);
+      }
+    },
+
     async list(_req: Request, res: Response, next: NextFunction) {
       try {
         const submissions = await certificateService.listSubmissions();
