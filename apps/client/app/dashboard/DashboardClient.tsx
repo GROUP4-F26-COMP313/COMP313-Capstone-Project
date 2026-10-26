@@ -41,12 +41,12 @@ export default function DashboardClient() {
           if (!body.username) {
             router.replace("/profile");
             return;
-        }
-        // if (body.guidelines_accepted === false) {
-        //   router.replace("/guidelines");
-        //   return;
-        // } PLEASE DON'T FORGET MEEEEEEE
-        setProfile(body);
+          }
+          if (body.guidelines_accepted === false) {
+            router.replace("/guidelines");
+            return;
+          }
+          setProfile(body);
       } catch {
         if (!controller.signal.aborted) setLoadError(true);
       }

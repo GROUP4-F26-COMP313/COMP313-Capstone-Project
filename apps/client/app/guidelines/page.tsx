@@ -34,6 +34,10 @@ export default function GuidelinesPage() {
         }
         if (!response.ok) throw new Error("unavailable");
         const body = (await response.json()) as EditableProfile;
+        if (body.role === "admin") {
+          router.replace("/admin");
+          return;
+        }
         if (body.guidelines_accepted) {
           router.replace("/dashboard");
           return;
@@ -71,16 +75,6 @@ export default function GuidelinesPage() {
     } finally {
       setPending(false);
     }
-  }
-
-  async function refuse() {
-    setPending(true);
-    try {
-      await fetch("/api/session/logout", { method: "POST", credentials: "include" });
-    } catch {
-      // Leave the page even if sign-out fails.
-    }
-    router.replace("/");
   }
 
   return (
@@ -163,7 +157,7 @@ export default function GuidelinesPage() {
       <section className="grid gap-5 border-t border-[#e3d7c6] pt-6">
         <p className="opacity-80">
           By selecting I accept, you confirm that you have read, understood and agree to follow
-          these guidelines. If you do not agree, select I refuse and you will be signed out.
+          these guidelines. The dashboard stays closed until you accept.
         </p>
         <div className="flex flex-wrap gap-3">
           <button
@@ -173,14 +167,6 @@ export default function GuidelinesPage() {
             className="rounded-full border border-[#e3d7c6] bg-white px-8 py-2.5 text-sm font-normal tracking-wide text-black transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             I accept
-          </button>
-          <button
-            type="button"
-            onClick={refuse}
-            disabled={pending}
-            className="rounded-full bg-red-600 px-8 py-2.5 text-sm font-normal tracking-wide text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            I refuse
           </button>
         </div>
         {error && (

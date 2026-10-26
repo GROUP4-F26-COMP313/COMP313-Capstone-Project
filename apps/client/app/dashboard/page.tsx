@@ -36,10 +36,9 @@ export default async function DashboardPage() {
     redirect("/profile");
   }
 
-  // Keep the original Guidelines requirement for learners.
-  // if (profile.guidelines_accepted === false) {
-  //   redirect("/guidelines");
-  // }
+  if (profile.guidelines_accepted === false) {
+    redirect("/guidelines");
+  }
 
   return <DashboardClient />;
 }
