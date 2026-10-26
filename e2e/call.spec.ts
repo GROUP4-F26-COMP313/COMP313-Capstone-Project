@@ -152,6 +152,46 @@ async function end(page: Page, partner: Page) {
   }
 }
 
+test("ended direct calls appear immediately in both users' history and survive a reload", async ({ browser, baseURL }) => {
+  const f = await pair(browser, baseURL);
+  try {
+    await connected(f.page);
+    await connected(f.partner);
+    for (const current of [f.page, f.partner]) {
+      expect((await (await current.request.get("/api/sessions")).json()).sessions).toEqual([]);
+      await expect.poll(() => current.evaluate(async () => {
+        const stats = await window.testPeers[0].getStats();
+        return [...stats.values()].some(item => item.type === "inbound-rtp" && item.bytesReceived > 0);
+      })).toBe(true);
+    }
+    await end(f.page, f.partner);
+
+    const sessionIds: string[] = [];
+    for (const current of [f.page, f.partner]) {
+      const row = current.locator(".history-row");
+      await expect(row).toHaveCount(1);
+      await expect(row.getByText("Didn’t connect", { exact: true })).toHaveCount(0);
+      const response = await current.request.get("/api/sessions");
+      expect(response.ok()).toBe(true);
+      const { sessions } = await response.json();
+      expect(sessions).toHaveLength(1);
+      expect(sessions[0]).toMatchObject({ kind: "queue", connected: true, path: "direct" });
+      expect(sessions[0].duration_seconds).toBeGreaterThan(0);
+      expect(Date.parse(sessions[0].ended_at)).toBeGreaterThan(Date.parse(sessions[0].started_at));
+      sessionIds.push(sessions[0].id);
+      await expect(row).toContainText(sessions[0].partners[0].display_name);
+      const profile = await current.request.get("/api/partners/" + encodeURIComponent(sessions[0].partners[0].display_name) + "/profile");
+      expect(profile.ok()).toBe(true);
+      await current.reload();
+      await expect(current.locator(".history-row")).toHaveCount(1);
+      await current.getByRole("link", { name: "View all", exact: true }).click();
+      await expect(current.getByRole("heading", { name: "Your conversations", exact: true })).toBeVisible();
+      await expect(current.locator(".history-row")).toHaveCount(1);
+    }
+    expect(sessionIds[0]).toBe(sessionIds[1]);
+    expect(f.errors).toEqual([]);
+  } finally { await f.close(); }
+});
 test("six-second preparation carries mobile controls into real direct media and hang-up ends both", async ({ browser, baseURL }) => {
   const f = await pair(browser, baseURL, { mobile: true });
   try {

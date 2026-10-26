@@ -8,6 +8,7 @@ type Call = {
   ready: Set<string>;
   media: Map<string, Media>;
   started: boolean;
+  connected: boolean;
   recovery: Map<string, { timer: NodeJS.Timeout; signaling: boolean }>;
 };
 
@@ -26,7 +27,7 @@ export function createCallService(matches: MatchRepository, queue: QueueService)
   function getCall(match: MatchRecord) {
     let call = calls.get(match.id);
     if (!call) {
-      call = { ready: new Set(), media: new Map(), started: false, recovery: new Map() };
+      call = { ready: new Set(), media: new Map(), started: false, connected: false, recovery: new Map() };
       calls.set(match.id, call);
     }
     return call;
@@ -112,6 +113,10 @@ export function createCallService(matches: MatchRepository, queue: QueueService)
       if (typeof data.connected !== "boolean") throw new Error("Invalid connection state.");
       const call = getCall(match);
       if (data.connected) {
+        if (!call.connected) {
+          call.connected = true;
+          events.emit("connected", match);
+        }
         clearRecovery(call, userId);
         if (!call.recovery.size) for (const person of match.participants) send(person.connection_id, "call.recovered", { match_id: match.id });
       } else recovering(match, userId, false);

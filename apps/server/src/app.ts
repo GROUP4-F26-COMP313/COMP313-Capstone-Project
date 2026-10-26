@@ -16,6 +16,7 @@ import { attachQueueSocket } from "./controllers/queue.socket";
 import { createAuthService } from "./services/auth.service";
 import { createCallSessionService } from "./services/callSession.service";
 import { createCallService } from "./services/call.service";
+import { createCallHistoryService } from "./services/callHistory.service";
 import { createCertificateService } from "./services/certificate.service";
 import { createGuidelinesService } from "./services/guidelines.service";
 import { createProfileService } from "./services/profile.service";
@@ -42,9 +43,12 @@ export function createApp(options: CreateAppOptions) {
 }
 
 export function createServer(options: CreateAppOptions) {
-  const { app, sessionService, queueService, matches } = createApplication(options);
+  const { app, sessionService, queueService, matches, callSessionService } = createApplication(options);
   const server = createHttpServer(app);
-  attachQueueSocket(server, sessionService, queueService, createCallService(matches, queueService));
+  const calls = createCallService(matches, queueService);
+  const history = createCallHistoryService(queueService, calls, callSessionService);
+  attachQueueSocket(server, sessionService, queueService, calls);
+  server.once("close", () => history.close());
   return server;
 }
 
@@ -65,7 +69,8 @@ function createApplication({
   const certificate = createCertificateController(createCertificateService(repository));
   const guidelines = createGuidelinesController(createGuidelinesService(repository));
   const queue = createQueueController(queueService);
-  const callSession = createCallSessionController(createCallSessionService(callSessions, repository));
+  const callSessionService = createCallSessionService(callSessions, repository);
+  const callSession = createCallSessionController(callSessionService);
   const requireSession = createRequireSession(sessionService);
 
   app.use(assignRequestId);
@@ -112,5 +117,5 @@ function createApplication({
   app.delete("/match", requireSession, queue.endMatch);
 
   app.use(handleError);
-  return { app, sessionService, queueService, matches };
+  return { app, sessionService, queueService, matches, callSessionService };
 }

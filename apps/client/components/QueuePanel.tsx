@@ -38,13 +38,14 @@ type QueueState =
 interface QueuePanelProps {
   profile: EditableProfile;
   options: { value: string; label: string; code: string; color: string }[];
+  onHistoryUpdated: () => void;
 }
 
 function languageName(tag: string) {
   return LANGUAGES.find(item => item.tag === tag)?.label ?? tag;
 }
 
-export default function QueuePanel({ profile, options }: QueuePanelProps) {
+export default function QueuePanel({ profile, options, onHistoryUpdated }: QueuePanelProps) {
   const socketRef = useRef<Socket | null>(null);
   const joinButtonRef = useRef<HTMLButtonElement>(null);
   const leaveButtonRef = useRef<HTMLButtonElement>(null);
@@ -113,11 +114,13 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
     socket.on("connect", () => {
       setConnectionId(socket.id ?? null);
       void syncQueue();
+      onHistoryUpdated();
     });
     socket.on("queue.state", (state: QueueState) => {
       requestSequence++;
       receive(state);
     });
+    socket.on("call.history.updated", onHistoryUpdated);
     socket.on("disconnect", () => {
       requestSequence++;
       setConnectionId(null);
@@ -135,7 +138,7 @@ export default function QueuePanel({ profile, options }: QueuePanelProps) {
       socket.disconnect();
       socketRef.current = null;
     };
-  }, []);
+  }, [onHistoryUpdated]);
 
   useEffect(() => {
     if (!joinedAt) return;

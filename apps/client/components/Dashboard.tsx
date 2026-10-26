@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import SelectMenu from "@/components/SelectMenu";
 import DashboardIcon from "@/components/DashboardIcon";
 import QueuePanel from "@/components/QueuePanel";
@@ -30,6 +30,8 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
   const [helpOpen, setHelpOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const refreshHistory = useCallback(() => setHistoryVersion(version => version + 1), []);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const displayName = profile.display_name.trim() || profile.username || "Language explorer";
   const firstName = displayName.split(/\s+/)[0];
@@ -110,7 +112,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
           {logoutError && <p className="dashboard-error" role="alert">{logoutError}</p>}
 
           <div className="dashboard-grid">
-            <QueuePanel profile={profile} options={targetOptions} />
+            <QueuePanel profile={profile} options={targetOptions} onHistoryUpdated={refreshHistory} />
 
             <section className="activity-card card" aria-labelledby="activity-title">
               <div className="card-heading">
@@ -126,7 +128,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
               <span className="sample-caption">Your practice activity will appear here.</span>
             </section>
 
-            <RecentConversations />
+            <RecentConversations key={historyVersion} />
 
             <section className="language-time-card card" id="language-stats" aria-labelledby="language-time-title">
               <div className="card-heading"><h2 id="language-time-title">Time by language</h2><span className="period-label">{period}</span></div>
