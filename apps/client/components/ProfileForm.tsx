@@ -184,7 +184,12 @@ export default function ProfileForm({ initialProfile }: ProfileFormProps) {
                 </button>
               </div>
               {saved?.id ? (
-                <CertificateUpload proficientLanguageId={saved.id} languageLabel={label} />
+                <CertificateUpload
+                  key={`${saved.id}:${row.language}`}
+                  proficientLanguageId={saved.id}
+                  language={row.language}
+                  languageLabel={label}
+                />
               ) : null}
             </div>
           );

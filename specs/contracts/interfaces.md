@@ -156,7 +156,7 @@ The body does not include email, password hash, Google subject, weight, miscondu
 
 **Auth:** session, and the language row belongs to the caller. **Implements:** FR-013.
 
-Multipart: `exam` (`ielts_overall`, `celpip_general`, `toefl_ibt_0_120`, `toefl_ibt_1_6`), `scores` JSON, and a `file`. The checkmark stays false until an admin approves.
+Multipart: `exam` (an exam id from `GET /exams`: today `ielts_overall`, `celpip_general`, `toefl_ibt_0_120`, `toefl_ibt_1_6`), `scores` JSON with one entry per score input that exam lists, and a `file`. Scores are checked against the exam's test template. The checkmark stays false until an admin approves.
 
 | Status | Condition |
 |--------|-----------|
@@ -176,6 +176,26 @@ Multipart: `exam` (`ielts_overall`, `celpip_general`, `toefl_ibt_0_120`, `toefl_
 ```json
 { "outcome": "unmapped", "source": "string" }
 ```
+
+### GET /exams
+
+**Auth:** session. **Implements:** FR-013.
+
+Query: optional `language` (`en`, `es`, or `fr`). Returns `{ "exams": [...] }`: the exams a learner can upload a certificate for, built from the CEFR module's test templates. Without `language`, every exam is listed. A language with no templates returns an empty list.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| `id` | string | The `exam` value to send when uploading |
+| `label` | string | Display name, e.g. `IELTS overall` |
+| `language` | string | Language tag the exam certifies |
+| `source` | string | The official chart the mapping follows |
+| `scores` | array | One input per score. Each item has `name` (the key in `scores` JSON), `label`, `min`, `max`, `step`, and `not_assessed` (true when `"NA"` is allowed). |
+
+| Status | Condition |
+|--------|-----------|
+| 200 | Exams returned. `exams` may be empty. |
+| 401 | Missing or expired session. |
+| 422 | `language` is not `en`, `es`, or `fr`. Error code `VALIDATION_ERROR`. |
 
 ### POST /guidelines/accept
 
@@ -330,7 +350,7 @@ Non-admins receive 403 `NOT_ADMIN`.
 
 ### ICefrModule
 
-**Purpose:** Map an exam payload to a proposed CEFR result. Adding an exam is a new mapper registered by exam id. Callers do not change.
+**Purpose:** Map an exam payload to a proposed CEFR result. Each exam is a test template in the module: its score inputs and scale, score ranges with their CEFR levels, and its source. One mapper reads every template, and certificate validation checks scores against the same template. Adding an exam is adding a template. Callers do not change.
 **Implements:** FR-013.
 
 ```typescript

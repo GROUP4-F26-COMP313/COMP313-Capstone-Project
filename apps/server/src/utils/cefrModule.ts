@@ -85,10 +85,11 @@ interface TemplateBase {
   ranges: ScoreRange[];
 }
 
-// One overall score, stored under `field`.
+// One overall score, stored under `field` and shown as `fieldLabel`.
 export interface OverallTemplate extends TemplateBase {
   scoring: "overall";
   field: "overall" | "band" | "total";
+  fieldLabel: string;
 }
 
 // One score per skill, each on the same scale. "NA" means not assessed.
@@ -109,6 +110,7 @@ export const TEST_TEMPLATES: Partial<Record<ExamId, TestTemplate>> = {
     source: "https://ielts.org/organisations/ielts-for-organisations/compare-ielts/ielts-and-the-cefr",
     scoring: "overall",
     field: "overall",
+    fieldLabel: "Overall band",
     scale: { min: 0, max: 9, step: 0.5 },
     ranges: [
       { min: 8.5, max: 9, levels: ["C2"] },
@@ -140,6 +142,7 @@ export const TEST_TEMPLATES: Partial<Record<ExamId, TestTemplate>> = {
     source: "https://www.eu.ets.org/toefl/institutions/ibt/compare-scores.html",
     scoring: "overall",
     field: "total",
+    fieldLabel: "Total",
     scale: { min: 0, max: 120, step: 1 },
     ranges: [
       { min: 114, max: 120, levels: ["C2"] },
@@ -155,6 +158,7 @@ export const TEST_TEMPLATES: Partial<Record<ExamId, TestTemplate>> = {
     source: "ETS band scale, January 2026",
     scoring: "overall",
     field: "band",
+    fieldLabel: "Band",
     scale: { min: 1, max: 6, step: 0.5 },
     ranges: [
       { min: 6, max: 6, levels: ["C2"] },
@@ -166,6 +170,43 @@ export const TEST_TEMPLATES: Partial<Record<ExamId, TestTemplate>> = {
     ],
   },
 };
+
+// What the certificate upload form needs to offer an exam: its label and one
+// input per score, with the scale the score must sit on (GET /exams).
+export interface ExamDescription {
+  id: ExamId;
+  label: string;
+  language: LanguageTag;
+  source: string;
+  scores: {
+    name: string;
+    label: string;
+    min: number;
+    max: number;
+    step: number;
+    not_assessed: boolean;
+  }[];
+}
+
+export function examsFor(language?: LanguageTag): ExamDescription[] {
+  return Object.values(TEST_TEMPLATES)
+    .filter((template) => !language || template.language === language)
+    .map((template) => ({
+      id: template.exam,
+      label: template.label,
+      language: template.language,
+      source: template.source,
+      scores:
+        template.scoring === "overall"
+          ? [{ name: template.field, label: template.fieldLabel, ...template.scale, not_assessed: false }]
+          : SKILLS.map((skill) => ({
+              name: skill,
+              label: skill.charAt(0).toUpperCase() + skill.slice(1),
+              ...template.scale,
+              not_assessed: true,
+            })),
+    }));
+}
 
 export function translate(exam: ExamId, scores: unknown): ModuleResult {
   // TEF and TCF Canada are not templates yet; their mapping is unchanged.
