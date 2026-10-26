@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
-import { IELTS_SOURCE } from "../src/utils/cefrModule";
 import { createApp } from "../src/app";
 import { createMemoryRepository, type MemoryRepository } from "../src/repositories/memory";
 import { COOKIE_NAME, cookieValue } from "../src/utils/sessionCookie";
 
 const SECRET = "test-session-secret";
+const IELTS_SOURCE =
+  "https://ielts.org/organisations/ielts-for-organisations/compare-ielts/ielts-and-the-cefr";
 const FILE_TEXT = "fake-certificate";
 
 function listen(repository: MemoryRepository) {

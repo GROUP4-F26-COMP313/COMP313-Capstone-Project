@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  CELPIP_SOURCE,
-  IELTS_SOURCE,
-  TOEFL_BAND_SOURCE,
-  TOEFL_TOTAL_SOURCE,
-  translate,
-} from "../src/utils/cefrModule";
+import { translate } from "../src/utils/cefrModule";
 
-// Locks in what the CEFR module proposes today for every exam and score
-// boundary, so the registry refactor can be checked against it.
+// Locks in what the CEFR module proposes for every exam and score boundary.
+// Sources are written out so a wrong chart link in a template fails here.
+
+const IELTS_SOURCE =
+  "https://ielts.org/organisations/ielts-for-organisations/compare-ielts/ielts-and-the-cefr";
+const CELPIP_SOURCE = "https://www.celpip.ca/test-format-scoring/";
+const TOEFL_TOTAL_SOURCE = "https://www.eu.ets.org/toefl/institutions/ibt/compare-scores.html";
+const TOEFL_BAND_SOURCE = "ETS band scale, January 2026";
 
 const proposed = (cefr: string, source: string) => ({ outcome: "proposed", cefr, source });
 const borderline = (choices: string[], source: string) => ({ outcome: "borderline", choices, source });
