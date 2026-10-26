@@ -134,7 +134,7 @@ With dependencies installed, the database migrated, and local environment files 
 
 The dashboard reads the current account from `/api/profile`. The practice checkboxes contain the account's saved target languages, initially all checked. Choose one or more for each queue attempt. With no saved targets, the selector shows N/A and links to the profile editor.
 
-Speaking time, language statistics, and conversation history show N/A because those records are not available yet. Icebreaker prompts are static conversation suggestions.
+Speaking time and language statistics show N/A because those records are not available yet. Recent conversations and /history use saved call sessions. Ended calls are recorded for both participants, including attempts that did not connect, and the dashboard refreshes after the record is saved. Icebreaker prompts are static conversation suggestions.
 
 ## Waiting queue
 

@@ -131,6 +131,7 @@ export function createQueueService(repository: QueueRepository, matches: MatchRe
       if (!added) throw new ApplicationError("BUSY", "You are already in the queue.");
       const createdMatches = matchmaking.match();
       for (const match of createdMatches) {
+        events.emit("matched", match);
         for (const participant of match.participants) {
           notify(participant.user_id);
           const state = getState(participant.user_id);

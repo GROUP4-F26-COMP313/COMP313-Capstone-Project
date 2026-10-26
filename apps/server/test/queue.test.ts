@@ -427,7 +427,7 @@ test("the oldest compatible person wins and concurrent arrivals cannot reserve t
   }), 409, "BUSY");
 });
 
-test("only matched partners can read the card and only the owning tab can end a match", async (t) => {
+test("only matched or past call partners can read the card and only the owning tab can end a match", async (t) => {
   const f = await fixture(t);
   const outsider = await f.user("Outsider");
   const { ada, bea, first } = await f.pair();
@@ -438,10 +438,13 @@ test("only matched partners can read the card and only the owning tab can end a 
   await error(await f.request("DELETE", ada.cookie, { connection_id: otherTab.id }, "/match"), 403, "MATCH_OWNER_REQUIRED");
   otherTab.disconnect();
   assert.equal((await f.state(ada.cookie)).status, "matched");
+  const historySaved = event(first, "call.history.updated");
   assert.equal((await f.request("DELETE", ada.cookie, { connection_id: first.id }, "/match")).status, 204);
+  await historySaved;
   assert.deepEqual(await f.state(ada.cookie), { status: "idle", entry: null });
   assert.deepEqual(await f.state(bea.cookie), { status: "idle", entry: null });
-  await error(await f.request("GET", ada.cookie, undefined, path), 403, "NOT_A_MATCH");
+  assert.equal((await f.request("GET", ada.cookie, undefined, path)).status, 200);
+  await error(await f.request("GET", outsider.cookie, undefined, path), 403, "NOT_A_MATCH");
   assert.equal((await f.request("DELETE", ada.cookie, { connection_id: first.id }, "/match")).status, 204);
 });
 
@@ -451,13 +454,15 @@ test("owning socket disconnect and logout release both matched users", async (t)
       const f = await fixture(t);
       const { ada, bea, first, second } = await f.pair();
       const partnerIdle = event(second, "queue.state");
+      const historySaved = event(second, "call.history.updated");
       if (action === "disconnect") first.disconnect();
       else assert.equal((await f.request("POST", ada.cookie, undefined, "/session/logout")).status, 204);
       assert.deepEqual(await partnerIdle, { status: "idle", entry: null });
       assert.deepEqual(await f.state(bea.cookie), { status: "idle", entry: null });
       const freshCookie = signSession(ada.id, null, SECRET, Date.now() + 1);
       assert.deepEqual(await f.state(freshCookie), { status: "idle", entry: null });
-      await error(await f.request("GET", bea.cookie, undefined, "/partners/Ada/profile"), 403, "NOT_A_MATCH");
+      await historySaved;
+      assert.equal((await f.request("GET", bea.cookie, undefined, "/partners/Ada/profile")).status, 200);
     });
   }
 });
