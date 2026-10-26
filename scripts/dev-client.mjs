@@ -61,9 +61,8 @@ async function start() {
   console.log("\nHolaThere local HTTPS (served directly by Next.js)");
   console.log("Local: https://localhost:3000");
   for (const address of addresses) console.log("Wi-Fi / LAN: https://" + address + ":3000");
-  console.log(certificates.created ? "Created this computer's local certificate authority." : "Reusing this computer's local certificate authority.");
-  console.log("One-time certificate setup: https://localhost:3000/local-dev (use the LAN address on other devices).");
-  console.log("Every testing device must trust this local CA before camera/microphone access works.");
+  console.log("For local testing, accept the browser certificate warning: Advanced / Show Details, then Proceed / Visit Website.");
+  console.log("Then allow camera and microphone access when prompted.");
   console.log("Use HTTPS on both devices. Restart npm run dev if this computer's Wi-Fi IP changes.\n");
   const child = spawn(process.execPath, [
     path.join(root, "node_modules/next/dist/bin/next"), "dev", "--hostname", "0.0.0.0", "--port", "3000",

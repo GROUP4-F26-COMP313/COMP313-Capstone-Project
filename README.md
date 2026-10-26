@@ -69,9 +69,9 @@ npm run dev
 
 The project's `scripts/dev-client.mjs` prepares the development certificates using the JavaScript `mkcert` npm dependency, then starts Next.js with its built-in HTTPS support. No separate proxy, external certificate program, or demo folder is needed. Certificates and private keys stay in the gitignored `.local-https` directory.
 
-Before testing calls, open https://localhost:3000/local-dev and follow the certificate trust instructions once on each device. Browsers require trusted HTTPS for camera and microphone access over Wi-Fi.
+For local testing, open the printed HTTPS address and accept the browser certificate warning: **Advanced / Show Details > Proceed / Visit Website**. Then allow camera and microphone access when prompted. Chrome has been verified with this click-through flow; browser policies and warning labels can vary.
 
-`npm run dev:server` and `npm run dev:client` start one workspace each. HTTPS preparation runs only for development. Production build/start commands keep the deployed HTTPS proxy setup; `/local-dev` returns 404 outside development.
+`npm run dev:server` and `npm run dev:client` start one workspace each. HTTPS preparation runs only for development. Production build/start commands keep the deployed HTTPS proxy setup.
 
 ## Tests
 
@@ -161,12 +161,14 @@ Run backend tests with `npm test -w @holathere/server`. With the local app runni
 ## Local network testing
 
 1. Run `npm run dev` on the computer hosting the app. Next.js serves HTTPS on port 3000 and the terminal prints its current LAN addresses.
-2. Connect the other device to the same Wi-Fi and open `https://<this-computer-LAN-IP>:3000/local-dev`.
-3. Follow that page's instructions to trust this computer's development CA once on each device. It provides a CA certificate and an iPhone configuration profile. On iPhone, install the profile in **Settings > General > VPN & Device Management**, then enable full trust under **Settings > General > About > Certificate Trust Settings**. A browser certificate warning can appear before this initial setup.
-4. Reopen the HTTPS address, allow camera and microphone access, and sign in with two different accounts. Save complementary spoken and target languages, then join the queue on both devices.
+2. Connect the other device to the same Wi-Fi and open `https://<this-computer-LAN-IP>:3000`.
+3. Accept the browser's local certificate warning: **Advanced / Show Details > Proceed / Visit Website**.
+4. Allow camera and microphone access, and sign in with two different accounts. Save complementary spoken and target languages, then join the queue on both devices.
+
+Chrome has been tested using the browser's normal warning and Proceed button, with camera and microphone access enabled afterward. Other devices and browser versions still need their own call check.
 
 The computer's firewall must allow incoming connections to port 3000, and the Wi-Fi must allow devices to communicate with each other. Other devices use the same-origin /api proxy and do not need to connect to port 4000.
 
-The local CA remains stable across restarts. If the computer's IP changes after switching Wi-Fi, restart `npm run dev`; it updates the server certificate while retaining the trusted CA. Each teammate's computer creates its own local CA, so devices need to trust that computer when testing against it. The deployed app uses its existing public HTTPS certificate.
+Development certificates are generated automatically and reused across restarts. If this computer's IP changes, restart `npm run dev` to update the certificate for the new address. The deployed app uses its existing public HTTPS certificate.
 
 Run `npm run test:dev` to check certificate generation, reuse, IP changes, and the production startup guard.
