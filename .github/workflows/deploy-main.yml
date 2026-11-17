@@ -28,7 +28,7 @@ jobs:
           package-manager-cache: false
       - name: Check deployment scripts
         run: |
-          bash -n scripts/deploy/lightsail.sh scripts/deploy/build-client.sh
+          bash -n scripts/deploy/lightsail.sh scripts/deploy/build-client.sh scripts/deploy/entrypoint.sh scripts/deploy/install-key.sh
           python3 -m unittest discover -s scripts/deploy/tests -p 'test_*.py' -v
       - run: npm ci
       - run: npm run typecheck --workspace=@holathere/server
@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 45
     env:
       DEPLOY_HOST: 184.193.82.193
-      DEPLOY_USER: ubuntu
+      DEPLOY_USER: holathere-deploy
       DEPLOY_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -63,13 +63,11 @@ jobs:
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/holathere-$DEPLOY_SHA.tar.gz"
-          remote_archive="/tmp/holathere-$DEPLOY_SHA.tar.gz"
           git archive --format=tar.gz --output="$archive" "$DEPLOY_SHA"
           digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
           ssh_options=(-i "$HOME/.ssh/holathere" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
-          scp "${ssh_options[@]}" "$archive" "$DEPLOY_USER@$DEPLOY_HOST:$remote_archive"
           ssh "${ssh_options[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
-            bash -s -- "$DEPLOY_SHA" "$remote_archive" "$digest" < scripts/deploy/lightsail.sh
+            "deploy $DEPLOY_SHA $digest" < "$archive"
       - name: Check public HTTPS
         run: |
           curl --fail --silent --show-error --retry 3 --retry-delay 5 \

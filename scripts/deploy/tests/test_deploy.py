@@ -31,6 +31,7 @@ class DeploymentTests(unittest.TestCase):
         self.app_root = self.root / 'owned-app'
         (self.app_root / 'app/apps/server').mkdir(parents=True)
         (self.app_root / 'app/apps/client').mkdir(parents=True)
+        (self.app_root / 'ci-incoming').mkdir()
         (self.app_root / 'app/REVISION').write_text('old-release')
         (self.app_root / 'app/.env').write_text('SESSION_SECRET=synthetic-test-value\n')
         self.bin = self.root / 'bin'
@@ -55,6 +56,7 @@ class DeploymentTests(unittest.TestCase):
         ''')
         self.mock('flock', 'exit 0')
         self.mock('sleep', 'exit 0')
+        self.mock('id', 'echo 0')
         self.mock('systemctl', '''
           echo "systemctl $*" >> "$TEST_TRACE"
           case "$1" in
@@ -86,8 +88,8 @@ class DeploymentTests(unittest.TestCase):
         }
         self.make_archive(files)
         source = (PROJECT / 'scripts/deploy/lightsail.sh').read_text()
-        source = source.replace('/tmp/holathere-', shell_path(self.root) + '/holathere-')
         source = source.replace('/opt/holathere', shell_path(self.app_root))
+        source = source.replace('export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin', 'export PATH="$TEST_BIN:$PATH"')
         self.assertNotIn('/opt/holathere', source)
         self.assertIn('readonly deploy_root=' + shell_path(self.app_root) + '\n', source)
         self.script = self.root / 'deploy.sh'
@@ -108,7 +110,8 @@ class DeploymentTests(unittest.TestCase):
     def deploy(self, stage='', sha=SHA, digest=None):
         self.env['FAIL_STAGE'] = stage
         digest = digest or hashlib.sha256(self.archive.read_bytes()).hexdigest()
-        return subprocess.run([BASH, shell_path(self.script), sha, shell_path(self.archive), digest], env=self.env, capture_output=True, text=True, timeout=30)
+        with self.archive.open('rb') as archive:
+            return subprocess.run([BASH, shell_path(self.script), sha, digest], stdin=archive, env=self.env, capture_output=True, text=True, timeout=30)
 
     def events(self):
         return self.trace.read_text() if self.trace.exists() else ''
@@ -148,6 +151,33 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotEqual(self.deploy(sha='invalid').returncode, 0)
         self.assertNotEqual(self.deploy(digest='0' * 64).returncode, 0)
         self.assertEqual(self.events(), '')
+
+    def test_access_check_reads_layout_without_deploying(self):
+        result = subprocess.run([BASH, shell_path(self.script), '--check'], env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('deployment access is ready', result.stdout)
+        self.assertFalse((self.app_root / 'releases').exists())
+        self.assertNotIn('npm', self.events())
+
+    def test_entrypoint_rejects_shell_sftp_and_command_injection(self):
+        source = (PROJECT / 'scripts/deploy/entrypoint.sh').read_text()
+        entrypoint = self.root / 'entrypoint.sh'
+        entrypoint.write_text(source)
+        for command in ['', 'bash', 'sudo -l', 'internal-sftp', 'deploy ' + SHA + ' ' + 'b' * 64 + ';id', 'deploy ../escape ' + 'b' * 64]:
+            result = subprocess.run([BASH, shell_path(entrypoint)], env=dict(self.env, SSH_ORIGINAL_COMMAND=command), capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 126, command)
+
+    def test_entrypoint_only_forwards_validated_deployment_arguments(self):
+        # Use a recorder in place of sudo; no privileged command runs in tests.
+        self.mock('record-command', 'printf "%s\\n" "$@" > "$TEST_TRACE"')
+        source = (PROJECT / 'scripts/deploy/entrypoint.sh').read_text()
+        source = source.replace('/usr/bin/sudo', shell_path(self.bin / 'record-command'))
+        entrypoint = self.root / 'entrypoint.sh'
+        entrypoint.write_text(source)
+        for command, expected in [('check', ['--check']), ('deploy ' + SHA + ' ' + 'b' * 64, [SHA, 'b' * 64])]:
+            result = subprocess.run([BASH, shell_path(entrypoint)], env=dict(self.env, SSH_ORIGINAL_COMMAND=command), capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.events().splitlines(), ['-n', '/usr/local/libexec/holathere/deploy-release'] + expected)
 
     def test_bundled_environment_is_refused_before_installation(self):
         self.make_archive({'.env': b'forbidden synthetic environment'})
