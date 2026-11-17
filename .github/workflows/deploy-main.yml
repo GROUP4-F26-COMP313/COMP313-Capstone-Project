@@ -1,0 +1,77 @@
+name: Validate and deploy main
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: holathere-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24.22.1
+          package-manager-cache: false
+      - name: Check deployment scripts
+        run: |
+          bash -n scripts/deploy/lightsail.sh scripts/deploy/build-client.sh
+          python3 -m unittest discover -s scripts/deploy/tests -p 'test_*.py' -v
+      - run: npm ci
+      - run: npm run typecheck --workspace=@holathere/server
+      - run: npm test --workspace=@holathere/server
+      - name: Build the production client
+        run: bash scripts/deploy/build-client.sh
+
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      DEPLOY_HOST: 184.193.82.193
+      DEPLOY_USER: ubuntu
+      DEPLOY_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Configure deployment SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HOLATHERE_DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_PRIVATE_KEY" || { echo '::error::Configure the HOLATHERE_DEPLOY_SSH_KEY repository secret before deploying.'; exit 1; }
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$HOME/.ssh/holathere"
+          cp scripts/deploy/known_hosts "$HOME/.ssh/known_hosts"
+      - name: Send and deploy the exact main commit
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/holathere-$DEPLOY_SHA.tar.gz"
+          remote_archive="/tmp/holathere-$DEPLOY_SHA.tar.gz"
+          git archive --format=tar.gz --output="$archive" "$DEPLOY_SHA"
+          digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+          ssh_options=(-i "$HOME/.ssh/holathere" -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+          scp "${ssh_options[@]}" "$archive" "$DEPLOY_USER@$DEPLOY_HOST:$remote_archive"
+          ssh "${ssh_options[@]}" "$DEPLOY_USER@$DEPLOY_HOST" \
+            bash -s -- "$DEPLOY_SHA" "$remote_archive" "$digest" < scripts/deploy/lightsail.sh
+      - name: Check public HTTPS
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-delay 5 \
+            --connect-timeout 15 --max-time 30 --output /dev/null \
+            --write-out 'Deployed public HTTPS: %{http_code}\n' "https://$DEPLOY_HOST/"
