@@ -172,3 +172,13 @@ The computer's firewall must allow incoming connections to port 3000, and the Wi
 Development certificates are generated automatically and reused across restarts. If this computer's IP changes, restart `npm run dev` to update the certificate for the new address. The deployed app uses its existing public HTTPS certificate.
 
 Run `npm run test:dev` to check certificate generation, reuse, IP changes, and the production startup guard.
+
+## Rolling recording buffer
+
+The local recording feature keeps a compressed rolling minute of both cameras, both voices, and the shared screen when present. In current desktop Chrome/Edge, **Report** in the call header freezes the preceding minute and pauses recording while its confirmation dialog is open. The dialog has a recording disclosure and **Report user** button; successful saving shows a toast. Closing it starts a fresh buffer. Evidence saving requires the recording settings in the root `.env`; the UI exposes no preview/download or storage details. This control saves evidence only; the report and admin workflows remain separate.
+
+See [recording setup, API contracts, limits, and integration boundaries](docs/recording-buffer.md) and [verification results](docs/recording-verification.md). The optional S3 bucket uses seven-day lifecycle expiration; playback access is also checked against expiry by the API.
+
+`npm run test:server` runs the backend suite. `npm run test:coverage` generates its coverage summary and `coverage/server.lcov` using Node's built-in coverage support. The real two-browser recording checks are `npx playwright test e2e/recording.spec.ts --workers=1`, with the development app already running.
+
+The root `PORT` setting belongs to the API. The HTTPS development client stays on port 3000, including after Next.js configuration reloads.
