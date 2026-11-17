@@ -10,7 +10,9 @@ const envFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../.
 try {
   const parsed = parseEnv(readFileSync(envFile, "utf8"));
   for (const [key, value] of Object.entries(parsed)) {
-    process.env[key] = value;
+    // PORT belongs to the API. Do not move the HTTPS client to port 4000
+    // when Next restarts after a configuration change.
+    if (key !== "PORT") process.env[key] = value;
   }
 } catch (error) {
   if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -36,6 +38,7 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     agentFeedback: true,
+    proxyClientMaxBodySize: 13 * 1024 * 1024,
   },
   cacheComponents: true,
   partialPrefetching: true,

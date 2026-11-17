@@ -1,4 +1,6 @@
 import { createServer } from "./app";
+import { createPostgresRecordingRepository } from "./repositories/recording.repository";
+import { createS3RecordingStorage } from "./services/recordingStorage";
 import { createPool } from "./db/pool";
 import { verifyGoogleIdToken } from "./utils/googleVerify";
 import { createPostgresRepository } from "./repositories/postgres";
@@ -15,11 +17,18 @@ if (!sessionSecret || !googleClientId || !databaseUrl) {
 }
 
 const pool = createPool(databaseUrl);
+const recordingBucket = process.env.RECORDING_S3_BUCKET;
+const recordingRegion = process.env.RECORDING_AWS_REGION || "us-east-1";
 const server = createServer({
   repository: createPostgresRepository(pool),
   verifyIdToken: (credential) => verifyGoogleIdToken(credential, googleClientId),
   sessionSecret,
   callSessions: createPostgresCallSessionRepository(pool),
+  recording: {
+    repository: createPostgresRecordingRepository(pool),
+    storage: recordingBucket ? createS3RecordingStorage(recordingBucket, recordingRegion) : undefined,
+    allowDevelopmentUploads: process.env.NODE_ENV !== "production" && process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
+  },
 });
 
 server.listen(port, () => {

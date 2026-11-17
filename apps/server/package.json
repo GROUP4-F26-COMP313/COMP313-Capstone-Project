@@ -12,8 +12,11 @@
     "seed": "node --env-file=../../.env --import tsx src/db/seed.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1170.0",
+    "@aws-sdk/s3-request-presigner": "3.1170.0",
     "express": "^4.22.3",
     "google-auth-library": "9.15.1",
+    "mediabunny": "1.66.0",
     "pg": "8.16.3",
     "socket.io": "4.8.4"
   },
