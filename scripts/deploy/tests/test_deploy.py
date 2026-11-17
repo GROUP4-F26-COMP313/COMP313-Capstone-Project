@@ -86,9 +86,10 @@ class DeploymentTests(unittest.TestCase):
         }
         self.make_archive(files)
         source = (PROJECT / 'scripts/deploy/lightsail.sh').read_text()
-        source = source.replace('/opt/holathere', shell_path(self.app_root))
         source = source.replace('/tmp/holathere-', shell_path(self.root) + '/holathere-')
+        source = source.replace('/opt/holathere', shell_path(self.app_root))
         self.assertNotIn('/opt/holathere', source)
+        self.assertIn('readonly deploy_root=' + shell_path(self.app_root) + '\n', source)
         self.script = self.root / 'deploy.sh'
         self.script.write_text(source)
 
