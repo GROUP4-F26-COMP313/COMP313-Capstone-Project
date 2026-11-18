@@ -154,6 +154,10 @@ HTTP: `GET /queue` reads idle, waiting, or matched state; `POST /queue` joins wi
 
 Run backend tests with `npm test -w @holathere/server`. With the local app running, run browser tests with `npm test` from the repository root.
 
+## Automatic deployment
+
+GitHub Actions validates PRs and updates the existing Lightsail app after a push or merge to `main`. It preserves the server environment and database, takes a database backup, and restores the previous app if local health checks fail. The repository secret `HOLATHERE_DEPLOY_SSH_KEY` must be configured before deployment is enabled. See [automatic deployment setup and recovery](docs/automatic-deployment.md).
+
 ## AI assistants
 
 [docs/ai-agent-guide.md](docs/ai-agent-guide.md) is how to use Copilot or Claude on this repository. While `specs/specs.md` says Draft, that guide stays on questions.
