@@ -78,6 +78,10 @@
 .call-return.is-secondary { background: #333e31; border-color: #59694c; color: #dce5d1; }
 .call-return:disabled { opacity: .5; cursor: default; }
 .call-ended .call-requeue-error { margin: 0; color: #ecc4b1; font-size: 12px; }
+.call-feedback h1 { font-size: clamp(32px, 5vw, 52px); max-width: 14em; }
+.call-feedback-partner { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0; }
+.call-feedback-partner strong { font-family: Georgia, serif; font-size: 22px; font-weight: 400; color: #e7eedc; }
+.call-feedback-partner span { color: #99ab88; font-size: 12px; }
 .share-picker { box-sizing: border-box; width: min(560px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); margin: auto; padding: 28px; overflow: auto; border: 1px solid #d2dac3; border-radius: 25px; background: #f6f5e9; color: #34412e; font-family: var(--font-geist-sans), "Segoe UI", sans-serif; box-shadow: 0 30px 110px #10201460; animation: share-picker-arrive .35s ease both; }
 .share-picker::backdrop { background: #101b12aa; backdrop-filter: blur(7px); }
 .share-picker-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; }

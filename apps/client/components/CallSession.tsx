@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
+import { feedbackForEndedCall, type EndedCall } from "@/lib/feedbackScreen";
 import { usePeerCall, type ShareSource } from "@/lib/usePeerCall";
 import DashboardIcon from "./DashboardIcon";
+import FeedbackScreen from "./FeedbackScreen";
 import PartnerCard from "./PartnerCard";
 import "./call.css";
 
@@ -87,10 +89,11 @@ function Video({ stream, mirrored = false, label }: { stream: MediaStream | null
   return <><video ref={video} autoPlay playsInline muted className={mirrored ? "is-mirrored" : ""} aria-label={label} />{blocked && <button className="call-play" type="button" onClick={() => { void video.current?.play().then(() => setBlocked(false)).catch(() => {}); }}>Tap to play</button>}</>;
 }
 
-export default function CallSession({ match, socket, displayName, onDismiss, onQueueAgain, queuing, canQueueAgain, queueError }: {
+export default function CallSession({ match, socket, displayName, feedback, onDismiss, onQueueAgain, queuing, canQueueAgain, queueError }: {
   match: { id: string; partner: { display_name: string; username: string } };
   socket: Socket;
   displayName: string;
+  feedback: EndedCall | null;
   onDismiss: () => void;
   onQueueAgain: () => void;
   queuing: boolean;
@@ -173,7 +176,7 @@ export default function CallSession({ match, socket, displayName, onDismiss, onQ
     <div className="call-shell">
       <audio ref={audio} autoPlay aria-label="Partner audio" />
       <header className="call-header"><span className="call-brand">hola<span>there.</span></span><span className="call-private"><DashboardIcon name="shield" size={14} /> Direct peer-to-peer</span><time aria-label="Call duration">{time}</time></header>
-      {call.phase === "ended" ? <main className="call-ended">
+      {call.phase === "ended" ? feedbackForEndedCall(feedback) ? <FeedbackScreen call={feedback} endReason={call.endReason} onDismiss={onDismiss} onQueueAgain={onQueueAgain} queuing={queuing} canQueueAgain={canQueueAgain} queueError={queueError} /> : <main className="call-ended">
         <div className="call-ended-icon"><CallIcon kind="hangup" /></div>
         <span className="call-eyebrow">UNTIL YOUR NEXT HELLO</span>
         <h1 id="call-title">Call ended</h1>

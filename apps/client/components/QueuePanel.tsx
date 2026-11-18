@@ -7,6 +7,7 @@ import DashboardIcon from "@/components/DashboardIcon";
 import MultiSelectMenu from "@/components/MultiSelectMenu";
 import CallSession from "@/components/CallSession";
 import PartnerCard from "@/components/PartnerCard";
+import { feedbackForEndedCall, type EndedCall } from "@/lib/feedbackScreen";
 import { LANGUAGES, type EditableProfile, type ProficientClaim } from "@/lib/languages";
 
 interface QueueEntry {
@@ -55,6 +56,9 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
   const [connectionId, setConnectionId] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueState | null>(null);
   const [call, setCall] = useState<{ match: ActiveMatch; socket: Socket } | null>(null);
+  const [feedback, setFeedback] = useState<EndedCall | null>(null);
+  const callMatchId = useRef<string | null>(null);
+  const feedbackGeneration = useRef(0);
   const [action, setAction] = useState<"join" | "leave-queue" | "leave-match" | null>(null);
   // For the partner pop-up responsible for which profile is open using the partner username via state to do reset it when the match changes
   const [profileFor, setProfileFor] = useState<string | null>(null);
@@ -88,7 +92,26 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
       setQueue(state);
       setError("");
       if (state.status === "matched" && state.match.connection_id === socket.id) {
+        if (callMatchId.current !== state.match.id) {
+          feedbackGeneration.current += 1;
+          setFeedback(null);
+        }
+        callMatchId.current = state.match.id;
         setCall(current => current?.match.id === state.match.id ? current : { match: state.match, socket });
+      }
+    }
+
+    async function openFeedback(matchId: string, sessionId: string) {
+      const generation = feedbackGeneration.current;
+      try {
+        const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { credentials: "include", cache: "no-store" });
+        if (!active || !response.ok || generation !== feedbackGeneration.current || callMatchId.current !== matchId) return;
+        const body = await response.json() as { call?: EndedCall | null };
+        const screen = feedbackForEndedCall(body.call) ? body.call : null;
+        if (!active || !screen || generation !== feedbackGeneration.current || callMatchId.current !== matchId) return;
+        setFeedback(screen);
+      } catch {
+        // No ended call to show. The hang-up screen stays as it is, and nothing is stored.
       }
     }
 
@@ -120,7 +143,12 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
       requestSequence++;
       receive(state);
     });
-    socket.on("call.history.updated", onHistoryUpdated);
+    socket.on("call.history.updated", (payload: { match_id?: unknown; session_id?: unknown }) => {
+      onHistoryUpdated();
+      if (typeof payload?.match_id === "string" && typeof payload.session_id === "string") {
+        void openFeedback(payload.match_id, payload.session_id);
+      }
+    });
     socket.on("disconnect", () => {
       requestSequence++;
       setConnectionId(null);
@@ -177,11 +205,24 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
     return state;
   }
 
+  function leaveCall() {
+    feedbackGeneration.current += 1;
+    callMatchId.current = null;
+    setFeedback(null);
+    setCall(null);
+    void syncRef.current();
+  }
+
   async function queueAgain() {
     if (!call) return;
     const previousMatchId = call.match.id;
     const state = await updateQueue("join");
-    if (state) setCall(current => current?.match.id === previousMatchId ? null : current);
+    if (state) {
+      feedbackGeneration.current += 1;
+      callMatchId.current = null;
+      setFeedback(null);
+      setCall(current => current?.match.id === previousMatchId ? null : current);
+    }
   }
 
   return (
@@ -262,7 +303,7 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
             </dl>
           </div>
           <PartnerCard username={match.partner.username} open={profileFor === match.partner.username} onClose={() => setProfileFor(null)} />
-          {call && <CallSession key={call.match.id} match={call.match} socket={call.socket} displayName={profile.display_name} onDismiss={() => { setCall(null); void syncRef.current(); }} onQueueAgain={() => { void queueAgain(); }} queuing={pending} canQueueAgain={connected && queue?.status === "idle" && languages.length > 0} queueError={error} />}
+          {call && <CallSession key={call.match.id} match={call.match} socket={call.socket} displayName={profile.display_name} feedback={feedback} onDismiss={leaveCall} onQueueAgain={() => { void queueAgain(); }} queuing={pending} canQueueAgain={connected && queue?.status === "idle" && languages.length > 0} queueError={error} />}
           <button ref={leaveMatchButtonRef} className="leave-match-button" onClick={() => void updateQueue("leave-match")} disabled={!ownsMatch || pending || !connected}>{action === "leave-match" ? "Leaving…" : "Leave match"}<DashboardIcon name="close" size={14} /></button>
           <p className="partner-caption">{!ownsMatch ? "Your match is open in another tab. Leave from that tab." : "Your call starts automatically. You can leave at any time."}</p>
         </div>}

@@ -99,6 +99,8 @@ async function fixture(t: TestContext, callSessions: CallSessionRepository = cre
   return { user, connect, request, history, pair, ready };
 }
 
+type HistoryNotice = { match_id: string; session_id: string };
+
 function event<T = unknown>(client: Socket, name: string): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -142,15 +144,24 @@ test("live calls save one shared history row after hang-up and notify only ownin
   }
   assert.deepEqual(await f.history(ada), []);
 
-  const updates = [event(first, "call.history.updated"), event(second, "call.history.updated")];
+  const updates = [event<HistoryNotice>(first, "call.history.updated"), event<HistoryNotice>(second, "call.history.updated")];
   await action(first, "call.hangup", { match_id: matchId });
-  assert.deepEqual(await Promise.all(updates), [{ match_id: matchId }, { match_id: matchId }]);
+  const [adaNotice, beaNotice] = await Promise.all(updates);
+  assert.equal(adaNotice.match_id, matchId);
+  assert.equal(beaNotice.match_id, matchId);
+  assert.equal(adaNotice.session_id, beaNotice.session_id);
   const [forAda, forBea, forOutsider] = await Promise.all([
     f.history(ada), f.history(bea), f.history(outsider),
   ]);
   assert.equal(forAda.length, 1);
   assert.equal(forBea.length, 1);
   assert.equal(forAda[0].id, forBea[0].id);
+  assert.equal(forAda[0].id, adaNotice.session_id);
+  const feedback = await f.request(ada, "GET", `/sessions/${adaNotice.session_id}`);
+  assert.equal(feedback.status, 200);
+  assert.deepEqual((await feedback.json() as { call: { id: string; partner: { display_name: string } } }).call.partner, {
+    display_name: "Bea", native_language: "fr", proficient: [], targets: ["en"],
+  });
   assert.equal(forAda[0].kind, "queue");
   assert.equal(forAda[0].connected, true);
   assert.equal(forAda[0].path, "direct");
@@ -180,14 +191,17 @@ test("leaving immediately after matching waits for session creation before publi
   const f = await fixture(t, callSessions);
   const { ada, bea, first, second, matchId } = await f.pair();
   await started.promise;
-  const updates = [event(first, "call.history.updated"), event(second, "call.history.updated")];
+  const updates = [event<HistoryNotice>(first, "call.history.updated"), event<HistoryNotice>(second, "call.history.updated")];
   assert.equal((await f.request(ada, "DELETE", "/match", { connection_id: first.id })).status, 204);
   assert.deepEqual(await f.history(ada), []);
   release.resolve();
 
-  assert.deepEqual(await Promise.all(updates), [{ match_id: matchId }, { match_id: matchId }]);
+  const [adaNotice, beaNotice] = await Promise.all(updates);
+  assert.equal(adaNotice.match_id, matchId);
+  assert.equal(beaNotice.session_id, adaNotice.session_id);
   const history = await f.history(ada);
   assert.equal(history.length, 1);
+  assert.equal(history[0].id, adaNotice.session_id);
   assert.equal(history[0].connected, false);
   assert.equal(history[0].path, null);
   assert.equal((await f.history(bea))[0].id, history[0].id);
@@ -201,12 +215,15 @@ test("logging out during a call saves history before notifying the remaining par
   await f.ready(first, second, matchId);
   await action(first, "call.connection", { match_id: matchId, connected: true });
   await action(second, "call.connection", { match_id: matchId, connected: true });
-  const updated = event(second, "call.history.updated");
+  const updated = event<HistoryNotice>(second, "call.history.updated");
   const ended = event(second, "call.ended");
   assert.equal((await f.request(ada, "POST", "/session/logout")).status, 204);
   assert.equal((await ended as { match_id: string }).match_id, matchId);
-  assert.deepEqual(await updated, { match_id: matchId });
+  const notice = await updated;
+  assert.equal(notice.match_id, matchId);
+  assert.equal(typeof notice.session_id, "string");
   const history = await f.history(bea);
+  assert.equal(history[0]?.id, notice.session_id);
   assert.equal(history.length, 1);
   assert.equal(history[0].connected, true);
   assert.equal(history[0].path, "direct");
@@ -217,12 +234,15 @@ test("logging out during a call saves history before notifying the remaining par
 test("an explicit owning socket disconnect ends an unfinished call and records it once", async t => {
   const f = await fixture(t);
   const { ada, bea, first, second, matchId } = await f.pair();
-  const updated = event(second, "call.history.updated");
+  const updated = event<HistoryNotice>(second, "call.history.updated");
   first.disconnect();
-  assert.deepEqual(await updated, { match_id: matchId });
+  const notice = await updated;
+  assert.equal(notice.match_id, matchId);
+  assert.equal(typeof notice.session_id, "string");
   const [forAda, forBea] = await Promise.all([f.history(ada), f.history(bea)]);
   assert.equal(forAda.length, 1);
   assert.equal(forBea[0].id, forAda[0].id);
+  assert.equal(forAda[0].id, notice.session_id);
   assert.equal(forAda[0].connected, false);
   assert.equal(forAda[0].path, null);
   second.disconnect();

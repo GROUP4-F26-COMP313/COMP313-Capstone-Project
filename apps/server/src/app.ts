@@ -114,6 +114,7 @@ function createApplication({
   app.post("/queue", requireSession, queue.join);
   app.delete("/queue", requireSession, queue.leave);
   app.get("/sessions", requireSession, callSession.history);
+  app.get("/sessions/:id", requireSession, callSession.feedback);
   app.delete("/match", requireSession, queue.endMatch);
 
   app.use(handleError);
