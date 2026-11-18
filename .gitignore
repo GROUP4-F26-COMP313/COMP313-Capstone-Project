@@ -46,3 +46,4 @@ next-env.d.ts
 
 # Local development CA and HTTPS private keys
 /.local-https/
+/apps/client/node_modules/

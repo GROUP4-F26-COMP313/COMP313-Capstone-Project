@@ -1,0 +1,22 @@
+{
+  "accountId": "985798501475",
+  "profile": "default",
+  "region": "us-east-1",
+  "bucketName": "holathere-recordings-985798501475-20261117-6320be",
+  "arn": "arn:aws:s3:::holathere-recordings-985798501475-20261117-6320be",
+  "deploymentId": "holathere-recordings-20261117-6320be",
+  "authorizedBy": "User explicitly authorized new dedicated recording bucket on 2026-11-17",
+  "status": "configured",
+  "createdAtUtc": "2026-11-17T05:31:59.6539446Z",
+  "configured": [
+    "bucket-created",
+    "ownership-tags",
+    "all-public-access-blocked",
+    "sse-s3-encryption",
+    "seven-day-expiry",
+    "https-only"
+  ],
+  "retentionDays": 7,
+  "versioning": "disabled",
+  "existingApplicationChanged": false
+}

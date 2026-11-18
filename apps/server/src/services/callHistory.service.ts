@@ -3,8 +3,7 @@ import type { CallSessionService } from "./callSession.service";
 import type { CallService } from "./call.service";
 import type { QueueService } from "./queue.service";
 
-export function createCallHistoryService(queue: QueueService, calls: CallService, sessions: CallSessionService) {
-  const records = new Map<string, Promise<string>>();
+export function createCallHistoryService(queue: QueueService, calls: CallService, sessions: CallSessionService, records = new Map<string, Promise<string>>()) {
 
   function report(error: unknown) {
     console.error("Call history recording failed:", error instanceof Error ? error.message : "Unknown error");
