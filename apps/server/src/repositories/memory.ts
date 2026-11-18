@@ -191,6 +191,23 @@ export function createMemoryRepository(): MemoryRepository {
       });
       return bundle(user);
     },
+    async applyWeightDelta(userId, delta) {
+      const user = users.find((row) => row.id === userId);
+      const current = profiles.get(userId);
+      if (!user || !current || !Number.isInteger(delta)) {
+        return null;
+      }
+      const misconduct = current.consecutive_misconduct_reports;
+      profiles.set(userId, {
+        ...current,
+        weight: Math.min(100, Math.max(0, current.weight + delta)),
+      });
+      const saved = bundle(user);
+      if (saved.profile.consecutive_misconduct_reports !== misconduct) {
+        throw new Error("A weight change must not change the misconduct count.");
+      }
+      return saved;
+    },
     async getByUserId(userId) {
       const user = users.find((row) => row.id === userId);
       if (!user) {

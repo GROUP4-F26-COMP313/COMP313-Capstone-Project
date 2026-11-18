@@ -159,8 +159,8 @@ test("live calls save one shared history row after hang-up and notify only ownin
   assert.equal(forAda[0].id, adaNotice.session_id);
   const feedback = await f.request(ada, "GET", `/sessions/${adaNotice.session_id}`);
   assert.equal(feedback.status, 200);
-  assert.deepEqual((await feedback.json() as { call: { id: string; partner: { display_name: string } } }).call.partner, {
-    display_name: "Bea", native_language: "fr", proficient: [], targets: ["en"],
+  assert.deepEqual((await feedback.json() as { call: { id: string; partner: { id: string; display_name: string } } }).call.partner, {
+    id: bea.id, display_name: "Bea", native_language: "fr", proficient: [], targets: ["en"],
   });
   assert.equal(forAda[0].kind, "queue");
   assert.equal(forAda[0].connected, true);

@@ -3,6 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import FeedbackScreen from "./FeedbackScreen";
+import { selectRating, selectTag } from "../lib/feedbackDraft";
 import type { EndedCall } from "../lib/feedbackScreen";
 
 const ended: EndedCall = {
@@ -34,8 +35,27 @@ test("ending a call opens the feedback screen for the other participant", () => 
   assert.match(screen, /Leaving now saves nothing/);
   assert.match(screen, /Conversation duration · 12:34/);
   assert.match(screen, /Native language · English/);
-  assert.doesNotMatch(screen, /<form/i);
   assert.match(screen, /Back to dashboard/);
+});
+
+test("a half-step rating and a tag can be selected, and a note field is absent", () => {
+  const selected = selectTag(selectRating({ rating: null, tags: [] }, 2.5), "good-partner");
+  assert.deepEqual(selected, { rating: 2.5, tags: ["good-partner"] });
+  assert.throws(() => selectTag(selected, "good-partner"), /Repeated tag/);
+  assert.throws(() => selectTag(selected, "not-a-tag"), /Unknown tag/);
+  assert.throws(() => selectRating(selected, 0.2), /steps of 0\.5/);
+
+  const screen = markup(ended);
+  assert.match(screen, /type="radio"[^>]*value="2\.5"|value="2\.5"[^>]*type="radio"/);
+  assert.match(screen, /type="checkbox"[^>]*value="good-partner"|value="good-partner"[^>]*type="checkbox"/);
+  for (const tag of ["mvp", "conversation-starter", "no-show", "inappropriate-behavior"]) {
+    assert.match(screen, new RegExp(`value="${tag}"`));
+  }
+  assert.match(screen, /value="0"/);
+  assert.match(screen, /value="5"/);
+  assert.doesNotMatch(screen, /<textarea/i);
+  assert.doesNotMatch(screen, /name="note"/i);
+  assert.doesNotMatch(screen, /type="text"/i);
 });
 
 test("opening the feedback screen with no ended call does not", () => {

@@ -2,6 +2,7 @@
 // other participant. Leaving the screen does not use this value.
 
 export interface FeedbackPartner {
+  id?: string;
   display_name: string;
   native_language: string | null;
   proficient: string[];

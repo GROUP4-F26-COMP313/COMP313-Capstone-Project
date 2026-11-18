@@ -1,0 +1,152 @@
+import { randomUUID } from "node:crypto";
+import type { Pool } from "pg";
+import { ApplicationError } from "../errors";
+import type { AccountRepository } from "../types";
+
+export interface ReviewRecord {
+  id: string;
+  session_id: string;
+  reviewer_id: string;
+  subject_id: string;
+  rating: number;
+  tags: string[];
+  good_session_bonus: boolean;
+}
+
+export interface NewReview {
+  sessionId: string;
+  reviewerId: string;
+  subjectId: string;
+  rating: number;
+  tags: string[];
+  delta: number;
+  goodSessionBonus: boolean;
+}
+
+export interface ReviewRepository {
+  save(input: NewReview): Promise<ReviewRecord>;
+  find(sessionId: string, reviewerId: string, subjectId: string): Promise<ReviewRecord | null>;
+}
+
+export function createMemoryReviewRepository(accounts: AccountRepository): ReviewRepository {
+  const reviews = new Map<string, ReviewRecord>();
+
+  function key(sessionId: string, reviewerId: string, subjectId: string) {
+    return `${sessionId}\0${reviewerId}\0${subjectId}`;
+  }
+
+  return {
+    async save(input) {
+      const id = key(input.sessionId, input.reviewerId, input.subjectId);
+      if (reviews.has(id)) {
+        throw new ApplicationError("CONFLICT", "A review for this person on this call already exists.");
+      }
+      const review: ReviewRecord = {
+        id: randomUUID(),
+        session_id: input.sessionId,
+        reviewer_id: input.reviewerId,
+        subject_id: input.subjectId,
+        rating: input.rating,
+        tags: [...input.tags],
+        good_session_bonus: input.goodSessionBonus,
+      };
+      reviews.set(id, review);
+      const saved = await accounts.applyWeightDelta(input.subjectId, input.delta);
+      if (!saved) {
+        reviews.delete(id);
+        throw new ApplicationError("USER_NOT_FOUND", "That person does not exist.");
+      }
+      return { ...review, tags: [...review.tags] };
+    },
+    async find(sessionId, reviewerId, subjectId) {
+      const review = reviews.get(key(sessionId, reviewerId, subjectId));
+      return review ? { ...review, tags: [...review.tags] } : null;
+    },
+  };
+}
+
+export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
+  return {
+    async save(input) {
+      const id = randomUUID();
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const locked = await client.query<{ consecutive_misconduct_reports: number }>(
+          `SELECT consecutive_misconduct_reports
+           FROM profiles WHERE user_id = $1 FOR UPDATE`,
+          [input.subjectId],
+        );
+        if (!locked.rows[0]) {
+          throw new ApplicationError("USER_NOT_FOUND", "That person does not exist.");
+        }
+        const misconduct = Number(locked.rows[0].consecutive_misconduct_reports);
+        await client.query(
+          `INSERT INTO reviews (
+             id, session_id, reviewer_id, subject_id, rating, tags, good_session_bonus
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [id, input.sessionId, input.reviewerId, input.subjectId, input.rating, input.tags, input.goodSessionBonus],
+        );
+        const updated = await client.query<{ weight: number; consecutive_misconduct_reports: number }>(
+          `UPDATE profiles
+           SET weight = LEAST(100, GREATEST(0, weight + $2))
+           WHERE user_id = $1
+           RETURNING weight, consecutive_misconduct_reports`,
+          [input.subjectId, input.delta],
+        );
+        if (Number(updated.rows[0]?.consecutive_misconduct_reports) !== misconduct) {
+          throw new Error("A review must not change the misconduct count.");
+        }
+        await client.query("COMMIT");
+        return {
+          id,
+          session_id: input.sessionId,
+          reviewer_id: input.reviewerId,
+          subject_id: input.subjectId,
+          rating: input.rating,
+          tags: [...input.tags],
+          good_session_bonus: input.goodSessionBonus,
+        };
+      } catch (error) {
+        await client.query("ROLLBACK");
+        if (isUniqueViolation(error)) {
+          throw new ApplicationError("CONFLICT", "A review for this person on this call already exists.");
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    async find(sessionId, reviewerId, subjectId) {
+      const result = await pool.query<{
+        id: string;
+        session_id: string;
+        reviewer_id: string;
+        subject_id: string;
+        rating: string;
+        tags: string[];
+        good_session_bonus: boolean;
+      }>(
+        `SELECT id, session_id, reviewer_id, subject_id, rating, tags, good_session_bonus
+         FROM reviews
+         WHERE session_id = $1 AND reviewer_id = $2 AND subject_id = $3`,
+        [sessionId, reviewerId, subjectId],
+      );
+      const row = result.rows[0];
+      if (!row) return null;
+      return {
+        id: row.id,
+        session_id: row.session_id,
+        reviewer_id: row.reviewer_id,
+        subject_id: row.subject_id,
+        rating: Number(row.rating),
+        tags: row.tags,
+        good_session_bonus: row.good_session_bonus,
+      };
+    },
+  };
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "23505";
+}

@@ -58,7 +58,8 @@ function historyEntry({ session, partners }: CallHistoryItem) {
 function feedbackCall({ session, partners }: CallHistoryItem) {
   const entry = historyEntry({ session, partners });
   const partner = entry.partners[0];
-  if (!entry.ended_at || !partner || entry.partners.length !== 1) {
+  const subject = partners[0];
+  if (!entry.ended_at || !partner || !subject || entry.partners.length !== 1) {
     throw new ApplicationError("NOT_FOUND", "That ended call is not available.");
   }
   return {
@@ -69,7 +70,7 @@ function feedbackCall({ session, partners }: CallHistoryItem) {
     duration_seconds: entry.duration_seconds,
     connected: entry.connected,
     path: entry.path,
-    partner,
+    partner: { id: subject.user.id, ...partner },
   };
 }
 

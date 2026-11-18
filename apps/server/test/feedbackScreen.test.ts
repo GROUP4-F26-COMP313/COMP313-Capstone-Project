@@ -86,7 +86,7 @@ test("ending a call opens the feedback screen for the other participant", async 
     duration_seconds: 754,
     connected: false,
     path: null,
-    partner: { display_name: "Ben", native_language: "en", proficient: ["es"], targets: ["fr"] },
+    partner: { id: ben.id, display_name: "Ben", native_language: "en", proficient: ["es"], targets: ["fr"] },
   });
   assert.equal(JSON.stringify(await again.json()), JSON.stringify(body));
   assert.deepEqual(await calls.find(session.id), before);
