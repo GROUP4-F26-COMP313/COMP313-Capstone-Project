@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
+import { feedbackForEndedCall, type EndedCall } from "@/lib/feedbackScreen";
 import { usePeerCall, type ShareSource } from "@/lib/usePeerCall";
 import DashboardIcon from "./DashboardIcon";
+import FeedbackScreen from "./FeedbackScreen";
 import PartnerCard from "./PartnerCard";
 import RecordingEvidence from "./RecordingEvidence";
 import type { RecordingClip } from "@/lib/recording/recorder";
@@ -90,10 +92,11 @@ function Video({ stream, mirrored = false, label }: { stream: MediaStream | null
   return <><video ref={video} autoPlay playsInline muted className={mirrored ? "is-mirrored" : ""} aria-label={label} />{blocked && <button className="call-play" type="button" onClick={() => { void video.current?.play().then(() => setBlocked(false)).catch(() => {}); }}>Tap to play</button>}</>;
 }
 
-export default function CallSession({ match, socket, displayName, onDismiss, onQueueAgain, queuing, canQueueAgain, queueError }: {
+export default function CallSession({ match, socket, displayName, feedback, onDismiss, onQueueAgain, queuing, canQueueAgain, queueError }: {
   match: { id: string; partner: { display_name: string; username: string } };
   socket: Socket;
   displayName: string;
+  feedback: EndedCall | null;
   onDismiss: () => void;
   onQueueAgain: () => void;
   queuing: boolean;
@@ -201,7 +204,7 @@ export default function CallSession({ match, socket, displayName, onDismiss, onQ
       <audio ref={audio} autoPlay aria-label="Partner audio" />
       {reportToast && <div className="call-toast" role="status" aria-live="polite">{reportToast.message}</div>}
       <header className="call-header"><span className="call-brand">hola<span>there.</span></span><span className="call-private"><DashboardIcon name="shield" size={14} /> Direct peer-to-peer</span><time aria-label="Call duration">{time}</time>{process.env.NODE_ENV !== "production" && call.phase !== "ended" && <button type="button" className="call-report" aria-label="Report" title={recording.message || "Report this user"} disabled={!recording.ready || call.phase !== "connected"} onClick={openReport}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 22V3m0 0h13l-3 5 3 5H5" /></svg><span>Report</span></button>}</header>
-      {call.phase === "ended" ? <main className="call-ended">
+      {call.phase === "ended" ? feedbackForEndedCall(feedback) ? <FeedbackScreen call={feedback} endReason={call.endReason} onDismiss={onDismiss} onQueueAgain={onQueueAgain} queuing={queuing} canQueueAgain={canQueueAgain} queueError={queueError} /> : <main className="call-ended">
         <div className="call-ended-icon"><CallIcon kind="hangup" /></div>
         <span className="call-eyebrow">UNTIL YOUR NEXT HELLO</span>
         <h1 id="call-title">Call ended</h1>

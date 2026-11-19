@@ -144,7 +144,7 @@ async function share(page: Page, source = "Entire screen") {
 async function end(page: Page, partner: Page) {
   await page.getByRole("button", { name: "Hang up", exact: true }).click();
   for (const current of [page, partner]) {
-    await expect(current.getByRole("heading", { name: "Call ended", exact: true })).toBeVisible();
+    await expect(current.getByRole("heading", { name: /^How was your time with .+\?$/ })).toBeVisible();
     await expect.poll(() => current.evaluate(() => window.testPeers.every(pc => pc.connectionState === "closed" && pc.getSenders().every(sender => !sender.track || sender.track.readyState === "ended")))).toBe(true);
     await expect.poll(async () => (await (await current.request.get("/api/queue")).json()).status).toBe("idle");
     await current.getByRole("button", { name: "Back to dashboard" }).click();
@@ -281,7 +281,7 @@ test("unrecoverable peer loss shows reconnecting then ends both after 15 seconds
     await f.page.evaluate(() => window.testPeers[0].close());
     await expect(f.page.locator(".call-connection-status")).toContainText("Reconnecting…");
     for (const current of [f.page, f.partner]) {
-      await expect(current.getByRole("heading", { name: "Call ended", exact: true })).toBeVisible({ timeout: 20_000 });
+      await expect(current.getByRole("heading", { name: /^How was your time with .+\?$/ })).toBeVisible({ timeout: 20_000 });
       await expect(current.getByText("Connection lost. Please try again.", { exact: true })).toBeVisible();
       await current.getByRole("button", { name: "Back to dashboard" }).click();
     }
@@ -582,7 +582,7 @@ for (const mobile of [false, true]) {
       const previousMatchId = (await (await f.page.request.get("/api/queue")).json()).match.id;
       await f.page.getByRole("button", { name: "Hang up", exact: true }).click();
       for (const current of [f.page, f.partner]) {
-        await expect(current.getByRole("heading", { name: "Call ended", exact: true })).toBeVisible();
+        await expect(current.getByRole("heading", { name: /^How was your time with .+\?$/ })).toBeVisible();
         await expect(current.locator(".call-ended-actions button")).toHaveCount(2);
         await expect(current.getByRole("button", { name: "Queue again", exact: true })).toBeEnabled();
         expect((await (await current.request.get("/api/queue")).json()).status).toBe("idle");
@@ -605,7 +605,7 @@ for (const mobile of [false, true]) {
       const request = f.page.waitForRequest(request => request.url().endsWith("/api/queue") && request.method() === "POST");
       await f.page.getByRole("button", { name: "Queue again", exact: true }).click();
       expect((await request).postDataJSON().target_languages).toEqual(f.queuedLanguages);
-      await expect(f.page.getByRole("heading", { name: "Call ended", exact: true })).toHaveCount(0);
+      await expect(f.page.getByRole("heading", { name: /^How was your time with .+\?$/ })).toHaveCount(0);
       if (!mobile) {
         await expect.poll(async () => (await (await f.page.request.get("/api/queue")).json()).status).toBe("waiting");
         expect((await (await f.page.request.get("/api/queue")).json()).entry.target_languages).toEqual(f.queuedLanguages);

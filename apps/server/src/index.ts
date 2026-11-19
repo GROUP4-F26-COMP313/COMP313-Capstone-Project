@@ -5,6 +5,7 @@ import { createPool } from "./db/pool";
 import { verifyGoogleIdToken } from "./utils/googleVerify";
 import { createPostgresRepository } from "./repositories/postgres";
 import { createPostgresCallSessionRepository } from "./repositories/callSession.repository";
+import { createPostgresReviewRepository } from "./repositories/review.repository";
 
 const sessionSecret = process.env.SESSION_SECRET;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -24,6 +25,7 @@ const server = createServer({
   verifyIdToken: (credential) => verifyGoogleIdToken(credential, googleClientId),
   sessionSecret,
   callSessions: createPostgresCallSessionRepository(pool),
+  reviews: createPostgresReviewRepository(pool),
   recording: {
     repository: createPostgresRecordingRepository(pool),
     storage: recordingBucket ? createS3RecordingStorage(recordingBucket, recordingRegion) : undefined,

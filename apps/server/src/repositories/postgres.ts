@@ -178,6 +178,19 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
       return repository.getByUserId(userId);
     },
 
+    async applyWeightDelta(userId, delta) {
+      if (!Number.isInteger(delta)) {
+        return null;
+      }
+      await pool.query(
+        `UPDATE profiles
+         SET weight = LEAST(100, GREATEST(0, weight + $2))
+         WHERE user_id = $1`,
+        [userId, delta],
+      );
+      return repository.getByUserId(userId);
+    },
+
     async getByUserId(userId) {
       const userResult = await pool.query<UserRow>(
         `SELECT ${USER_COLUMNS} FROM users WHERE id = $1`,

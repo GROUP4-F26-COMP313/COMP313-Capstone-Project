@@ -116,6 +116,8 @@ export interface AccountRepository {
   ): Promise<CertificateSubmission | null>;
   hasActiveMatch(userId: string, otherUserId: string): Promise<boolean>;
   acceptGuidelines(userId: string, version: number): Promise<AccountRecord | null>;
+  // Adds an integer delta, then clamps. Does not change the misconduct count.
+  applyWeightDelta(userId: string, delta: number): Promise<AccountRecord | null>;
 }
 
 export interface GoogleIdentity {

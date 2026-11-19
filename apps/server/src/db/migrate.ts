@@ -34,6 +34,7 @@ async function migrate(): Promise<void> {
     await applyFile(pool, "007_certificate_review_reason.sql");
     await applyFile(pool, "008_recording_clips.sql");
     await applyFile(pool, "009_recording_clips_remove_media_type.sql");
+    await applyFile(pool, "010_reviews.sql");
   } finally {
     await pool.end();
   }

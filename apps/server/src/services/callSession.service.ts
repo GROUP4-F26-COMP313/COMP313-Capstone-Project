@@ -16,8 +16,8 @@ import type { AccountRecord, AccountRepository } from "../types";
 //   participantLeft when one person's socket drops before the call ends
 //   end            on hang-up or when the last socket closes (FR-008)
 //
-// Nothing here is exposed over HTTP. A browser must not be able to write its
-// own call history.
+// The browser can read one ended call for the feedback screen. It still cannot
+// write its own call history.
 
 // BR-013: early drop-off means a socket duration under 5 seconds.
 export const EARLY_DROPOFF_MS = 5_000;
@@ -61,23 +61,27 @@ export function createCallSessionService(
       return calls.find(sessionId);
     },
 
+    // The call the feedback screen opens. Only an ended call the caller took
+    // part in, and only when there is exactly one other participant. A call
+    // that is missing, still in progress, or not theirs returns null so the
+    // screen does not open. Nothing is stored.
+    async feedback(userId: string, sessionId: string): Promise<CallHistoryItem | null> {
+      const session = await calls.find(sessionId);
+      if (!session?.ended_at || !session.participants.some((row) => row.user_id === userId)) {
+        return null;
+      }
+      const partners = await others(accounts, session, userId);
+      if (partners.length !== 1) return null;
+      return { session, partners };
+    },
+
     // The caller's own ended calls (NFR-013: never another user's history).
     // Calls that never connected are included; the client labels them.
     async history(userId: string): Promise<CallHistoryItem[]> {
       const sessions = await calls.listEndedForUser(userId, HISTORY_LIMIT);
       const items: CallHistoryItem[] = [];
       for (const session of sessions) {
-        const partners: AccountRecord[] = [];
-        for (const row of session.participants) {
-          if (row.user_id === userId) {
-            continue;
-          }
-          const partner = await accounts.getByUserId(row.user_id);
-          if (partner) {
-            partners.push(partner);
-          }
-        }
-        items.push({ session, partners });
+        items.push({ session, partners: await others(accounts, session, userId) });
       }
       return items;
     },
@@ -159,6 +163,20 @@ export function createCallSessionService(
 }
 
 export type CallSessionService = ReturnType<typeof createCallSessionService>;
+
+async function others(
+  accounts: AccountRepository,
+  session: CallSessionRecord,
+  userId: string,
+): Promise<AccountRecord[]> {
+  const partners: AccountRecord[] = [];
+  for (const row of session.participants) {
+    if (row.user_id === userId) continue;
+    const partner = await accounts.getByUserId(row.user_id);
+    if (partner) partners.push(partner);
+  }
+  return partners;
+}
 
 // Whether that participant was still in the call when it ended (FR-009).
 export function stayedUntilEnd(session: CallSessionRecord, userId: string): boolean | null {

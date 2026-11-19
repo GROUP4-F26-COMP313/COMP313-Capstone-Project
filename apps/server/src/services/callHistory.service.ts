@@ -38,7 +38,10 @@ export function createCallHistoryService(queue: QueueService, calls: CallService
       for (const person of match.participants) await sessions.participantLeft(id, person.user_id, at);
       await sessions.end(id, at);
       for (const person of match.participants) {
-        calls.events.emit("send", person.connection_id, "call.history.updated", { match_id: match.id });
+        calls.events.emit("send", person.connection_id, "call.history.updated", {
+        match_id: match.id,
+        session_id: id,
+      });
       }
     }).catch(report);
   }
