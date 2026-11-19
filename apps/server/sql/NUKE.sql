@@ -2,6 +2,7 @@
 
 DROP TABLE IF EXISTS
   reviews,
+  recording_clips,
   certificate_submissions,
   call_participants,
   call_sessions,

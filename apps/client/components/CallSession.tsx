@@ -8,6 +8,9 @@ import { usePeerCall, type ShareSource } from "@/lib/usePeerCall";
 import DashboardIcon from "./DashboardIcon";
 import FeedbackScreen from "./FeedbackScreen";
 import PartnerCard from "./PartnerCard";
+import RecordingEvidence from "./RecordingEvidence";
+import type { RecordingClip } from "@/lib/recording/recorder";
+import { useCallRecording } from "@/lib/recording/useCallRecording";
 import "./call.css";
 
 function CallIcon({ kind, off = false }: { kind: "audio" | "video" | "hangup" | "flip" | "screen" | "window"; off?: boolean }) {
@@ -101,6 +104,30 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
   queueError: string;
 }) {
   const call = usePeerCall(match.id, socket);
+  const recording = useCallRecording(call.phase === "connected" || call.phase === "reconnecting", {
+    local: call.localStream, remote: call.remoteStream,
+    localScreen: call.localScreenStream, remoteScreen: call.remoteScreenStream,
+    localName: displayName, remoteName: match.partner.display_name,
+    localVideoEnabled: call.localMedia.video, remoteVideoEnabled: call.remoteMedia.video,
+    localSharing: Boolean(call.localMedia.sharing), remoteSharing: Boolean(call.remoteMedia.sharing),
+  });
+  const [evidenceCapture, setEvidenceCapture] = useState<Promise<RecordingClip> | null>(null);
+  const [reportToast, setReportToast] = useState<{ message: string; id: number } | null>(null);
+  useEffect(() => {
+    if (!reportToast) return;
+    const timeout = setTimeout(() => setReportToast(null), 6000);
+    return () => clearTimeout(timeout);
+  }, [reportToast]);
+  function openReport() {
+    const capture = recording.capture();
+    // The dialog displays any capture error; attach a handler immediately.
+    void capture.catch(() => {});
+    setEvidenceCapture(capture);
+  }
+  function closeReport() {
+    setEvidenceCapture(null);
+    void recording.resume();
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const fullscreen = call.phase !== "preparing";
   const [sharePickerOpen, setSharePickerOpen] = useState(false);
@@ -175,7 +202,8 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
   return createPortal(<dialog ref={dialog} className="call-screen" aria-labelledby="call-title" onCancel={event => event.preventDefault()}>
     <div className="call-shell">
       <audio ref={audio} autoPlay aria-label="Partner audio" />
-      <header className="call-header"><span className="call-brand">hola<span>there.</span></span><span className="call-private"><DashboardIcon name="shield" size={14} /> Direct peer-to-peer</span><time aria-label="Call duration">{time}</time></header>
+      {reportToast && <div className="call-toast" role="status" aria-live="polite">{reportToast.message}</div>}
+      <header className="call-header"><span className="call-brand">hola<span>there.</span></span><span className="call-private"><DashboardIcon name="shield" size={14} /> Direct peer-to-peer</span><time aria-label="Call duration">{time}</time>{process.env.NODE_ENV !== "production" && call.phase !== "ended" && <button type="button" className="call-report" aria-label="Report" title={recording.message || "Report this user"} disabled={!recording.ready || call.phase !== "connected"} onClick={openReport}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 22V3m0 0h13l-3 5 3 5H5" /></svg><span>Report</span></button>}</header>
       {call.phase === "ended" ? feedbackForEndedCall(feedback) ? <FeedbackScreen call={feedback} endReason={call.endReason} onDismiss={onDismiss} onQueueAgain={onQueueAgain} queuing={queuing} canQueueAgain={canQueueAgain} queueError={queueError} /> : <main className="call-ended">
         <div className="call-ended-icon"><CallIcon kind="hangup" /></div>
         <span className="call-eyebrow">UNTIL YOUR NEXT HELLO</span>
@@ -210,6 +238,11 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
         <footer className="call-footer"><div className="call-footer-copy"><strong>A little conversation. A bigger world.</strong><span>{call.notice || "Just you and your language partner."}</span></div>{controls}{audioBlocked ? <button type="button" className="call-enable-audio" onClick={() => { void audio.current?.play().then(() => setAudioBlocked(false)).catch(() => {}); }}>Tap to hear your partner</button> : <span className="call-mobile-status" role="status">{call.phase === "connected" ? "You’re connected" : call.phase === "reconnecting" ? "Reconnecting…" : "Connecting…"}</span>}</footer>
         {sharePickerOpen && <SharePicker onClose={() => setSharePickerOpen(false)} onSelect={source => { setSharePickerOpen(false); call.shareScreen(source); }} />}
         {audioSettingsOpen && <AudioSettings devices={call.audioDevices} microphoneId={call.microphoneId} speakerId={speakerId} microphoneBusy={call.audioBusy} speakerBusy={speakerBusy} outputSupported={outputSupported} canRequestOutput={outputSupported && canRequestOutput} notice={speakerNotice || call.audioNotice} onMicrophone={call.selectMicrophone} onSpeaker={deviceId => { void selectSpeaker(deviceId); }} onClose={() => setAudioSettingsOpen(false)} />}
+        {recording.message && <p className="recording-warning" role="status">{recording.message}</p>}
+        {evidenceCapture && <RecordingEvidence matchId={match.id} capture={evidenceCapture} onClose={closeReport} onSubmitted={() => {
+          setReportToast({ message: "Report evidence saved.", id: Date.now() });
+          closeReport();
+        }} />}
         <PartnerCard username={match.partner.username} open={profileOpen} onClose={() => setProfileOpen(false)} />
       </>}
     </div>

@@ -13,6 +13,7 @@
 # testing
 /coverage
 /test-results
+/scripts/deploy/tests/__pycache__/
 
 # next.js
 /.next/
@@ -46,3 +47,4 @@ next-env.d.ts
 
 # Local development CA and HTTPS private keys
 /.local-https/
+/apps/client/node_modules/

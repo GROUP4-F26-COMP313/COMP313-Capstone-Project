@@ -14,7 +14,9 @@
     "migrate": "npm run migrate -w @holathere/server",
     "nuke": "npm run nuke -w @holathere/server",
     "seed": "npm run seed -w @holathere/server",
-    "test:dev": "node --test scripts/dev-client.test.mjs"
+    "test:dev": "node --test scripts/dev-client.test.mjs",
+    "test:server": "node scripts/test-server.mjs",
+    "test:coverage": "node scripts/test-server.mjs --coverage"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

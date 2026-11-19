@@ -1,0 +1,13 @@
+import { mkdir, readdir } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('../', import.meta.url));
+const files = (await readdir(new URL('../apps/server/test/', import.meta.url))).filter(name => name.endsWith('.test.ts')).sort().map(name => `apps/server/test/${name}`);
+const coverage = process.argv.includes('--coverage');
+if (coverage) await mkdir(new URL('../coverage/', import.meta.url), { recursive: true });
+const args = ['--import', 'tsx', '--test'];
+if (coverage) args.push('--experimental-test-coverage', '--test-coverage-include=**/apps/server/src/**', '--test-reporter=spec', '--test-reporter=lcov', '--test-reporter-destination=stdout', '--test-reporter-destination=coverage/server.lcov');
+args.push(...files);
+const child = spawn(process.execPath, args, { cwd: root, stdio: 'inherit' });
+child.on('error', error => { console.error(error.message); process.exitCode = 1; });
+child.on('exit', code => { process.exitCode = code ?? 1; });

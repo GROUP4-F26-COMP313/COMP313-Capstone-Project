@@ -1,4 +1,7 @@
 import express from "express";
+import { createRecordingController } from "./controllers/recording.controller";
+import { MAX_RECORDING_BYTES, type RecordingOptions } from "./services/recording.service";
+import { createMemoryRecordingRepository } from "./repositories/recording.repository";
 import { createServer as createHttpServer } from "node:http";
 import { createAuthController } from "./controllers/auth.controller";
 import { createCallSessionController } from "./controllers/callSession.controller";
@@ -43,6 +46,7 @@ interface CreateAppOptions {
   // index.ts passes the Postgres repositories. Tests may omit them.
   callSessions?: CallSessionRepository;
   reviews?: ReviewRepository;
+  recording?: RecordingOptions;
 }
 
 export function createApp(options: CreateAppOptions) {
@@ -50,10 +54,10 @@ export function createApp(options: CreateAppOptions) {
 }
 
 export function createServer(options: CreateAppOptions) {
-  const { app, sessionService, queueService, matches, callSessionService } = createApplication(options);
+  const { app, sessionService, queueService, matches, callSessionService, recordingSessions } = createApplication(options);
   const server = createHttpServer(app);
   const calls = createCallService(matches, queueService);
-  const history = createCallHistoryService(queueService, calls, callSessionService);
+  const history = createCallHistoryService(queueService, calls, callSessionService, recordingSessions);
   attachQueueSocket(server, sessionService, queueService, calls);
   server.once("close", () => history.close());
   return server;
@@ -65,6 +69,7 @@ function createApplication({
   sessionSecret,
   callSessions = createMemoryCallSessionRepository(),
   reviews = createMemoryReviewRepository(repository),
+  recording = { repository: createMemoryRecordingRepository() },
 }: CreateAppOptions) {
   const app = express();
   const authService = createAuthService({ repository, verifyIdToken });
@@ -81,6 +86,8 @@ function createApplication({
   const callSession = createCallSessionController(callSessionService);
   const review = createReviewController(createReviewService(callSessionService, reviews));
   const requireSession = createRequireSession(sessionService);
+  const recordingSessions = new Map<string, Promise<string>>();
+  const evidence = createRecordingController(callSessions, recording, matches, recordingSessions);
 
   app.use(assignRequestId);
   app.use(express.json());
@@ -127,6 +134,9 @@ function createApplication({
   app.post("/calls/:sessionId/reviews", requireSession, review.submit);
   app.delete("/match", requireSession, queue.endMatch);
 
+  app.get("/matches/:matchId/recording-context", requireSession, evidence.context);
+  app.post("/calls/:sessionId/recordings", requireSession, express.raw({ type: "video/webm", limit: MAX_RECORDING_BYTES }), evidence.upload, evidence.uploadError);
+  app.get("/recordings/:id/playback", requireSession, requireAdmin, evidence.playback);
   app.use(handleError);
-  return { app, sessionService, queueService, matches, callSessionService };
+  return { app, sessionService, queueService, matches, callSessionService, recordingSessions };
 }

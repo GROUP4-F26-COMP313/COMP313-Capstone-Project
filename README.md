@@ -42,7 +42,7 @@ npm run migrate
 npm run seed
 ```
 
-`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, `005_call_sessions.sql`, `006_guidelines.sql`, and `007_certificate_review_reason.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert these accounts.
+`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, `005_call_sessions.sql`, `006_guidelines.sql`, `007_certificate_review_reason.sql`, `008_recording_clips.sql`, `009_recording_clips_remove_media_type.sql`, and `010_reviews.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert these accounts.
 
 `npm run seed` applies only `apps/server/sql/seed_demo_accounts.sql`. It is for local initiation. Running it again does not duplicate users. The password for every seeded account is `Sup3r-Secret!`, the same password the Playwright happy-path logins use. Display name is the username. Sign in with the email or the username. Google sign-in does not open the admin account.
 
@@ -154,6 +154,10 @@ HTTP: `GET /queue` reads idle, waiting, or matched state; `POST /queue` joins wi
 
 Run backend tests with `npm test -w @holathere/server`. With the local app running, run browser tests with `npm test` from the repository root.
 
+## Automatic deployment
+
+GitHub Actions validates PRs and updates the existing Lightsail app after a push or merge to `main`. It preserves the server environment and database, takes a database backup, and restores the previous app if local health checks fail. The repository secret `HOLATHERE_DEPLOY_SSH_KEY` must be configured before deployment is enabled. See [automatic deployment setup and recovery](docs/automatic-deployment.md).
+
 ## AI assistants
 
 [docs/ai-agent-guide.md](docs/ai-agent-guide.md) is how to use Copilot or Claude on this repository. While `specs/specs.md` says Draft, that guide stays on questions.
@@ -172,3 +176,13 @@ The computer's firewall must allow incoming connections to port 3000, and the Wi
 Development certificates are generated automatically and reused across restarts. If this computer's IP changes, restart `npm run dev` to update the certificate for the new address. The deployed app uses its existing public HTTPS certificate.
 
 Run `npm run test:dev` to check certificate generation, reuse, IP changes, and the production startup guard.
+
+## Rolling recording buffer
+
+The local recording feature keeps a compressed rolling minute of both cameras, both voices, and the shared screen when present. In current desktop Chrome/Edge, **Report** in the call header freezes the preceding minute and pauses recording while its confirmation dialog is open. The dialog has a recording disclosure and **Report user** button; successful saving shows a toast. Closing it starts a fresh buffer. Evidence saving requires the recording settings in the root `.env`; the UI exposes no preview/download or storage details. This control saves evidence only; the report and admin workflows remain separate.
+
+See [recording setup, API contracts, limits, and integration boundaries](docs/recording-buffer.md) and [verification results](docs/recording-verification.md). The optional S3 bucket uses seven-day lifecycle expiration; playback access is also checked against expiry by the API.
+
+`npm run test:server` runs the backend suite. `npm run test:coverage` generates its coverage summary and `coverage/server.lcov` using Node's built-in coverage support. The real two-browser recording checks are `npx playwright test e2e/recording.spec.ts --workers=1`, with the development app already running.
+
+The root `PORT` setting belongs to the API. The HTTPS development client stays on port 3000, including after Next.js configuration reloads.
