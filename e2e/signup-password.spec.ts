@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { expectProfile, submitSignUp, uniqueAccount } from "./support";
+import { acceptGuidelines, expectProfile, submitSignUp, uniqueAccount } from "./support";
 
 const weakPasswords = [
   {
@@ -21,5 +21,6 @@ for (const variant of weakPasswords) {
     const account = uniqueAccount();
     await submitSignUp(page, account.email, account.username, variant.password);
     await expectProfile(page, account.username);
+    await acceptGuidelines(page);
   });
 }

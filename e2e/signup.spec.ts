@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectProfile, mainAlert, submitSignUp, uniqueAccount } from "./support";
+import { acceptGuidelines, expectProfile, mainAlert, submitSignUp, uniqueAccount } from "./support";
 
 test("existing email and username stay on sign-up and show a duplicate alert", async ({ page }) => {
   await submitSignUp(page, "ada.signup@example.com", "AdaSignup");
@@ -39,4 +39,5 @@ test("a new email and username open the profile", async ({ page }) => {
   const account = uniqueAccount();
   await submitSignUp(page, account.email, account.username);
   await expectProfile(page, account.username);
+  await acceptGuidelines(page);
 });

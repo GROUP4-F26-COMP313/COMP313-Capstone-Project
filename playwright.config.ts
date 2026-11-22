@@ -1,4 +1,7 @@
+import { register } from "tsx/cjs/api";
 import { defineConfig, devices } from "@playwright/test";
+
+register();
 
 // `npm run dev` must already be running.
 const clientURL = process.env.PLAYWRIGHT_BASE_URL || "https://localhost:3000";

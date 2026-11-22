@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expectProfile, submitSignUp, uniqueAccount } from "./support";
+import { acceptGuidelines, expectProfile, submitSignUp, uniqueAccount } from "./support";
 
 async function openBlankProfile(page: Page) {
   const account = uniqueAccount();
   await submitSignUp(page, account.email, account.username);
   await expectProfile(page, account.username);
+  await acceptGuidelines(page);
   await expect(page.getByLabel("Native language")).toHaveValue("");
   return account;
 }

@@ -1,5 +1,5 @@
 import { test } from "@playwright/test";
-import { logIn } from "./support";
+import { acceptGuidelines, logIn } from "./support";
 
 const identifiers = [
   "' OR '1'='1",
@@ -10,5 +10,6 @@ const identifiers = [
 for (const identifier of identifiers) {
   test(`login rejects ${identifier} before calling the server`, async ({ page }) => {
     await logIn(page, identifier, "AdaByName");
+    await acceptGuidelines(page);
   });
 }
