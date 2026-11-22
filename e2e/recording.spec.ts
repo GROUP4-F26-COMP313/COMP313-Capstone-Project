@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { password, uniqueAccount } from './support';
+import { acceptGuidelinesIfNeeded, password, uniqueAccount } from './support';
 
 declare global { interface Window { recordingEncodes: { video: number; audio: number } } }
 
@@ -69,9 +69,8 @@ async function pair(browser: Browser, baseURL: string | undefined, unsupported =
     const signup = await page.request.post('/api/session/signup', { data: { ...account, password } }); expect(signup.ok(), await signup.text()).toBe(true);
     const savedProfile = await page.request.put('/api/profile', { data: { native_language: i ? 'fr' : 'en', proficient: [{ language: i ? 'fr' : 'en', claimed_cefr: 'C2' }], targets: [i ? 'en' : 'fr'], introduction: 'Recording browser verification' } });
     expect(savedProfile.ok(), await savedProfile.text()).toBe(true);
-    const profile = await (await page.request.get('/api/profile')).json();
-    expect((await page.request.post('/api/guidelines/accept', { data: { version: profile.guidelines_version } })).status()).toBe(204);
     await page.goto('/dashboard');
+    await acceptGuidelinesIfNeeded(page);
     await expect(page.getByRole('button', { name: 'Join queue', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: 'Join queue', exact: true }).click();
   }

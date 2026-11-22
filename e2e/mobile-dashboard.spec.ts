@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { password, uniqueAccount } from "./support";
+import { acceptGuidelinesIfNeeded, password, uniqueAccount } from "./support";
 
 test.use({ viewport: { width: 375, height: 900 }, isMobile: true, hasTouch: true });
 
@@ -10,6 +10,7 @@ async function openDashboard(page: Page) {
     native_language: "en", proficient: [{ language: "en", claimed_cefr: "C2" }], targets: ["fr", "es"],
   } })).ok()).toBe(true);
   await page.goto("/dashboard");
+  await acceptGuidelinesIfNeeded(page);
   await expect(page.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
 }
 

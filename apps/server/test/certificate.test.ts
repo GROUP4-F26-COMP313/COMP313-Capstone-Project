@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { createApp } from "../src/app";
 import { createMemoryRepository, type MemoryRepository } from "../src/repositories/memory";
-import { COOKIE_NAME, cookieValue } from "../src/utils/sessionCookie";
+import { COOKIE_NAME, cookieValue, signSession } from "../src/utils/sessionCookie";
 
 const SECRET = "test-session-secret";
 const IELTS_SOURCE =
@@ -314,6 +314,59 @@ test("saving the same proficient language keeps an approved verified flag", asyn
     assert.equal(storedFrench.verified, false);
     assert.equal(storedFrench.verified_cefr, null);
     assert.notEqual(storedFrench.id, spanish.id);
+  } finally {
+    await close();
+  }
+});
+
+test("an administrator approval verifies the language, and a learner cannot review", async () => {
+  const repository = createMemoryRepository();
+  const { baseUrl, close } = await listen(repository);
+  try {
+    const owner = await signedUp(baseUrl, "cert.review@example.com", "CertReview");
+    await saveSpanish(baseUrl, owner.token);
+    const row = (await readProfile(baseUrl, owner.token)).proficient[0];
+    const uploaded = await postCertificate(baseUrl, row.id, owner.token, "ielts_overall", {
+      overall: 8.5,
+    });
+    assert.equal(uploaded.status, 201);
+    const submission = (await uploaded.json()) as { id: string };
+    const reviewPath = `/admin/certificates/${submission.id}/review`;
+
+    const learnerList = await fetch(`${baseUrl}/admin/certificates`, withSession(owner.token, "GET"));
+    assert.equal(learnerList.status, 403);
+    const learnerReview = await fetch(
+      `${baseUrl}${reviewPath}`,
+      withSession(owner.token, "POST", { decision: "approved", cefr: "C1" }),
+    );
+    assert.equal(learnerReview.status, 403);
+    assert.equal((await readProfile(baseUrl, owner.token)).proficient[0].verified, false);
+
+    const admin = repository.seedUser({
+      email: "cert.admin@example.com",
+      username: "CertAdmin",
+      role: "admin",
+      displayName: "CertAdmin",
+    });
+    const adminToken = signSession(admin.id, null, SECRET);
+
+    const approved = await fetch(
+      `${baseUrl}${reviewPath}`,
+      withSession(adminToken, "POST", { decision: "approved", cefr: "C1" }),
+    );
+    assert.equal(approved.status, 200);
+    const approvedBody = (await approved.json()) as { status: string; admin_cefr: string };
+    assert.equal(approvedBody.status, "approved");
+    assert.equal(approvedBody.admin_cefr, "C1");
+    assert.equal((await readProfile(baseUrl, owner.token)).proficient[0].verified, true);
+    const stored = await repository.getByUserId(owner.userId);
+    assert.equal(stored?.profile.proficient.find((item) => item.language === "es")?.verified_cefr, "C1");
+
+    const again = await fetch(
+      `${baseUrl}${reviewPath}`,
+      withSession(adminToken, "POST", { decision: "approved", cefr: "C2" }),
+    );
+    assert.equal(again.status, 409);
   } finally {
     await close();
   }

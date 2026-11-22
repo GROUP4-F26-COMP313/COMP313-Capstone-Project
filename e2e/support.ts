@@ -46,8 +46,23 @@ export async function submitLogin(page: Page, identifier: string, passwordValue:
   await submit.click();
 }
 
+const guidelinesUrl = /\/guidelines(?:\/|$|\?)/;
+const dashboardUrl = /\/dashboard(?:\/|$|\?)/;
+
+export async function acceptGuidelinesIfNeeded(page: Page) {
+  if (!guidelinesUrl.test(page.url()) && !dashboardUrl.test(page.url())) {
+    await page.waitForURL(/\/(?:dashboard|guidelines)(?:\/|$|\?)/);
+  }
+  if (!guidelinesUrl.test(page.url())) return;
+  const accept = page.getByRole("button", { name: "I accept", exact: true });
+  await expect(accept).toBeEnabled();
+  await accept.click();
+  await expect(page).toHaveURL(dashboardUrl);
+}
+
 export async function logIn(page: Page, identifier: string, username: string) {
   await submitLogin(page, identifier);
+  await acceptGuidelinesIfNeeded(page);
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole("button", { name: "Account menu", exact: true })).toBeVisible();
   await expect(page.getByText(username, { exact: true })).toBeVisible();

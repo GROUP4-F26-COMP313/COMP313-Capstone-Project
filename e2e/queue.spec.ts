@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { password, uniqueAccount } from "./support";
+import { acceptGuidelinesIfNeeded, password, uniqueAccount } from "./support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -20,6 +20,7 @@ async function openDashboard(page: Page, profile: Partial<Profile> = {}) {
   });
   expect(saved.ok()).toBe(true);
   await page.goto("/dashboard");
+  await acceptGuidelinesIfNeeded(page);
   await expect(page.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
   return account;
 }

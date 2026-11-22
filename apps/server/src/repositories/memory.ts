@@ -327,7 +327,7 @@ export function createMemoryRepository(): MemoryRepository {
         .sort((a, b) => a.id.localeCompare(b.id));
     },
 
-    async reviewCertificateSubmission(submissionId, adminId, decision) {
+    async reviewCertificateSubmission(submissionId, adminId, decision, cefr) {
       const admin = users.find(
         (user) => user.id === adminId && user.role === "admin"
       );
@@ -344,6 +344,23 @@ export function createMemoryRepository(): MemoryRepository {
 
       if (!submission) {
         return null;
+      }
+
+      if (decision === "approved") {
+        if (!cefr) {
+          return null;
+        }
+        const row = proficient
+          .get(submission.user_id)
+          ?.find((item) => item.id === submission.proficient_language_id);
+        if (!row) {
+          return null;
+        }
+        row.verified = true;
+        row.verified_cefr = cefr;
+        submission.admin_cefr = cefr;
+      } else {
+        submission.admin_cefr = null;
       }
 
       submission.status = decision;
