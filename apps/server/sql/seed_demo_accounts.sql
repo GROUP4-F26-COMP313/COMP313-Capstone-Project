@@ -42,11 +42,11 @@ INSERT INTO users (
   ),
   (
     '00000000-0000-4000-8000-000000000004',
-    'admin@example.com',
-    'Admin',
+    'ada.admin@example.com',
+    'AdaAdmin',
     'scrypt$0JA2vGO8qHDrn6MRqBSHkA$1UwHJNlscbB8ReMA23pTt8JgG7d0JxrSClB9_x4yvpY0ZQPGprk5IITO3xmf8FxGpn_eUwNIz0SAXWtibSJ6mw',
     NULL,
-    'Admin',
+    'AdaAdmin',
     'admin',
     TIMESTAMPTZ '2026-01-01T00:00:00Z'
   )

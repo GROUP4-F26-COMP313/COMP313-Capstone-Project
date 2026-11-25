@@ -55,7 +55,7 @@ Learners:
 
 Admin:
 
-- Email: `admin@example.com`
+- Email: `ada.admin@example.com`
 - Username: `Admin`
 - Password: `Sup3r-Secret!`
 
@@ -102,15 +102,6 @@ To performe one test by title:
 ```bash
 npx playwright test -g "login by email"
 ```
-
-### Accounts the browser tests expect
-
-The project owner provides or seeds these accounts. Happy-path logins use the password `Sup3r-Secret!` from `e2e/support.ts`.
-
-- `ada.signup@example.com` / `AdaSignup` — duplicate sign-up
-- `ada.email@example.com` / `AdaByEmail` — duplicate email, and login by email
-- username `AdaByName`, login identifier `adabyname` — duplicate username, and login by username
-- `ada.admin@example.com` / `AdaAdmin` / `Sup3r-Secret!` — local admin seed. The browser tests do not sign in as this account.
 
 The sign-up test "a new email and username open the profile" creates a new user when it passes.
 
