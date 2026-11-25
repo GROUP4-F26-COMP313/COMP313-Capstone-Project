@@ -1,0 +1,226 @@
+import type { Pool } from "pg";
+import { ApplicationError } from "../errors";
+
+export type TranscriptStatus = "pending" | "ready" | "failed";
+
+export interface ReportClip {
+  object_key: string;
+  duration_seconds: number;
+  size_bytes: number;
+  expires_at: string;
+}
+
+export interface StoredReport {
+  id: string;
+  session_id: string;
+  reporter_id: string;
+  subject_id: string;
+  created_at: string;
+  clip: ReportClip | null;
+  transcript_status: TranscriptStatus;
+  transcript_text: string | null;
+}
+
+export interface NewReport {
+  id: string;
+  sessionId: string;
+  reporterId: string;
+  subjectId: string;
+  createdAt: string;
+  clip: ReportClip;
+  transcriptStatus: TranscriptStatus;
+  transcriptText: string | null;
+}
+
+export interface ReportRepository {
+  save(input: NewReport): Promise<StoredReport>;
+  find(id: string): Promise<StoredReport | null>;
+  list(): Promise<StoredReport[]>;
+  listByReporter(reporterId: string): Promise<StoredReport[]>;
+  setTranscript(id: string, status: TranscriptStatus, text: string | null): Promise<StoredReport | null>;
+}
+
+export function createMemoryReportRepository(): ReportRepository {
+  const reports = new Map<string, StoredReport>();
+
+  function copy(report: StoredReport): StoredReport {
+    return {
+      ...report,
+      clip: report.clip ? { ...report.clip } : null,
+    };
+  }
+
+  function byNewest(rows: StoredReport[]) {
+    return [...rows].sort((left, right) => right.created_at.localeCompare(left.created_at) || right.id.localeCompare(left.id));
+  }
+
+  return {
+    async save(input) {
+      assertTranscript(input.transcriptStatus, input.transcriptText);
+      if ([...reports.values()].some((row) => row.id === input.id || (
+        row.session_id === input.sessionId && row.reporter_id === input.reporterId && row.subject_id === input.subjectId
+      ))) {
+        throw new ApplicationError("CONFLICT", "A report for this person on this call already exists.");
+      }
+      const report: StoredReport = {
+        id: input.id,
+        session_id: input.sessionId,
+        reporter_id: input.reporterId,
+        subject_id: input.subjectId,
+        created_at: input.createdAt,
+        clip: { ...input.clip },
+        transcript_status: input.transcriptStatus,
+        transcript_text: input.transcriptText,
+      };
+      reports.set(report.id, report);
+      return copy(report);
+    },
+    async find(id) {
+      const report = reports.get(id);
+      return report ? copy(report) : null;
+    },
+    async list() {
+      return byNewest([...reports.values()]).map(copy);
+    },
+    async listByReporter(reporterId) {
+      return byNewest([...reports.values()].filter((row) => row.reporter_id === reporterId)).map(copy);
+    },
+    async setTranscript(id, status, text) {
+      assertTranscript(status, text);
+      const report = reports.get(id);
+      if (!report?.clip) return null;
+      report.transcript_status = status;
+      report.transcript_text = text;
+      return copy(report);
+    },
+  };
+}
+
+export function createPostgresReportRepository(pool: Pool): ReportRepository {
+  return {
+    async save(input) {
+      assertTranscript(input.transcriptStatus, input.transcriptText);
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query(
+          `INSERT INTO misconduct_reports (id, session_id, reporter_id, subject_id, created_at)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [input.id, input.sessionId, input.reporterId, input.subjectId, input.createdAt],
+        );
+        await client.query(
+          `INSERT INTO retained_media (
+             report_id, video_object_key, duration_seconds, size_bytes, expires_at, transcript_text, transcript_status
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [
+            input.id,
+            input.clip.object_key,
+            input.clip.duration_seconds,
+            input.clip.size_bytes,
+            input.clip.expires_at,
+            input.transcriptText,
+            input.transcriptStatus,
+          ],
+        );
+        await client.query("COMMIT");
+        return {
+          id: input.id,
+          session_id: input.sessionId,
+          reporter_id: input.reporterId,
+          subject_id: input.subjectId,
+          created_at: input.createdAt,
+          clip: { ...input.clip },
+          transcript_status: input.transcriptStatus,
+          transcript_text: input.transcriptText,
+        };
+      } catch (error) {
+        await client.query("ROLLBACK");
+        if (isUniqueViolation(error)) {
+          throw new ApplicationError("CONFLICT", "A report for this person on this call already exists.");
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+    async find(id) {
+      const result = await pool.query(SELECT_REPORT + " WHERE r.id = $1", [id]);
+      return result.rows[0] ? mapRow(result.rows[0]) : null;
+    },
+    async list() {
+      const result = await pool.query(SELECT_REPORT + " ORDER BY r.created_at DESC, r.id DESC");
+      return result.rows.map(mapRow);
+    },
+    async listByReporter(reporterId) {
+      const result = await pool.query(
+        SELECT_REPORT + " WHERE r.reporter_id = $1 ORDER BY r.created_at DESC, r.id DESC",
+        [reporterId],
+      );
+      return result.rows.map(mapRow);
+    },
+    async setTranscript(id, status, text) {
+      assertTranscript(status, text);
+      const result = await pool.query(
+        `UPDATE retained_media
+         SET transcript_status = $2, transcript_text = $3
+         WHERE report_id = $1`,
+        [id, status, text],
+      );
+      if ((result.rowCount ?? 0) === 0) return null;
+      return this.find(id);
+    },
+  };
+}
+
+const SELECT_REPORT = `SELECT
+  r.id, r.session_id, r.reporter_id, r.subject_id, r.created_at,
+  m.video_object_key, m.duration_seconds, m.size_bytes, m.expires_at,
+  m.transcript_text, m.transcript_status
+FROM misconduct_reports r
+LEFT JOIN retained_media m ON m.report_id = r.id`;
+
+interface ReportRow {
+  id: string;
+  session_id: string;
+  reporter_id: string;
+  subject_id: string;
+  created_at: Date | string;
+  video_object_key: string | null;
+  duration_seconds: number | string | null;
+  size_bytes: number | string | null;
+  expires_at: Date | string | null;
+  transcript_text: string | null;
+  transcript_status: TranscriptStatus | null;
+}
+
+function mapRow(row: ReportRow): StoredReport {
+  return {
+    id: row.id,
+    session_id: row.session_id,
+    reporter_id: row.reporter_id,
+    subject_id: row.subject_id,
+    created_at: new Date(row.created_at).toISOString(),
+    clip: row.video_object_key && row.expires_at && row.duration_seconds != null && row.size_bytes != null
+      ? {
+          object_key: row.video_object_key,
+          duration_seconds: Number(row.duration_seconds),
+          size_bytes: Number(row.size_bytes),
+          expires_at: new Date(row.expires_at).toISOString(),
+        }
+      : null,
+    transcript_status: row.transcript_status ?? "pending",
+    transcript_text: row.transcript_text,
+  };
+}
+
+function assertTranscript(status: TranscriptStatus, text: string | null) {
+  const ready = status === "ready" && typeof text === "string" && text.trim().length > 0;
+  const empty = status !== "ready" && text === null;
+  if (!ready && !empty) {
+    throw new ApplicationError("VALIDATION_ERROR", "A transcript is stored only when it is ready.");
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "23505";
+}

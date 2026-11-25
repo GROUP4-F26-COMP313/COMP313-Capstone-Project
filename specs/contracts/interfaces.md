@@ -325,8 +325,10 @@ The body does not include wait time, leave times, early drop-off, email, usernam
 | `POST /admin/certificates/{id}/reject` | Checkmark stays false | 1 |
 | `PUT /admin/guidelines` | Body `{ "body": "string" }`. Publishes version + 1. | 1 |
 | `GET /admin/sessions` | Session metadata for all calls. No media bytes. | 1 |
-| `GET /admin/reports` | Misconduct reports, reporter history, transcript when ready | 2 |
-| `GET /admin/reports/{id}/video` | The retained file | 2 |
+| `GET /admin/reports` | Misconduct reports, reporter history, the retained clip, and the transcript when ready | 2 |
+| `GET /admin/reports/{id}` | One report, that reporter's history, the clip, and the transcript | 2 |
+| `GET /admin/reports/{id}/video` | A short-lived URL for the retained file. Learners receive 403 `NOT_ADMIN` and no file URL | 2 |
+| `POST /admin/reports/{id}/transcript` | Retry a failed transcript. Success stores the text. Failure is 502 `TRANSCRIPT_FAILED` and the clip stays | 2 |
 | `POST /admin/reports/{id}/dismiss` | Optional `{ "remove_tag_ids": [] }` | 2 |
 | `POST /admin/reports/{id}/abusive` | Sets reporter weight to `min(current, 20)` and opens the bullying warning | 2 |
 
