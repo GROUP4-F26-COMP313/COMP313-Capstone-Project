@@ -5,6 +5,7 @@ import { serve } from "./helpers/http";
 import { createApp } from "../apps/server/src/app";
 import { createMemoryCallSessionRepository } from "../apps/server/src/repositories/callSession.repository";
 import { createMemoryRepository } from "../apps/server/src/repositories/memory";
+import { createMemoryReviewRepository } from "../apps/server/src/repositories/review.repository";
 import { createCallSessionService } from "../apps/server/src/services/callSession.service";
 import { COOKIE_NAME, signSession } from "../apps/server/src/utils/sessionCookie";
 
@@ -15,18 +16,11 @@ async function fixture(t: TestContext) {
   const accounts = createMemoryRepository();
   const callSessions = createMemoryCallSessionRepository();
   const calls = createCallSessionService(callSessions, accounts);
-  const reviews = {
-    async find(sessionId: string, reviewerId: string, subjectId: string) {
-      const response = await fetch(`${baseUrl}/calls/${sessionId}/reviews?reviewer_id=${reviewerId}&subject_id=${subjectId}`, {
-        headers: { Cookie: `${COOKIE_NAME}=${signSession(reviewerId, null, SECRET)}` },
-      });
-      if (response.status === 404) return null;
-      return response.json();
-    },
-  };
+  const reviews = createMemoryReviewRepository(accounts);
   const app = createApp({
     repository: accounts,
     callSessions,
+    reviews,
     sessionSecret: SECRET,
     verifyIdToken: async () => {
       throw new Error("Google sign-in is not used in review tests.");
