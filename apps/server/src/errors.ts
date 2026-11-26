@@ -30,6 +30,10 @@ export type ApplicationErrorCode =
   | "NOT_FOUND"
   | "USER_NOT_FOUND"
   | "NOT_A_MATCH"
+  | "NOT_ADMIN"
+  | "RECORDING_EXPIRED"
+  | "RECORDING_STORAGE_UNAVAILABLE"
+  | "TRANSCRIPT_FAILED"
   | "GUIDELINES_REQUIRED";
 
 export class ApplicationError extends Error {
