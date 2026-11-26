@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { AccountConflictError, type AccountConflictField } from "../errors";
+import { applyAbusiveReporter, applyFiledReport } from "../utils/misconductRules";
 import type {
   AccountRecord,
   AccountRepository,
@@ -188,6 +189,111 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
          WHERE user_id = $1`,
         [userId, delta],
       );
+      return repository.getByUserId(userId);
+    },
+
+    async recordMisconductReport(userId, at, reverseGoodSession) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const locked = await client.query<{
+          weight: number;
+          consecutive_misconduct_reports: number;
+          warning_gate_open: boolean;
+          banned_until: Date | string | null;
+          guidelines_version_accepted: number | null;
+          guidelines_accepted_at: Date | string | null;
+        }>(
+          `SELECT weight, consecutive_misconduct_reports, warning_gate_open, banned_until,
+                  guidelines_version_accepted, guidelines_accepted_at
+           FROM profiles WHERE user_id = $1 FOR UPDATE`,
+          [userId],
+        );
+        const row = locked.rows[0];
+        if (!row) {
+          await client.query("ROLLBACK");
+          return null;
+        }
+        const next = applyFiledReport({
+          weight: Number(row.weight),
+          misconduct_count: Number(row.consecutive_misconduct_reports),
+          warning_gate_open: row.warning_gate_open,
+          banned_until: row.banned_until ? new Date(row.banned_until).toISOString() : null,
+          guidelines_version_accepted: row.guidelines_version_accepted,
+          guidelines_accepted_at: row.guidelines_accepted_at ? new Date(row.guidelines_accepted_at).toISOString() : null,
+        }, at, reverseGoodSession);
+        await client.query(
+          `UPDATE profiles
+           SET weight = $2,
+               consecutive_misconduct_reports = $3,
+               warning_gate_open = $4,
+               banned_until = $5,
+               guidelines_version_accepted = $6,
+               guidelines_accepted_at = $7
+           WHERE user_id = $1`,
+          [
+            userId,
+            next.state.weight,
+            next.state.misconduct_count,
+            next.state.warning_gate_open,
+            next.state.banned_until,
+            next.state.guidelines_version_accepted,
+            next.state.guidelines_accepted_at,
+          ],
+        );
+        await client.query("COMMIT");
+        return next.consequence;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    async markAbusiveReporter(userId) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const locked = await client.query<{ weight: number; consecutive_misconduct_reports: number }>(
+          `SELECT weight, consecutive_misconduct_reports
+           FROM profiles WHERE user_id = $1 FOR UPDATE`,
+          [userId],
+        );
+        const row = locked.rows[0];
+        if (!row) {
+          await client.query("ROLLBACK");
+          return null;
+        }
+        const count = Number(row.consecutive_misconduct_reports);
+        const currentWeight = Number(row.weight);
+        const next = applyAbusiveReporter({
+          weight: currentWeight,
+          misconduct_count: count,
+          warning_gate_open: true,
+          banned_until: null,
+          guidelines_version_accepted: null,
+          guidelines_accepted_at: null,
+        });
+        if (next.weight > currentWeight || next.misconduct_count !== count) {
+          throw new Error("An abusive-reporter action must not raise the weight or change the misconduct count.");
+        }
+        await client.query(
+          `UPDATE profiles
+           SET weight = $2,
+               warning_gate_open = TRUE,
+               guidelines_version_accepted = NULL,
+               guidelines_accepted_at = NULL
+           WHERE user_id = $1`,
+          [userId, next.weight],
+        );
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
       return repository.getByUserId(userId);
     },
 

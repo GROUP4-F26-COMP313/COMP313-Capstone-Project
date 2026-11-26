@@ -383,7 +383,7 @@ The 20-second, 5-second, and 150 ms rows apply only in a controlled, near-ideal 
 **FR-023: Admin behaviour review**
 - **Inputs:** Admin actions on a report: dismiss, remove tags, or mark abusive.
 - **Preconditions:** Admin role. Iteration 2.
-- **Behavior:** The system shall show the report, the reporter's report history, the transcript when it is ready, and the video only on the admin video route. Dismiss may remove named tag applications and shall reverse those tag deltas. Marking a report abusive shall set the reporter's weight to min(current, 20), open a bullying warning, and require the guidelines accept step in FR-020. The reporter shall receive an in-app outcome, queued if they are offline. Outcomes are dismissed, warned, or banned.
+- **Behavior:** The system shall show the report, the reporter's report history, the transcript when it is ready, and the video only on the admin video route. Filing the report already applied the weight change and the misconduct count, and that same filing opens a warning or a 24-hour ban when the thresholds are met. Confirming the report keeps those values and shall not apply them a second time. Dismiss may remove named tag applications and shall reverse those tag deltas. Marking a report abusive shall set the reporter's weight to min(current, 20), open a bullying warning, and require the guidelines accept step in FR-020. It shall not raise a weight that is already under 20, and it shall not change the reported person's weight or misconduct count. The reporter shall receive an in-app outcome, queued if they are offline. Outcomes are dismissed, warned, or banned.
 - **Outputs / side effects:** Tag removal, weight change, queued notification.
 - **Error cases:**
   - If a non-admin requests the video: 403.

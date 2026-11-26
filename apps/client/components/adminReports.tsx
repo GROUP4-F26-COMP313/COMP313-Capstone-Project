@@ -1,5 +1,5 @@
 import type { AdminReport } from "../lib/adminReport";
-import { transcriptLabel } from "../lib/adminReport";
+import { consequenceHeading, transcriptLabel } from "../lib/adminReport";
 
 function when(value: string) {
   return `${value.replace("T", " ").slice(0, 16)} UTC`;
@@ -18,6 +18,7 @@ export function ReportList({ reports }: { reports: AdminReport[] }) {
           </a>
           <p className="mt-2 text-sm text-[#71816c]">Reported by {report.reporter.display_name} · {when(report.created_at)}</p>
           <p className="mt-3 text-sm text-[#304432]">{transcriptLabel(report.transcript.status)}</p>
+          <p className="mt-2 text-sm text-[#304432]">{consequenceHeading(report)} · weight {report.consequence.weight}</p>
           {report.transcript.status === "ready" && report.transcript.text && (
             <p className="mt-2 text-sm leading-6 text-[#304432]">{report.transcript.text}</p>
           )}
@@ -39,6 +40,10 @@ export function ReportScreen({
   onRetry,
   retrying,
   retryError,
+  onConfirm,
+  onAbusive,
+  deciding,
+  decisionError,
 }: {
   report: AdminReport;
   videoUrl: string | null;
@@ -46,7 +51,13 @@ export function ReportScreen({
   onRetry: () => void;
   retrying: boolean;
   retryError: string;
+  onConfirm: () => void;
+  onAbusive: () => void;
+  deciding: boolean;
+  decisionError: string;
 }) {
+  const heading = consequenceHeading(report);
+  const until = report.consequence.banned_until ? when(report.consequence.banned_until) : "";
   return (
     <div className="grid gap-6">
       <section className="rounded-3xl border border-[#dde5d5] bg-white p-6">
@@ -77,6 +88,35 @@ export function ReportScreen({
           </>
         )}
         {retryError && <p role="alert" className="mt-3 text-sm text-red-700">{retryError}</p>}
+      </section>
+      <section className="rounded-3xl border border-[#dde5d5] bg-white p-6">
+        <h2 className="font-serif text-2xl">{heading}</h2>
+        <p className="mt-3 text-sm leading-6 text-[#304432]">
+          The change was applied when the report was filed.
+          {report.consequence.outcome === "warning" && " Warning. They must accept the guidelines again."}
+          {report.consequence.outcome === "ban" && ` Banned for 24 hours until ${until}.`}
+          {` Weight is ${report.consequence.weight}. Misconduct count is ${report.consequence.misconduct_count}.`}
+        </p>
+        {report.decision === "open" ? (
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button type="button" className="rounded-xl bg-[#55734d] px-4 py-2 text-sm font-medium text-white disabled:opacity-50" onClick={onConfirm} disabled={deciding}>
+              Confirm report
+            </button>
+            <button type="button" className="rounded-xl border border-[#c9d4c2] px-4 py-2 text-sm font-medium text-[#304432] disabled:opacity-50" onClick={onAbusive} disabled={deciding}>
+              Mark abusive
+            </button>
+          </div>
+        ) : (
+          <p className="mt-4 text-sm text-[#71816c]">
+            {report.decision === "confirmed"
+              ? "Confirmed. The weight and misconduct count were left as filed."
+              : "Marked abusive. The reporter's weight was lowered, and a weight already under 20 was left as it was."}
+          </p>
+        )}
+        {report.decision === "open" && (
+          <p className="mt-3 text-sm text-[#71816c]">Confirming leaves the weight and misconduct count unchanged. Marking abusive lowers the reporter's weight and does not raise a weight under 20.</p>
+        )}
+        {decisionError && <p role="alert" className="mt-3 text-sm text-red-700">{decisionError}</p>}
       </section>
       <section className="rounded-3xl border border-[#dde5d5] bg-white p-6">
         <h2 className="font-serif text-2xl">Reports from {report.reporter.display_name}</h2>

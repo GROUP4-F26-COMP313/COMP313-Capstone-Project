@@ -157,6 +157,8 @@ function createApplication({
   app.get("/admin/reports", requireSession, report.list);
   app.get("/admin/reports/:id/video", requireSession, report.video);
   app.post("/admin/reports/:id/transcript", requireSession, report.retry);
+  app.post("/admin/reports/:id/confirm", requireSession, report.confirm);
+  app.post("/admin/reports/:id/abusive", requireSession, report.abusive);
   app.get("/admin/reports/:id", requireSession, report.get);
   app.use(handleError);
   return { app, sessionService, queueService, matches, callSessionService, recordingSessions };

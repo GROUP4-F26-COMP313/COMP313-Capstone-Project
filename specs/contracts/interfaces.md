@@ -329,6 +329,7 @@ The body does not include wait time, leave times, early drop-off, email, usernam
 | `GET /admin/reports/{id}` | One report, that reporter's history, the clip, and the transcript | 2 |
 | `GET /admin/reports/{id}/video` | A short-lived URL for the retained file. Learners receive 403 `NOT_ADMIN` and no file URL | 2 |
 | `POST /admin/reports/{id}/transcript` | Retry a failed transcript. Success stores the text. Failure is 502 `TRANSCRIPT_FAILED` and the clip stays | 2 |
+| `POST /admin/reports/{id}/confirm` | Records that the admin accepts the filing consequence. Does not change the reported person's weight or misconduct count again | 2 |
 | `POST /admin/reports/{id}/dismiss` | Optional `{ "remove_tag_ids": [] }` | 2 |
 | `POST /admin/reports/{id}/abusive` | Sets reporter weight to `min(current, 20)` and opens the bullying warning | 2 |
 
