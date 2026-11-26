@@ -23,6 +23,7 @@ const APPLICATION_ERROR_STATUS: Record<ApplicationErrorCode, number> = {
   USER_NOT_FOUND: 404,
   NOT_A_MATCH: 403,
   GUIDELINES_REQUIRED: 403,
+  UNAVAILABLE: 403,
 };
 
 export function assignRequestId(_req: Request, res: Response, next: NextFunction): void {

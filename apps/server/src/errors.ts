@@ -30,6 +30,7 @@ export type ApplicationErrorCode =
   | "NOT_FOUND"
   | "USER_NOT_FOUND"
   | "NOT_A_MATCH"
+  | "UNAVAILABLE"
   | "GUIDELINES_REQUIRED";
 
 export class ApplicationError extends Error {
