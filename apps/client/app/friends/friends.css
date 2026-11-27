@@ -1,0 +1,347 @@
+.holathere-dashboard .friends-workspace {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Summary cards */
+
+.holathere-dashboard .friends-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  margin: 26px 0;
+}
+
+.holathere-dashboard .friends-summary-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 26px;
+  border: 1px solid #dfe6d6;
+  border-radius: 18px;
+}
+
+.holathere-dashboard .friends-summary-mint {
+  background: #edf2e4;
+  color: #55744b;
+}
+
+.holathere-dashboard .friends-summary-peach {
+  background: #f6ede3;
+  border-color: #ebdfd0;
+  color: #a17c5d;
+}
+
+.holathere-dashboard .friends-summary-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: #ffffff65;
+}
+
+.holathere-dashboard .friends-summary-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.holathere-dashboard .friends-summary-copy > span {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 1.4px;
+}
+
+.holathere-dashboard .friends-summary-copy strong {
+  font-size: 38px;
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.holathere-dashboard .friends-summary-copy p {
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+/* Friends card */
+
+.holathere-dashboard .friends-card {
+  padding: 28px;
+  margin-bottom: 26px;
+}
+
+.holathere-dashboard .friends-card .card-heading h2 {
+  font-size: 18px;
+  font-weight: 550;
+}
+
+.holathere-dashboard .friends-card .card-heading p {
+  margin-top: 8px;
+  color: #82917f;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+/* Tabs */
+
+.holathere-dashboard .friends-tabs {
+  display: flex;
+  gap: 28px;
+  margin-top: 24px;
+  border-bottom: 1px solid var(--line, #dfe6d6);
+}
+
+.holathere-dashboard .friends-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #7c8a76;
+  padding: 13px 3px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.holathere-dashboard .friends-tabs button.active {
+  border-bottom-color: #196354;
+  color: #196354;
+  font-weight: 600;
+}
+
+.holathere-dashboard .friends-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #eef2e8;
+  color: #72866a;
+  font-size: 10px;
+}
+
+/* Empty and unavailable states */
+
+.holathere-dashboard .friends-empty {
+  padding: 56px 20px;
+  text-align: center;
+}
+
+.holathere-dashboard .friends-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  margin: 0 auto 24px;
+  border-radius: 50%;
+  background: #edf2e5;
+  color: #849b74;
+  box-shadow: 0 0 0 8px #f6f8f2;
+}
+
+.holathere-dashboard .friends-empty h3 {
+  margin-bottom: 10px;
+  font-size: 19px;
+  font-weight: 500;
+  color: #365b50;
+}
+
+.holathere-dashboard .friends-empty p {
+  max-width: 340px;
+  margin: 0 auto 22px;
+  color: #82917f;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.holathere-dashboard .friends-empty .text-button {
+  margin: 0 auto;
+}
+
+.holathere-dashboard .friends-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border-radius: 8px;
+  background: #196354;
+  color: white;
+  padding: 13px 18px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.holathere-dashboard .friends-primary:hover {
+  background: #154f44;
+}
+
+/* Friend rows */
+
+.holathere-dashboard .friends-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.holathere-dashboard .friends-row {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 22px 0;
+  border-bottom: 1px solid #edf0e6;
+}
+
+.holathere-dashboard .friends-row:last-child {
+  border-bottom: none;
+}
+
+.holathere-dashboard .friends-avatar {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: #e6eddd;
+  color: #78936a;
+}
+
+.holathere-dashboard .friends-person {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+}
+
+.holathere-dashboard .friends-person strong {
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.holathere-dashboard .friends-person small {
+  color: #899780;
+  font-size: 11px;
+}
+
+.holathere-dashboard .friends-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.holathere-dashboard .friends-actions button {
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.holathere-dashboard .friends-accept {
+  background: #196354;
+  border: 1px solid #196354;
+  color: white;
+}
+
+.holathere-dashboard .friends-secondary {
+  background: #f8faf5;
+  border: 1px solid #dfe6d6;
+  color: #647c58;
+}
+
+.holathere-dashboard .friends-secondary:hover {
+  background: #edf2e5;
+}
+
+.holathere-dashboard .friends-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Feedback */
+
+.holathere-dashboard .friends-error,
+.holathere-dashboard .friends-message {
+  padding: 13px;
+  margin: 16px 0;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.holathere-dashboard .friends-error {
+  background: #fcf0ea;
+  color: #8d513c;
+  border: 1px solid #ead2c9;
+}
+
+.holathere-dashboard .friends-message {
+  background: #edf3e5;
+  color: #55744b;
+}
+
+.holathere-dashboard .friends-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-top: 1px solid #edf0e6;
+  padding-top: 17px;
+  color: #82917f;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* Mobile layout */
+
+@media (max-width: 760px) {
+  .holathere-dashboard .friends-summary {
+    gap: 12px;
+    margin: 20px 0;
+  }
+
+  .holathere-dashboard .friends-summary-card {
+    padding: 18px;
+    gap: 12px;
+  }
+
+  .holathere-dashboard .friends-summary-copy strong {
+    font-size: 30px;
+  }
+
+  .holathere-dashboard .friends-card {
+    padding: 20px;
+  }
+
+  .holathere-dashboard .friends-empty {
+    padding: 42px 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .holathere-dashboard .friends-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .holathere-dashboard .friends-row {
+    flex-wrap: wrap;
+  }
+
+  .holathere-dashboard .friends-actions {
+    width: 100%;
+    padding-left: 61px;
+  }
+
+  .holathere-dashboard .friends-tabs {
+    gap: 18px;
+  }
+
+  .holathere-dashboard .friends-card-footer {
+    text-align: center;
+  }
+}

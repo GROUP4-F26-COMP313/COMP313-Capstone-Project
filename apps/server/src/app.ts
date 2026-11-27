@@ -120,7 +120,7 @@ function createApplication({
     now: now ?? recording.now,
   }));
   const requireSession = createRequireSession(sessionService);
-   // FR-017 integration dependency.
+  // FR-017 integration dependency.
   // Friendship functionality is enabled only when
   // a real bidirectional block checker is supplied.
   const friendship = isBlockedBetween
@@ -130,8 +130,9 @@ function createApplication({
           callSessions,
           isBlockedBetween,
         ),
+        repository,
       )
-    : null;
+  : null;
   const recordingSessions = new Map<string, Promise<string>>();
   const evidence = createRecordingController(callSessions, recording, matches, recordingSessions);
 

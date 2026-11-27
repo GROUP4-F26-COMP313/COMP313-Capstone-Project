@@ -364,8 +364,17 @@ test("only the recipient can view an incoming request", async (t) => {
   assert.equal(recipient.status, 200);
 
   assert.deepEqual(
-    (await recipient.json()).requests,
-    [pending],
+  (await recipient.json()).requests,
+    [
+        {
+        ...pending,
+        partner: {
+            id: ada.id,
+            display_name: "Ada",
+            username: "Ada",
+        },
+        },
+    ],
   );
 
   for (const person of [ada, cara]) {
@@ -511,9 +520,25 @@ test("accepted friends appear for both participants but not outsiders", async (t
 
     assert.equal(response.status, 200);
 
+    const other = person.id === ada.id ? ben : ada;
+    const otherName = person.id === ada.id ? "Ben" : "Ada";
+
+    const body = await response.json();
+
+    assert.equal(body.current_user_id, person.id);
+
     assert.deepEqual(
-      (await response.json()).friends,
-      [row],
+    body.friends,
+        [
+            {
+            ...row,
+            partner: {
+                id: other.id,
+                display_name: otherName,
+                username: otherName,
+            },
+            },
+        ],
     );
   }
 

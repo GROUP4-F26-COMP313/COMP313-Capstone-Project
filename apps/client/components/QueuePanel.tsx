@@ -23,6 +23,7 @@ interface ActiveMatch {
   connection_id: string;
   target_language: string;
   partner: {
+    user_id?: string;
     display_name: string;
     username: string;
     native_language: string;

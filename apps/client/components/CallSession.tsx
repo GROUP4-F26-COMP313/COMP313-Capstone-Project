@@ -11,6 +11,7 @@ import PartnerCard from "./PartnerCard";
 import RecordingEvidence from "./RecordingEvidence";
 import type { RecordingClip } from "@/lib/recording/recorder";
 import { useCallRecording } from "@/lib/recording/useCallRecording";
+import AddFriendButton from "./AddFriendButton";
 import "./call.css";
 
 function CallIcon({ kind, off = false }: { kind: "audio" | "video" | "hangup" | "flip" | "screen" | "window"; off?: boolean }) {
@@ -93,7 +94,14 @@ function Video({ stream, mirrored = false, label }: { stream: MediaStream | null
 }
 
 export default function CallSession({ match, socket, displayName, feedback, onDismiss, onQueueAgain, queuing, canQueueAgain, queueError }: {
-  match: { id: string; partner: { display_name: string; username: string } };
+  match: {
+    id: string;
+    partner: {
+      user_id?: string;
+      display_name: string;
+      username: string;
+    };
+  };
   socket: Socket;
   displayName: string;
   feedback: EndedCall | null;
@@ -221,7 +229,42 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
           <div className={`call-remote ${showingShare ? "is-sharing" : ""} ${!showingShare && (!call.remoteMedia.video || !call.remoteStream) ? "camera-off" : ""}`}>
             <Video stream={mainStream} label={showingShare ? "Shared screen" : `${partner} video`} />
             {!showingShare && (!call.remoteMedia.video || !call.remoteStream) && <div className="call-camera-placeholder"><span className="call-avatar">{Array.from(partner.trim())[0]?.toUpperCase() ?? "?"}</span><h2>{partner}</h2><p>{call.phase === "connecting" ? "Waiting for your partner…" : "Camera is off"}</p></div>}
-            <div className="call-partner-label"><span className="call-live-dot" /><strong>{mainName}</strong><button type="button" className="call-profile-button" aria-label={`View profile of ${partner}`} aria-haspopup="dialog" onClick={() => setProfileOpen(true)}>View profile</button>{showingShare && <span className="call-sharing-label"><CallIcon kind="screen" />Sharing screen</span>}{!showingShare && !call.remoteMedia.audio && <><CallIcon kind="audio" off /><span>Mic off</span></>}</div>
+            <div className="call-partner-label">
+              <span className="call-live-dot" />
+              <strong>{mainName}</strong>
+
+              <button
+                type="button"
+                className="call-profile-button"
+                aria-label={`View profile of ${partner}`}
+                aria-haspopup="dialog"
+                onClick={() => setProfileOpen(true)}
+              >
+                View profile
+              </button>
+
+              {match.partner.user_id && (
+                <AddFriendButton
+                  key={`${match.id}:${match.partner.user_id}`}
+                  userId={match.partner.user_id}
+                  connected={call.phase === "connected"}
+                />
+              )}
+
+              {showingShare && (
+                <span className="call-sharing-label">
+                  <CallIcon kind="screen" />
+                  Sharing screen
+                </span>
+              )}
+
+              {!showingShare && !call.remoteMedia.audio && (
+                <>
+                  <CallIcon kind="audio" off />
+                  <span>Mic off</span>
+                </>
+              )}
+            </div>
           </div>
           {showingShare && <div className={`call-local call-partner-camera ${!call.remoteMedia.video ? "camera-off" : ""}`}>
             <Video stream={call.remoteStream} label={`${partner} video`} />

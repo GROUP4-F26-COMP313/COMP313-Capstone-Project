@@ -5,11 +5,25 @@ import type {
 } from "express";
 
 import type { FriendshipService } from "../services/friendship.service";
-import type { AccountRecord } from "../types";
+import type { AccountRecord, AccountRepository } from "../types";
 
 export function createFriendshipController(
   friendships: FriendshipService,
+  accounts: AccountRepository,
 ) {
+  async function presentPartner(userId: string) {
+    const account = await accounts.getByUserId(userId);
+
+    return {
+      id: userId,
+      display_name:
+        account?.user.display_name?.trim() ||
+        account?.user.username ||
+        "Language partner",
+      username: account?.user.username ?? null,
+    };
+  }
+
   return {
     async sendRequest(
       req: Request,
@@ -38,8 +52,15 @@ export function createFriendshipController(
       try {
         const account = res.locals.account as AccountRecord;
 
-        const requests = await friendships.listIncoming(
+        const rows = await friendships.listIncoming(
           account.user.id,
+        );
+
+        const requests = await Promise.all(
+          rows.map(async row => ({
+            ...row,
+            partner: await presentPartner(row.requester_id),
+          })),
         );
 
         res.status(200).json({ requests });
@@ -93,12 +114,28 @@ export function createFriendshipController(
     ) {
       try {
         const account = res.locals.account as AccountRecord;
+        const userId = account.user.id;
 
-        const friends = await friendships.listFriends(
-          account.user.id,
+        const rows = await friendships.listFriends(userId);
+
+        const friends = await Promise.all(
+          rows.map(async row => {
+            const partnerId =
+              row.requester_id === userId
+                ? row.addressee_id
+                : row.requester_id;
+
+            return {
+              ...row,
+              partner: await presentPartner(partnerId),
+            };
+          }),
         );
 
-        res.status(200).json({ friends });
+        res.status(200).json({
+          friends,
+          current_user_id: userId,
+        });
       } catch (error) {
         next(error);
       }

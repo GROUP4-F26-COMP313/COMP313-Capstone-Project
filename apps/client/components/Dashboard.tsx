@@ -78,9 +78,26 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
         </Link>
         <div className="workspace-label">YOUR SPACE</div>
         <nav aria-label="Main navigation">
-          <a className="nav-item active" href="#overview" aria-current="page" aria-label="Overview"><DashboardIcon name="grid" />Overview<span className="nav-active-dot" /></a>
-          <a className="nav-item" href="#history" aria-label="Conversations"><DashboardIcon name="clock" />Conversations</a>
-          <a className="nav-item" href="#language-stats" aria-label="Language stats"><DashboardIcon name="language" />Language stats</a>
+          <a className="nav-item active" href="#overview" aria-current="page" aria-label="Overview">
+            <DashboardIcon name="grid" />
+            Overview
+            <span className="nav-active-dot" />
+          </a>
+
+          <a className="nav-item" href="#history" aria-label="Conversations">
+            <DashboardIcon name="clock" />
+            Conversations
+          </a>
+
+          <Link className="nav-item" href="/friends" aria-label="Friends">
+            <DashboardIcon name="users" />
+            Friends
+          </Link>
+
+          <a className="nav-item" href="#language-stats" aria-label="Language stats">
+            <DashboardIcon name="language" />
+            Language stats
+          </a>
         </nav>
         <div className="sidebar-note">
           <div className="note-art" aria-hidden="true"><span>hola!</span><span>hello.</span></div>
