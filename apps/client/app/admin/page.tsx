@@ -5,30 +5,35 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-const adminSections = [
+const adminSections: Array<{
+  title: string;
+  description: string;
+  href?: string;
+  action?: string;
+}> = [
   {
     title: "Certificate Management",
     description:
       "Review submitted language certificates and manage verification requests.",
-    status: "In development",
+    href: "/admin/certificates",
+    action: "Manage certificates →",
   },
   {
     title: "User Management",
     description:
       "Manage user accounts and permissions.",
-    status: "Coming soon",
   },
   {
-    title: "Reports & Analytics",
+    title: "Misconduct reports",
     description:
-      "View platform activity and administrative reports.",
-    status: "Coming soon",
+      "Open a video report, the reporter's history, and the transcript.",
+    href: "/admin/reports",
+    action: "Review reports →",
   },
   {
     title: "Settings",
     description:
       "Manage administrative preferences.",
-    status: "Coming soon",
   },
 ];
 
@@ -117,7 +122,7 @@ export default function AdminPage() {
               className="rounded-3xl border border-[#dde5d5] bg-white p-7"
             >
               <span className="mb-5 inline-block rounded-full bg-[#edf2e7] px-3 py-1 text-xs text-[#647c57]">
-                {section.status}
+                {section.href ? "Open" : "Coming soon"}
               </span>
 
               <h2 className="mb-3 font-serif text-2xl">
@@ -128,12 +133,12 @@ export default function AdminPage() {
                 {section.description}
               </p>
 
-              {section.title === "Certificate Management" ? (
+              {section.href ? (
                 <Link
-                  href="/admin/certificates"
+                  href={section.href}
                   className="inline-block rounded-xl bg-[#55734d] px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#405c39]"
                 >
-                  Manage certificates →
+                  {section.action}
                 </Link>
               ) : (
                 <span className="text-sm font-medium text-[#849575]">

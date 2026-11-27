@@ -42,7 +42,7 @@ npm run migrate
 npm run seed
 ```
 
-`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, `005_call_sessions.sql`, `006_guidelines.sql`, `007_certificate_review_reason.sql`, `008_recording_clips.sql`, `009_recording_clips_remove_media_type.sql`, and `010_reviews.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert these accounts.
+`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, `005_call_sessions.sql`, `006_guidelines.sql`, `007_certificate_review_reason.sql`, `008_recording_clips.sql`, `009_recording_clips_remove_media_type.sql`, `010_reviews.sql`, and `011_misconduct_reports.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert these accounts.
 
 `npm run seed` applies only `apps/server/sql/seed_demo_accounts.sql`. It is for local initiation. Running it again does not duplicate users. The password for every seeded account is `Sup3r-Secret!`, the same password the Playwright happy-path logins use. Display name is the username. Sign in with the email or the username. Google sign-in does not open the admin account.
 
@@ -55,7 +55,7 @@ Learners:
 
 Admin:
 
-- Email: `admin@example.com`
+- Email: `ada.admin@example.com`
 - Username: `Admin`
 - Password: `Sup3r-Secret!`
 
@@ -102,15 +102,6 @@ To performe one test by title:
 ```bash
 npx playwright test -g "login by email"
 ```
-
-### Accounts the browser tests expect
-
-The project owner provides or seeds these accounts. Happy-path logins use the password `Sup3r-Secret!` from `e2e/support.ts`.
-
-- `ada.signup@example.com` / `AdaSignup` — duplicate sign-up
-- `ada.email@example.com` / `AdaByEmail` — duplicate email, and login by email
-- username `AdaByName`, login identifier `adabyname` — duplicate username, and login by username
-- `ada.admin@example.com` / `AdaAdmin` / `Sup3r-Secret!` — local admin seed. The browser tests do not sign in as this account.
 
 The sign-up test "a new email and username open the profile" creates a new user when it passes.
 

@@ -15,6 +15,7 @@ import { createCertificateController } from "./controllers/certificate.controlle
 import { createGuidelinesController } from "./controllers/guidelines.controller";
 import { createProfileController } from "./controllers/profile.controller";
 import { createQueueController } from "./controllers/queue.controller";
+import { createReportController } from "./controllers/report.controller";
 import { createReviewController } from "./controllers/review.controller";
 import { attachQueueSocket } from "./controllers/queue.socket";
 import { createAuthService } from "./services/auth.service";
@@ -26,6 +27,7 @@ import { createGuidelinesService } from "./services/guidelines.service";
 import { createProfileService } from "./services/profile.service";
 import { createSessionService } from "./services/session.service";
 import { createQueueService } from "./services/queue.service";
+import { createReportService } from "./services/report.service";
 import { createReviewService } from "./services/review.service";
 import { createQueueRepository } from "./repositories/queue.repository";
 import {
@@ -33,6 +35,10 @@ import {
   type CallSessionRepository,
 } from "./repositories/callSession.repository";
 import { createMatchRepository } from "./repositories/match.repository";
+import {
+  createMemoryReportRepository,
+  type ReportRepository,
+} from "./repositories/report.repository";
 import {
   createMemoryReviewRepository,
   type ReviewRepository,
@@ -47,6 +53,9 @@ interface CreateAppOptions {
   callSessions?: CallSessionRepository;
   reviews?: ReviewRepository;
   recording?: RecordingOptions;
+  reports?: ReportRepository;
+  transcribeReport?: (reportId: string) => Promise<string>;
+  now?: () => number;
 }
 
 export function createApp(options: CreateAppOptions) {
@@ -70,6 +79,9 @@ function createApplication({
   callSessions = createMemoryCallSessionRepository(),
   reviews = createMemoryReviewRepository(repository),
   recording = { repository: createMemoryRecordingRepository() },
+  reports = createMemoryReportRepository(),
+  transcribeReport,
+  now,
 }: CreateAppOptions) {
   const app = express();
   const authService = createAuthService({ repository, verifyIdToken });
@@ -85,6 +97,11 @@ function createApplication({
   const callSessionService = createCallSessionService(callSessions, repository);
   const callSession = createCallSessionController(callSessionService);
   const review = createReviewController(createReviewService(callSessionService, reviews));
+  const report = createReportController(createReportService(reports, repository, {
+    storage: recording.storage,
+    transcribe: transcribeReport,
+    now: now ?? recording.now,
+  }));
   const requireSession = createRequireSession(sessionService);
   const recordingSessions = new Map<string, Promise<string>>();
   const evidence = createRecordingController(callSessions, recording, matches, recordingSessions);
@@ -137,6 +154,10 @@ function createApplication({
   app.get("/matches/:matchId/recording-context", requireSession, evidence.context);
   app.post("/calls/:sessionId/recordings", requireSession, express.raw({ type: "video/webm", limit: MAX_RECORDING_BYTES }), evidence.upload, evidence.uploadError);
   app.get("/recordings/:id/playback", requireSession, requireAdmin, evidence.playback);
+  app.get("/admin/reports", requireSession, report.list);
+  app.get("/admin/reports/:id/video", requireSession, report.video);
+  app.post("/admin/reports/:id/transcript", requireSession, report.retry);
+  app.get("/admin/reports/:id", requireSession, report.get);
   app.use(handleError);
   return { app, sessionService, queueService, matches, callSessionService, recordingSessions };
 }

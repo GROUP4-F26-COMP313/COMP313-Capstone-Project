@@ -1,6 +1,8 @@
 -- To cleanse the DB for testing purposes, run this script. It will delete all data from the database and reset the auto-increment counters for all tables. Use with caution!
 
 DROP TABLE IF EXISTS
+  retained_media,
+  misconduct_reports,
   friendships,
   reviews,
   recording_clips,
