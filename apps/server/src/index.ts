@@ -7,6 +7,7 @@ import { createPostgresRepository } from "./repositories/postgres";
 import { createPostgresCallSessionRepository } from "./repositories/callSession.repository";
 import { createPostgresReportRepository } from "./repositories/report.repository";
 import { createPostgresReviewRepository } from "./repositories/review.repository";
+import { createPostgresFriendshipRepository } from "./repositories/friendship.repository";
 
 const sessionSecret = process.env.SESSION_SECRET;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -14,24 +15,48 @@ const databaseUrl = process.env.DATABASE_URL;
 const port = Number(process.env.PORT || 4000);
 
 if (!sessionSecret || !googleClientId || !databaseUrl) {
-  console.error("SESSION_SECRET, GOOGLE_CLIENT_ID, and DATABASE_URL are required");
+  console.error(
+    "SESSION_SECRET, GOOGLE_CLIENT_ID, and DATABASE_URL are required",
+  );
   process.exit(1);
 }
 
 const pool = createPool(databaseUrl);
 const recordingBucket = process.env.RECORDING_S3_BUCKET;
-const recordingRegion = process.env.RECORDING_AWS_REGION || "us-east-1";
+const recordingRegion =
+  process.env.RECORDING_AWS_REGION || "us-east-1";
+
 const server = createServer({
   repository: createPostgresRepository(pool),
-  verifyIdToken: (credential) => verifyGoogleIdToken(credential, googleClientId),
+
+  verifyIdToken: (credential) =>
+    verifyGoogleIdToken(credential, googleClientId),
+
   sessionSecret,
+
   callSessions: createPostgresCallSessionRepository(pool),
   reviews: createPostgresReviewRepository(pool),
   reports: createPostgresReportRepository(pool),
+  friendships: createPostgresFriendshipRepository(pool),
+
+  // TODO(FR-017): Supply isBlockedBetween using the
+  // blocking repository or service once available.
+  // Must check blocks in both directions.
+  // Do not replace with an always-false callback.
+
   recording: {
     repository: createPostgresRecordingRepository(pool),
-    storage: recordingBucket ? createS3RecordingStorage(recordingBucket, recordingRegion) : undefined,
-    allowDevelopmentUploads: process.env.NODE_ENV !== "production" && process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
+
+    storage: recordingBucket
+      ? createS3RecordingStorage(
+          recordingBucket,
+          recordingRegion,
+        )
+      : undefined,
+
+    allowDevelopmentUploads:
+      process.env.NODE_ENV !== "production" &&
+      process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
   },
 });
 

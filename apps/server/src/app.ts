@@ -44,16 +44,31 @@ import {
   type ReviewRepository,
 } from "./repositories/review.repository";
 import type { AccountRepository, GoogleIdentity } from "./types";
+import { createFriendshipController } from "./controllers/friendship.controller";
+
+import {
+  createFriendshipService,
+  type BlockCheck,
+} from "./services/friendship.service";
+
+import {
+  createMemoryFriendshipRepository,
+  type FriendshipRepository,
+} from "./repositories/friendship.repository";
 
 interface CreateAppOptions {
   repository: AccountRepository;
   verifyIdToken: (credential: string) => Promise<GoogleIdentity>;
   sessionSecret: string;
-  // index.ts passes the Postgres repositories. Tests may omit them.
+
+  // index.ts passes the Postgres repositories.
+  // Tests may omit them.
   callSessions?: CallSessionRepository;
   reviews?: ReviewRepository;
   recording?: RecordingOptions;
   reports?: ReportRepository;
+  friendships?: FriendshipRepository;
+  isBlockedBetween?: BlockCheck;
   transcribeReport?: (reportId: string) => Promise<string>;
   now?: () => number;
 }
@@ -80,6 +95,8 @@ function createApplication({
   reviews = createMemoryReviewRepository(repository),
   recording = { repository: createMemoryRecordingRepository() },
   reports = createMemoryReportRepository(),
+  friendships = createMemoryFriendshipRepository(),
+  isBlockedBetween,
   transcribeReport,
   now,
 }: CreateAppOptions) {
@@ -103,6 +120,18 @@ function createApplication({
     now: now ?? recording.now,
   }));
   const requireSession = createRequireSession(sessionService);
+   // FR-017 integration dependency.
+  // Friendship functionality is enabled only when
+  // a real bidirectional block checker is supplied.
+  const friendship = isBlockedBetween
+    ? createFriendshipController(
+        createFriendshipService(
+          friendships,
+          callSessions,
+          isBlockedBetween,
+        ),
+      )
+    : null;
   const recordingSessions = new Map<string, Promise<string>>();
   const evidence = createRecordingController(callSessions, recording, matches, recordingSessions);
 
@@ -158,6 +187,45 @@ function createApplication({
   app.get("/admin/reports/:id/video", requireSession, report.video);
   app.post("/admin/reports/:id/transcript", requireSession, report.retry);
   app.get("/admin/reports/:id", requireSession, report.get);
+
+  // FR-018 — Friendship system.
+  if (friendship) {
+    app.post(
+      "/friend-requests",
+      requireSession,
+      friendship.sendRequest,
+    );
+
+    app.get(
+      "/friend-requests",
+      requireSession,
+      friendship.listIncoming,
+    );
+
+    app.post(
+      "/friend-requests/:id/accept",
+      requireSession,
+      friendship.acceptRequest,
+    );
+
+    app.post(
+      "/friend-requests/:id/decline",
+      requireSession,
+      friendship.declineRequest,
+    );
+
+    app.get(
+      "/friends",
+      requireSession,
+      friendship.listFriends,
+    );
+
+    app.delete(
+      "/friends/:userId",
+      requireSession,
+      friendship.unfriend,
+    );
+  }
   app.use(handleError);
   return { app, sessionService, queueService, matches, callSessionService, recordingSessions };
 }
