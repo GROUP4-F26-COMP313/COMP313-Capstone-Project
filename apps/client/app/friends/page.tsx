@@ -6,6 +6,10 @@ import { useEffect, useState } from "react";
 
 import WorkspaceShell from "@/components/WorkspaceShell";
 import DashboardIcon from "@/components/DashboardIcon";
+import {
+  openDirectConversation,
+  ChatApiError,
+} from "@/lib/chat";
 
 import {
   fetchIncomingRequests,
@@ -94,6 +98,39 @@ function FriendsContent() {
     return row.requester_id === currentUserId
       ? row.addressee_id
       : row.requester_id;
+  }
+
+    async function messageFriend(friendId: string) {
+    if (busy) return;
+
+    setBusy(true);
+    setActionError("");
+    setMessage("");
+
+    try {
+      const conversation =
+        await openDirectConversation(friendId);
+
+      router.push(
+        `/messages?conversation=${encodeURIComponent(conversation.id)}`,
+      );
+    } catch (error) {
+      if (
+        error instanceof ChatApiError &&
+        error.status === 401
+      ) {
+        router.replace("/");
+        return;
+      }
+
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Unable to open this conversation.",
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function performAction(
@@ -323,19 +360,8 @@ function FriendsContent() {
                         ? `@${row.partner.username}`
                         : "Language learner"}
                     </small>
-                  </div>
-
-                  <div className="friends-person">
-                    <strong>
-                      {tab === "requests"
-                        ? "New connection"
-                        : "Language partner"}
-                    </strong>
-
-                    <small>
-                      Member {otherId.slice(0, 8)}
-                    </small>
-                  </div>
+                    </div>
+                    
 
                   <div className="friends-actions">
                     {tab === "requests" ? (
@@ -366,23 +392,37 @@ function FriendsContent() {
                           Decline
                         </button>
                       </>
-                    ) : (
-                      <button
-                        className="friends-secondary"
-                        disabled={busy || !currentUserId}
-                        onClick={() => {
-                          if (!window.confirm("Remove this friend?")) {
-                            return;
+                                        ) : (
+                      <>
+                        <button
+                          type="button"
+                          className="friends-accept"
+                          disabled={busy || !currentUserId}
+                          onClick={() =>
+                            void messageFriend(otherId)
                           }
+                        >
+                          Message
+                        </button>
 
-                          void performAction(
-                            () => unfriend(otherId),
-                            "Friend removed.",
-                          );
-                        }}
-                      >
-                        Unfriend
-                      </button>
+                        <button
+                          type="button"
+                          className="friends-secondary"
+                          disabled={busy || !currentUserId}
+                          onClick={() => {
+                            if (!window.confirm("Remove this friend?")) {
+                              return;
+                            }
+
+                            void performAction(
+                              () => unfriend(otherId),
+                              "Friend removed.",
+                            );
+                          }}
+                        >
+                          Unfriend
+                        </button>
+                      </>
                     )}
                   </div>
                 </li>

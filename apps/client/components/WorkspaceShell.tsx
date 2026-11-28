@@ -21,7 +21,7 @@ export default function WorkspaceShell({
   activePage = "Friends",
 }: {
   children: ReactNode;
-  activePage?: "Overview" | "Friends";
+  activePage?: "Overview" | "Friends" | "Messages";
 }) {
   const router = useRouter();
 
@@ -197,6 +197,16 @@ export default function WorkspaceShell({
           </Link>
 
           <Link
+            className={`nav-item ${activePage === "Messages" ? "active" : ""}`}
+            href="/messages"
+            aria-current={activePage === "Messages" ? "page" : undefined}
+          >
+            <DashboardIcon name="message" />
+            Messages
+            {activePage === "Messages" && <span className="nav-active-dot" />}
+          </Link>
+
+          <Link
             className="nav-item"
             href="/dashboard#language-stats"
           >
@@ -237,7 +247,7 @@ export default function WorkspaceShell({
           <div className="topbar-right">
             <button
               className="icon-button help-button"
-              aria-label="Friends help"
+              aria-label={`${activePage} help`}
               onClick={() => setHelpOpen(true)}
             >
               <DashboardIcon name="help" />
