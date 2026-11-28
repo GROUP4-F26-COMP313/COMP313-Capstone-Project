@@ -18,6 +18,10 @@ import { createQueueController } from "./controllers/queue.controller";
 import { createReportController } from "./controllers/report.controller";
 import { createReviewController } from "./controllers/review.controller";
 import { attachQueueSocket } from "./controllers/queue.socket";
+import {
+  attachChatSocket,
+  createChatNotifications,
+} from "./controllers/chat.socket";
 import { createAuthService } from "./services/auth.service";
 import { createCallSessionService } from "./services/callSession.service";
 import { createCallService } from "./services/call.service";
@@ -47,6 +51,7 @@ import type { AccountRepository, GoogleIdentity } from "./types";
 import { createFriendshipController } from "./controllers/friendship.controller";
 import { createChatController } from "./controllers/chat.controller";
 import { createChatService } from "./services/chat.service";
+import { startChatCleanup } from "./services/chatCleanup.service";
 import type { ChatRepository } from "./repositories/chat.repository";
 
 import {
@@ -58,6 +63,7 @@ import {
   createMemoryFriendshipRepository,
   type FriendshipRepository,
 } from "./repositories/friendship.repository";
+
 
 interface CreateAppOptions {
   repository: AccountRepository;
@@ -82,12 +88,65 @@ export function createApp(options: CreateAppOptions) {
 }
 
 export function createServer(options: CreateAppOptions) {
-  const { app, sessionService, queueService, matches, callSessionService, recordingSessions } = createApplication(options);
+  const {
+    app,
+    sessionService,
+    queueService,
+    matches,
+    callSessionService,
+    recordingSessions,
+    chatService,
+    chatNotifications,
+  } = createApplication(options);
+
   const server = createHttpServer(app);
-  const calls = createCallService(matches, queueService);
-  const history = createCallHistoryService(queueService, calls, callSessionService, recordingSessions);
-  attachQueueSocket(server, sessionService, queueService, calls);
+
+  const calls = createCallService(
+    matches,
+    queueService,
+  );
+
+  const history = createCallHistoryService(
+    queueService,
+    calls,
+    callSessionService,
+    recordingSessions,
+  );
+
+  // Reuse the existing authenticated Socket.IO server.
+  const io = attachQueueSocket(
+    server,
+    sessionService,
+    queueService,
+    calls,
+  );
+
+  // Chat remains disabled without its required dependencies.
+  if (chatService) {
+    const detachChat = attachChatSocket(
+      io,
+      chatNotifications,
+    );
+
+    server.once("close", detachChat);
+  }
+
+    // Automatically scrub expired messages while
+  // the HTTP server is running.
+  const chatRepository = options.chats;
+
+  if (chatRepository) {
+    server.once("listening", () => {
+      const stopCleanup = startChatCleanup(
+        () => chatRepository.deleteExpiredMessages(),
+      );
+
+      server.once("close", stopCleanup);
+    });
+  }
+
   server.once("close", () => history.close());
+
   return server;
 }
 
@@ -106,6 +165,7 @@ function createApplication({
   now,
 }: CreateAppOptions) {
   const app = express();
+  const chatNotifications = createChatNotifications();
   const authService = createAuthService({ repository, verifyIdToken });
   const sessionService = createSessionService(repository, sessionSecret);
   const matches = createMatchRepository();
@@ -143,10 +203,11 @@ function createApplication({
       )
     : null;
 
-  const chatService = chats && friendshipService
+    const chatService = chats && friendshipService
     ? createChatService(
         chats,
         friendshipService,
+        chatNotifications.notify,
       )
     : null;
 
@@ -321,7 +382,17 @@ function createApplication({
       chat.updateRetention,
     );
   }
-  
+   
   app.use(handleError);
-  return { app, sessionService, queueService, matches, callSessionService, recordingSessions };
+
+    return {
+    app,
+    sessionService,
+    queueService,
+    matches,
+    callSessionService,
+    recordingSessions,
+    chatService,
+    chatNotifications,
+  };
 }

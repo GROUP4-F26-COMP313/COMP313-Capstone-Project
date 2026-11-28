@@ -17,10 +17,7 @@ const MAX_MESSAGE_LENGTH = 4000;
 // Validation Helpers
 // ========================================
 
-function parseId(
-  value: unknown,
-  field = "user_id",
-): string {
+function parseId(value: unknown, field = "user_id"): string {
   if (typeof value !== "string" || !UUID.test(value)) {
     throw new ApplicationError(
       "VALIDATION_ERROR",
@@ -58,10 +55,52 @@ function parseMessage(value: unknown): string {
 export function createChatService(
   chats: ChatRepository,
   friendships: Pick<FriendshipService, "areFriends">,
+  notifyChatChanged?: (userIds: readonly string[]) => void,
 ) {
   // ========================================
   // Authorization Helpers
   // ========================================
+
+  // Notify eligible members after a successful database operation.
+  async function notifyConversationChanged(
+    conversationId: string,
+  ): Promise<void> {
+    if (!notifyChatChanged) {
+      return;
+    }
+
+    try {
+      const conversation = await chats.findConversation(conversationId);
+
+      if (!conversation) {
+        return;
+      }
+
+      const members = await chats.listMembers(conversationId);
+
+      // Recheck friendship before notifying direct-chat users.
+      if (conversation.type === "direct") {
+        if (members.length !== 2) {
+          return;
+        }
+
+        const allowed = await friendships.areFriends(
+          members[0].user_id,
+          members[1].user_id,
+        );
+
+        if (!allowed) {
+          return;
+        }
+      }
+
+      notifyChatChanged(members.map((member) => member.user_id));
+    } catch {
+      // Notification failure must not turn a successful
+      // database mutation into a failed HTTP request.
+      console.warn("Chat change notification failed.");
+    }
+  }
 
   // Verify accepted friendship and blocking restrictions.
   async function requireFriendship(
@@ -81,29 +120,17 @@ export function createChatService(
     conversationId: string,
     userId: string,
   ): Promise<ConversationRecord> {
-    const conversation =
-      await chats.findConversation(conversationId);
+    const conversation = await chats.findConversation(conversationId);
 
-    const membership =
-      await chats.findMember(conversationId, userId);
+    const membership = await chats.findMember(conversationId, userId);
 
-    if (
-      !conversation ||
-      !membership ||
-      conversation.type !== "direct"
-    ) {
-      throw new ApplicationError(
-        "NOT_FOUND",
-        "Conversation not found.",
-      );
+    if (!conversation || !membership || conversation.type !== "direct") {
+      throw new ApplicationError("NOT_FOUND", "Conversation not found.");
     }
 
-    const members =
-      await chats.listMembers(conversationId);
+    const members = await chats.listMembers(conversationId);
 
-    const partner = members.find(
-      (member) => member.user_id !== userId,
-    );
+    const partner = members.find((member) => member.user_id !== userId);
 
     if (members.length !== 2 || !partner) {
       throw new ApplicationError(
@@ -122,52 +149,33 @@ export function createChatService(
     conversationId: string,
     userId: string,
   ): Promise<ConversationRecord> {
-    const conversation =
-      await chats.findConversation(conversationId);
+    const conversation = await chats.findConversation(conversationId);
 
-    const membership =
-      await chats.findMember(conversationId, userId);
+    const membership = await chats.findMember(conversationId, userId);
 
-    if (
-      !conversation ||
-      !membership ||
-      conversation.type !== "group"
-    ) {
-      throw new ApplicationError(
-        "NOT_FOUND",
-        "Conversation not found.",
-      );
+    if (!conversation || !membership || conversation.type !== "group") {
+      throw new ApplicationError("NOT_FOUND", "Conversation not found.");
     }
 
     return conversation;
   }
 
-    // Authorize access regardless of conversation type.
+  // Authorize access regardless of conversation type.
   async function requireConversationAccess(
     conversationId: string,
     userId: string,
   ): Promise<ConversationRecord> {
-    const conversation =
-      await chats.findConversation(conversationId);
+    const conversation = await chats.findConversation(conversationId);
 
     if (!conversation) {
-      throw new ApplicationError(
-        "NOT_FOUND",
-        "Conversation not found.",
-      );
+      throw new ApplicationError("NOT_FOUND", "Conversation not found.");
     }
 
     if (conversation.type === "direct") {
-      return requireDirectConversation(
-        conversationId,
-        userId,
-      );
+      return requireDirectConversation(conversationId, userId);
     }
 
-    return requireGroupConversation(
-      conversationId,
-      userId,
-    );
+    return requireGroupConversation(conversationId, userId);
   }
 
   // Verify group administrator privileges.
@@ -175,16 +183,9 @@ export function createChatService(
     conversationId: string,
     userId: string,
   ): Promise<ConversationRecord> {
-    const conversation =
-      await requireGroupConversation(
-        conversationId,
-        userId,
-      );
+    const conversation = await requireGroupConversation(conversationId, userId);
 
-    const membership = await chats.findMember(
-      conversationId,
-      userId,
-    );
+    const membership = await chats.findMember(conversationId, userId);
 
     if (!membership || membership.role !== "admin") {
       throw new ApplicationError(
@@ -205,21 +206,15 @@ export function createChatService(
     // Conversation Listing
     // ========================================
 
-    async listConversations(
-      userId: string,
-    ): Promise<ConversationRecord[]> {
+    async listConversations(userId: string): Promise<ConversationRecord[]> {
       userId = parseId(userId);
 
-      const conversations =
-        await chats.listConversations(userId);
+      const conversations = await chats.listConversations(userId);
 
       const available: ConversationRecord[] = [];
 
       for (const conversation of conversations) {
-        const membership = await chats.findMember(
-          conversation.id,
-          userId,
-        );
+        const membership = await chats.findMember(conversation.id, userId);
 
         if (!membership) {
           continue;
@@ -232,22 +227,15 @@ export function createChatService(
         }
 
         // Direct chats require an available friendship.
-        const members = await chats.listMembers(
-          conversation.id,
-        );
+        const members = await chats.listMembers(conversation.id);
 
-        const partner = members.find(
-          (member) => member.user_id !== userId,
-        );
+        const partner = members.find((member) => member.user_id !== userId);
 
         if (members.length !== 2 || !partner) {
           continue;
         }
 
-        const allowed = await friendships.areFriends(
-          userId,
-          partner.user_id,
-        );
+        const allowed = await friendships.areFriends(userId, partner.user_id);
 
         if (allowed) {
           available.push(conversation);
@@ -261,40 +249,27 @@ export function createChatService(
     // Direct Conversations
     // ========================================
 
-        // ========================================
+    // ========================================
     // Shared Conversation Operations
     // ========================================
 
     // Retrieve authorized conversation details.
-    async getConversationDetails(
-      userId: string,
-      conversationId: string,
-    ) {
+    async getConversationDetails(userId: string, conversationId: string) {
       userId = parseId(userId);
 
-      conversationId = parseId(
+      conversationId = parseId(conversationId, "conversation_id");
+
+      const conversation = await requireConversationAccess(
         conversationId,
-        "conversation_id",
+        userId,
       );
 
-      const conversation =
-        await requireConversationAccess(
-          conversationId,
-          userId,
-        );
+      const members = await chats.listMembers(conversationId);
 
-      const members =
-        await chats.listMembers(conversationId);
-
-      const currentMember = members.find(
-        (member) => member.user_id === userId,
-      );
+      const currentMember = members.find((member) => member.user_id === userId);
 
       if (!currentMember) {
-        throw new ApplicationError(
-          "NOT_FOUND",
-          "Conversation not found.",
-        );
+        throw new ApplicationError("NOT_FOUND", "Conversation not found.");
       }
 
       return {
@@ -315,20 +290,11 @@ export function createChatService(
     ): Promise<MessageRecord[]> {
       userId = parseId(userId);
 
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
-      await requireConversationAccess(
-        conversationId,
-        userId,
-      );
+      await requireConversationAccess(conversationId, userId);
 
-      return chats.listMessages(
-        conversationId,
-        userId,
-      );
+      return chats.listMessages(conversationId, userId);
     },
 
     // Send a message to either conversation type.
@@ -339,17 +305,11 @@ export function createChatService(
     ): Promise<MessageRecord> {
       userId = parseId(userId);
 
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
       const messageContent = parseMessage(content);
 
-      await requireConversationAccess(
-        conversationId,
-        userId,
-      );
+      await requireConversationAccess(conversationId, userId);
 
       const message = await chats.insertMessage(
         conversationId,
@@ -358,15 +318,14 @@ export function createChatService(
       );
 
       if (!message) {
-        throw new ApplicationError(
-          "NOT_FOUND",
-          "Conversation not found.",
-        );
+        throw new ApplicationError("NOT_FOUND", "Conversation not found.");
       }
+
+      await notifyConversationChanged(conversationId);
 
       return message;
     },
-    
+
     // Open or retrieve a direct chat between friends.
     async openDirectConversation(
       userId: string,
@@ -384,10 +343,14 @@ export function createChatService(
 
       await requireFriendship(userId, friendId);
 
-      return chats.getOrCreateDirectConversation(
+      const conversation = await chats.getOrCreateDirectConversation(
         userId,
         friendId,
       );
+
+      await notifyConversationChanged(conversation.id);
+
+      return conversation;
     },
 
     // Retrieve authorized direct message history.
@@ -397,20 +360,11 @@ export function createChatService(
     ): Promise<MessageRecord[]> {
       userId = parseId(userId);
 
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
-      await requireDirectConversation(
-        conversationId,
-        userId,
-      );
+      await requireDirectConversation(conversationId, userId);
 
-      return chats.listMessages(
-        conversationId,
-        userId,
-      );
+      return chats.listMessages(conversationId, userId);
     },
 
     // Send a message to an authorized direct conversation.
@@ -421,17 +375,11 @@ export function createChatService(
     ): Promise<MessageRecord> {
       userId = parseId(userId);
 
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
       const messageContent = parseMessage(content);
 
-      await requireDirectConversation(
-        conversationId,
-        userId,
-      );
+      await requireDirectConversation(conversationId, userId);
 
       const message = await chats.insertMessage(
         conversationId,
@@ -440,11 +388,10 @@ export function createChatService(
       );
 
       if (!message) {
-        throw new ApplicationError(
-          "NOT_FOUND",
-          "Conversation not found.",
-        );
+        throw new ApplicationError("NOT_FOUND", "Conversation not found.");
       }
+
+      await notifyConversationChanged(conversationId);
 
       return message;
     },
@@ -453,7 +400,7 @@ export function createChatService(
     // Group Conversations
     // ========================================
 
-        // ========================================
+    // ========================================
     // Group Administration
     // ========================================
 
@@ -464,10 +411,7 @@ export function createChatService(
       friendId: unknown,
     ): Promise<boolean> {
       userId = parseId(userId);
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
       const targetId = parseId(friendId, "friend_id");
 
@@ -495,6 +439,8 @@ export function createChatService(
         );
       }
 
+      await notifyConversationChanged(conversationId);
+
       return true;
     },
 
@@ -505,10 +451,7 @@ export function createChatService(
       memberId: unknown,
     ): Promise<boolean> {
       userId = parseId(userId);
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
       const targetId = parseId(memberId, "member_id");
 
@@ -534,6 +477,16 @@ export function createChatService(
         );
       }
 
+      // Notify remaining group members.
+      await notifyConversationChanged(conversationId);
+
+      // Notify the removed member separately so their clients refresh.
+      try {
+        notifyChatChanged?.([targetId]);
+      } catch {
+        console.warn("Removed member notification failed.");
+      }
+
       return true;
     },
 
@@ -544,10 +497,7 @@ export function createChatService(
       memberId: unknown,
     ): Promise<boolean> {
       userId = parseId(userId);
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
       const targetId = parseId(memberId, "member_id");
 
@@ -566,10 +516,12 @@ export function createChatService(
         );
       }
 
+      await notifyConversationChanged(conversationId);
+
       return true;
     },
 
-        // ========================================
+    // ========================================
     // Group Customization
     // ========================================
 
@@ -580,10 +532,7 @@ export function createChatService(
       name: unknown,
     ): Promise<boolean> {
       userId = parseId(userId);
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
       await requireGroupAdmin(conversationId, userId);
 
@@ -616,6 +565,8 @@ export function createChatService(
         );
       }
 
+      await notifyConversationChanged(conversationId);
+
       return true;
     },
 
@@ -626,10 +577,7 @@ export function createChatService(
       avatarUrl: unknown,
     ): Promise<boolean> {
       userId = parseId(userId);
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
       await requireGroupAdmin(conversationId, userId);
 
@@ -660,11 +608,7 @@ export function createChatService(
         );
       }
 
-      if (
-        url.protocol !== "https:" ||
-        url.username ||
-        url.password
-      ) {
+      if (url.protocol !== "https:" || url.username || url.password) {
         throw new ApplicationError(
           "VALIDATION_ERROR",
           "Group pictures must use a valid HTTPS URL.",
@@ -684,10 +628,12 @@ export function createChatService(
         );
       }
 
+      await notifyConversationChanged(conversationId);
+
       return true;
     },
 
-        // ========================================
+    // ========================================
     // Ephemeral Messaging
     // ========================================
 
@@ -699,16 +645,13 @@ export function createChatService(
     ): Promise<boolean> {
       userId = parseId(userId);
 
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
       const allowedRetention = [
-        3600,     // 1 hour
-        86400,    // 24 hours
-        604800,   // 7 days
-        2592000,  // 30 days
+        3600, // 1 hour
+        86400, // 24 hours
+        604800, // 7 days
+        2592000, // 30 days
       ];
 
       if (
@@ -721,28 +664,18 @@ export function createChatService(
         );
       }
 
-      const conversation =
-        await chats.findConversation(conversationId);
+      const conversation = await chats.findConversation(conversationId);
 
       if (!conversation) {
-        throw new ApplicationError(
-          "NOT_FOUND",
-          "Conversation not found.",
-        );
+        throw new ApplicationError("NOT_FOUND", "Conversation not found.");
       }
 
       // Direct chats use personal retention preferences.
       if (conversation.type === "direct") {
-        await requireDirectConversation(
-          conversationId,
-          userId,
-        );
+        await requireDirectConversation(conversationId, userId);
       } else {
         // Group retention is controlled by administrators.
-        await requireGroupAdmin(
-          conversationId,
-          userId,
-        );
+        await requireGroupAdmin(conversationId, userId);
       }
 
       const updated = await chats.updateRetention(
@@ -757,6 +690,8 @@ export function createChatService(
           "Unable to update message retention.",
         );
       }
+
+      await notifyConversationChanged(conversationId);
 
       return true;
     },
@@ -799,9 +734,7 @@ export function createChatService(
       }
 
       const members = [
-        ...new Set(
-          friendIds.map((id) => parseId(id, "friend_id")),
-        ),
+        ...new Set(friendIds.map((id) => parseId(id, "friend_id"))),
       ].filter((id) => id !== userId);
 
       if (members.length === 0) {
@@ -816,11 +749,15 @@ export function createChatService(
         await requireFriendship(userId, friendId);
       }
 
-      return chats.createGroupConversation(
+      const conversation = await chats.createGroupConversation(
         userId,
         groupName,
         members,
       );
+
+      await notifyConversationChanged(conversation.id);
+
+      return conversation;
     },
 
     // Retrieve authorized group message history.
@@ -830,20 +767,11 @@ export function createChatService(
     ): Promise<MessageRecord[]> {
       userId = parseId(userId);
 
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
-      await requireGroupConversation(
-        conversationId,
-        userId,
-      );
+      await requireGroupConversation(conversationId, userId);
 
-      return chats.listMessages(
-        conversationId,
-        userId,
-      );
+      return chats.listMessages(conversationId, userId);
     },
 
     // Send a message to a group conversation.
@@ -854,17 +782,11 @@ export function createChatService(
     ): Promise<MessageRecord> {
       userId = parseId(userId);
 
-      conversationId = parseId(
-        conversationId,
-        "conversation_id",
-      );
+      conversationId = parseId(conversationId, "conversation_id");
 
       const messageContent = parseMessage(content);
 
-      await requireGroupConversation(
-        conversationId,
-        userId,
-      );
+      await requireGroupConversation(conversationId, userId);
 
       const message = await chats.insertMessage(
         conversationId,
@@ -873,17 +795,14 @@ export function createChatService(
       );
 
       if (!message) {
-        throw new ApplicationError(
-          "NOT_FOUND",
-          "Conversation not found.",
-        );
+        throw new ApplicationError("NOT_FOUND", "Conversation not found.");
       }
+
+      await notifyConversationChanged(conversationId);
 
       return message;
     },
   };
 }
 
-export type ChatService = ReturnType<
-  typeof createChatService
->;
+export type ChatService = ReturnType<typeof createChatService>;
