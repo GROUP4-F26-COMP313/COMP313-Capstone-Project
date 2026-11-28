@@ -1,8 +1,10 @@
 import { ApplicationError } from "../errors";
 import type { ReportRepository, StoredReport, TranscriptStatus } from "../repositories/report.repository";
+import type { ReviewRepository } from "../repositories/review.repository";
 import type { FiledConsequence } from "../utils/misconductRules";
 import type { AccountRepository } from "../types";
 import type { RecordingStorage } from "./recordingStorage";
+import { tagDelta } from "./review.service";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -23,6 +25,7 @@ export interface PublicReport {
     subject_display_name: string;
     created_at: string;
   }>;
+  removable_tags: Array<{ id: string; tag: string; delta: number }>;
 }
 
 export interface ReportClipAccess {
@@ -37,6 +40,7 @@ interface ReportServiceOptions {
   storage?: RecordingStorage;
   transcribe?: (reportId: string) => Promise<string>;
   now?: () => number;
+  reviews?: ReviewRepository;
 }
 
 export function createReportService(
@@ -79,7 +83,22 @@ export function createReportService(
         subject_display_name: await displayName(item.subject_id),
         created_at: item.created_at,
       }))),
+      removable_tags: await removableTags(report),
     };
+  }
+
+  async function removableTags(report: StoredReport) {
+    if (!options.reviews) return [];
+    const rows = await options.reviews.listBySubjectSession(report.session_id, report.subject_id);
+    const tags: Array<{ id: string; tag: string; delta: number }> = [];
+    for (const row of rows) {
+      for (const tag of row.tags) {
+        const delta = tagDelta(tag);
+        if (delta == null) continue;
+        tags.push({ id: `${row.id}:${tag}`, tag, delta });
+      }
+    }
+    return tags;
   }
 
   function requireId(id: string) {
@@ -184,7 +203,45 @@ export function createReportService(
       await assertSubjectUnchanged(subjectBefore, saved.subject_id);
       return present(saved, await reports.listByReporter(saved.reporter_id));
     },
+    async dismiss(id: string, body: unknown): Promise<PublicReport> {
+      requireId(id);
+      const removeIds = parseRemoveTagIds(body);
+      const report = await reports.find(id);
+      if (!report) throw new ApplicationError("NOT_FOUND", "Report not found.");
+      if (report.decision !== "open" && report.decision !== "dismissed") {
+        throw new ApplicationError("CONFLICT", "This report already has a decision.");
+      }
+      if (report.decision === "dismissed") {
+        return present(report, await reports.listByReporter(report.reporter_id));
+      }
+      const chosen = await chosenTags(report, removeIds);
+      const clipKey = report.clip?.object_key ?? null;
+      const reversed = await accounts.reverseMisconductReport(report.subject_id, report.consequence);
+      if (!reversed) throw new ApplicationError("USER_NOT_FOUND", "That person does not exist.");
+      for (const tag of chosen) {
+        const removed = await options.reviews?.removeTag(tag.reviewId, tag.tag);
+        if (!removed) throw new ApplicationError("VALIDATION_ERROR", "That tag is not on this call.");
+        const updated = await accounts.applyWeightDelta(report.subject_id, -tag.delta);
+        if (!updated) throw new ApplicationError("USER_NOT_FOUND", "That person does not exist.");
+      }
+      const saved = await reports.decide(id, "dismissed");
+      if (!saved) throw new ApplicationError("NOT_FOUND", "Report not found.");
+      if (clipKey && saved.clip?.object_key !== clipKey) {
+        throw new Error("Dismissing a report must keep the retained clip.");
+      }
+      return present(saved, await reports.listByReporter(saved.reporter_id));
+    },
   };
+
+  async function chosenTags(report: StoredReport, ids: string[]) {
+    const available = new Map((await removableTags(report)).map((tag) => [tag.id, tag]));
+    return ids.map((id) => {
+      const found = available.get(id);
+      if (!found) throw new ApplicationError("VALIDATION_ERROR", "That tag is not on this call.");
+      const reviewId = id.slice(0, id.length - found.tag.length - 1);
+      return { reviewId, tag: found.tag, delta: found.delta };
+    });
+  }
 
   async function assertSubjectUnchanged(before: Awaited<ReturnType<AccountRepository["getByUserId"]>>, subjectId: string) {
     const after = await accounts.getByUserId(subjectId);
@@ -193,4 +250,20 @@ export function createReportService(
       throw new Error("Confirming or marking a report abusive must not change the reported person's weight or misconduct count.");
     }
   }
+}
+
+function parseRemoveTagIds(body: unknown): string[] {
+  if (body == null) return [];
+  if (typeof body !== "object" || Array.isArray(body)) {
+    throw new ApplicationError("VALIDATION_ERROR", "Dismiss accepts remove_tag_ids.");
+  }
+  const ids = (body as { remove_tag_ids?: unknown }).remove_tag_ids;
+  if (ids == null) return [];
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || id.length === 0)) {
+    throw new ApplicationError("VALIDATION_ERROR", "remove_tag_ids must be a list of tag ids.");
+  }
+  if (new Set(ids).size !== ids.length) {
+    throw new ApplicationError("VALIDATION_ERROR", "A tag can be removed once.");
+  }
+  return ids;
 }

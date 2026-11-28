@@ -123,6 +123,8 @@ export interface AccountRepository {
   recordMisconductReport(userId: string, at: number, reverseGoodSession: boolean): Promise<FiledConsequence | null>;
   // Caps the reporter at 20 and opens the guidelines warning. Does not raise a lower weight.
   markAbusiveReporter(userId: string): Promise<AccountRecord | null>;
+  // Undoes the filing change. A second dismiss must not call this again.
+  reverseMisconductReport(userId: string, filed: FiledConsequence): Promise<AccountRecord | null>;
 }
 
 export interface GoogleIdentity {

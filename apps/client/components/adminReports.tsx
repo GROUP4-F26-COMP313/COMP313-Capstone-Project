@@ -42,8 +42,11 @@ export function ReportScreen({
   retryError,
   onConfirm,
   onAbusive,
+  onDismiss,
   deciding,
   decisionError,
+  selectedTagIds,
+  onToggleTag,
 }: {
   report: AdminReport;
   videoUrl: string | null;
@@ -53,8 +56,11 @@ export function ReportScreen({
   retryError: string;
   onConfirm: () => void;
   onAbusive: () => void;
+  onDismiss: () => void;
   deciding: boolean;
   decisionError: string;
+  selectedTagIds: string[];
+  onToggleTag: (id: string) => void;
 }) {
   const heading = consequenceHeading(report);
   const until = report.consequence.banned_until ? when(report.consequence.banned_until) : "";
@@ -98,23 +104,43 @@ export function ReportScreen({
           {` Weight is ${report.consequence.weight}. Misconduct count is ${report.consequence.misconduct_count}.`}
         </p>
         {report.decision === "open" ? (
-          <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" className="rounded-xl bg-[#55734d] px-4 py-2 text-sm font-medium text-white disabled:opacity-50" onClick={onConfirm} disabled={deciding}>
-              Confirm report
-            </button>
-            <button type="button" className="rounded-xl border border-[#c9d4c2] px-4 py-2 text-sm font-medium text-[#304432] disabled:opacity-50" onClick={onAbusive} disabled={deciding}>
-              Mark abusive
-            </button>
+          <div className="mt-4 grid gap-3">
+            {report.removable_tags.length > 0 && (
+              <fieldset className="grid gap-2">
+                <legend className="text-sm text-[#304432]">Tags to reverse with this dismiss</legend>
+                {report.removable_tags.map((tag) => (
+                  <label key={tag.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={selectedTagIds.includes(tag.id)}
+                      onChange={() => onToggleTag(tag.id)}
+                    />
+                    {tag.tag}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            <div className="flex flex-wrap gap-3">
+              <button type="button" className="rounded-xl bg-[#55734d] px-4 py-2 text-sm font-medium text-white disabled:opacity-50" onClick={onConfirm} disabled={deciding}>
+                Confirm report
+              </button>
+              <button type="button" className="rounded-xl border border-[#c9d4c2] px-4 py-2 text-sm font-medium text-[#304432] disabled:opacity-50" onClick={onDismiss} disabled={deciding}>
+                Dismiss report
+              </button>
+              <button type="button" className="rounded-xl border border-[#c9d4c2] px-4 py-2 text-sm font-medium text-[#304432] disabled:opacity-50" onClick={onAbusive} disabled={deciding}>
+                Mark abusive
+              </button>
+            </div>
           </div>
         ) : (
           <p className="mt-4 text-sm text-[#71816c]">
-            {report.decision === "confirmed"
-              ? "Confirmed. The weight and misconduct count were left as filed."
-              : "Marked abusive. The reporter's weight was lowered, and a weight already under 20 was left as it was."}
+            {report.decision === "confirmed" && "Confirmed. The weight and misconduct count were left as filed."}
+            {report.decision === "dismissed" && "Dismissed. The weight and misconduct count match their pre-report values. The video stays available to admins."}
+            {report.decision === "abusive" && "Marked abusive. The reporter's weight was lowered, and a weight already under 20 was left as it was."}
           </p>
         )}
         {report.decision === "open" && (
-          <p className="mt-3 text-sm text-[#71816c]">Confirming leaves the weight and misconduct count unchanged. Marking abusive lowers the reporter's weight and does not raise a weight under 20.</p>
+          <p className="mt-3 text-sm text-[#71816c]">Dismiss closes the report and returns the weight and misconduct count to their pre-report values. Chosen tag removals are reversed. The video stays available. Confirming leaves the weight and misconduct count unchanged.</p>
         )}
         {decisionError && <p role="alert" className="mt-3 text-sm text-red-700">{decisionError}</p>}
       </section>
@@ -124,7 +150,7 @@ export function ReportScreen({
           {report.reporter_history.map((item) => (
             <li key={item.id} className="text-sm">
               {item.id === report.id ? (
-                <span>{item.subject_display_name} · {when(item.created_at)} · open</span>
+                <span>{item.subject_display_name} · {when(item.created_at)} · {report.decision}</span>
               ) : (
                 <a href={`/admin/reports/${item.id}`} className="text-[#627d55] hover:underline">
                   {item.subject_display_name} · {when(item.created_at)}

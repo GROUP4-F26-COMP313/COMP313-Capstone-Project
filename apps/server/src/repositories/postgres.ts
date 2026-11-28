@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { AccountConflictError, type AccountConflictField } from "../errors";
-import { applyAbusiveReporter, applyFiledReport } from "../utils/misconductRules";
+import { applyAbusiveReporter, applyFiledReport, reverseFiledReport } from "../utils/misconductRules";
 import type {
   AccountRecord,
   AccountRepository,
@@ -286,6 +286,65 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
                guidelines_accepted_at = NULL
            WHERE user_id = $1`,
           [userId, next.weight],
+        );
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      return repository.getByUserId(userId);
+    },
+
+    async reverseMisconductReport(userId, filed) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const locked = await client.query<{
+          weight: number;
+          consecutive_misconduct_reports: number;
+          warning_gate_open: boolean;
+          banned_until: Date | string | null;
+          guidelines_version_accepted: number | null;
+          guidelines_accepted_at: Date | string | null;
+        }>(
+          `SELECT weight, consecutive_misconduct_reports, warning_gate_open, banned_until,
+                  guidelines_version_accepted, guidelines_accepted_at
+           FROM profiles WHERE user_id = $1 FOR UPDATE`,
+          [userId],
+        );
+        const row = locked.rows[0];
+        if (!row) {
+          await client.query("ROLLBACK");
+          return null;
+        }
+        const next = reverseFiledReport({
+          weight: Number(row.weight),
+          misconduct_count: Number(row.consecutive_misconduct_reports),
+          warning_gate_open: row.warning_gate_open,
+          banned_until: row.banned_until ? new Date(row.banned_until).toISOString() : null,
+          guidelines_version_accepted: row.guidelines_version_accepted,
+          guidelines_accepted_at: row.guidelines_accepted_at ? new Date(row.guidelines_accepted_at).toISOString() : null,
+        }, filed);
+        await client.query(
+          `UPDATE profiles
+           SET weight = $2,
+               consecutive_misconduct_reports = $3,
+               warning_gate_open = $4,
+               banned_until = $5,
+               guidelines_version_accepted = $6,
+               guidelines_accepted_at = $7
+           WHERE user_id = $1`,
+          [
+            userId,
+            next.weight,
+            next.misconduct_count,
+            next.warning_gate_open,
+            next.banned_until,
+            next.guidelines_version_accepted,
+            next.guidelines_accepted_at,
+          ],
         );
         await client.query("COMMIT");
       } catch (error) {

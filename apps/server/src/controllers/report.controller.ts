@@ -57,6 +57,15 @@ export function createReportController(reports: ReturnType<typeof createReportSe
         next(error);
       }
     },
+    async dismiss(req: Request, res: Response, next: NextFunction) {
+      try {
+        requireAdmin(res);
+        const report = await reports.dismiss(paramId(req), req.body);
+        res.set("Cache-Control", "no-store").status(200).json({ report });
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 

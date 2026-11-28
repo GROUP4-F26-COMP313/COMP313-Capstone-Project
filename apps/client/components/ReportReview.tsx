@@ -13,6 +13,7 @@ export default function ReportReview({ report }: { report: AdminReport }) {
   const [retryError, setRetryError] = useState("");
   const [deciding, setDeciding] = useState(false);
   const [decisionError, setDecisionError] = useState("");
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
 
   const hasClip = report.clip !== null;
 
@@ -64,7 +65,7 @@ export default function ReportReview({ report }: { report: AdminReport }) {
     }
   }
 
-  async function decide(action: "confirm" | "abusive") {
+  async function decide(action: "confirm" | "abusive" | "dismiss") {
     if (deciding) return;
     setDeciding(true);
     setDecisionError("");
@@ -72,18 +73,24 @@ export default function ReportReview({ report }: { report: AdminReport }) {
       const response = await fetch(`/api/admin/reports/${encodeURIComponent(report.id)}/${action}`, {
         method: "POST",
         credentials: "include",
+        headers: action === "dismiss" ? { "Content-Type": "application/json" } : undefined,
+        body: action === "dismiss" ? JSON.stringify({ remove_tag_ids: selectedTagIds }) : undefined,
       });
       if (!response.ok) {
         setDecisionError(action === "confirm"
           ? "The report could not be confirmed."
-          : "The report could not be marked abusive.");
+          : action === "dismiss"
+            ? "The report could not be dismissed."
+            : "The report could not be marked abusive.");
         return;
       }
       router.refresh();
     } catch {
       setDecisionError(action === "confirm"
         ? "The report could not be confirmed."
-        : "The report could not be marked abusive.");
+        : action === "dismiss"
+          ? "The report could not be dismissed."
+          : "The report could not be marked abusive.");
     } finally {
       setDeciding(false);
     }
@@ -99,8 +106,13 @@ export default function ReportReview({ report }: { report: AdminReport }) {
       retryError={retryError}
       onConfirm={() => { void decide("confirm"); }}
       onAbusive={() => { void decide("abusive"); }}
+      onDismiss={() => { void decide("dismiss"); }}
       deciding={deciding}
       decisionError={decisionError}
+      selectedTagIds={selectedTagIds}
+      onToggleTag={(id) => {
+        setSelectedTagIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+      }}
     />
   );
 }

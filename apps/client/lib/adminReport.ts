@@ -22,6 +22,7 @@ export interface AdminReport {
     warning_gate_open: boolean;
     weight_delta: number;
   };
+  removable_tags: Array<{ id: string; tag: string; delta: number }>;
 }
 
 export function transcriptLabel(status: AdminReport["transcript"]["status"]) {
