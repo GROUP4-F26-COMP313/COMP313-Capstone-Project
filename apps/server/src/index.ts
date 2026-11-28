@@ -8,6 +8,7 @@ import { createPostgresCallSessionRepository } from "./repositories/callSession.
 import { createPostgresReportRepository } from "./repositories/report.repository";
 import { createPostgresReviewRepository } from "./repositories/review.repository";
 import { createPostgresFriendshipRepository } from "./repositories/friendship.repository";
+import { createPostgresChatRepository } from "./repositories/chat.repository";
 
 const sessionSecret = process.env.SESSION_SECRET;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -38,6 +39,7 @@ const server = createServer({
   reviews: createPostgresReviewRepository(pool),
   reports: createPostgresReportRepository(pool),
   friendships: createPostgresFriendshipRepository(pool),
+  chats: createPostgresChatRepository(pool),
 
   // TODO(FR-017): Supply isBlockedBetween using the
   // blocking repository or service once available.

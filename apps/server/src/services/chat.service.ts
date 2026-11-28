@@ -142,6 +142,34 @@ export function createChatService(
     return conversation;
   }
 
+    // Authorize access regardless of conversation type.
+  async function requireConversationAccess(
+    conversationId: string,
+    userId: string,
+  ): Promise<ConversationRecord> {
+    const conversation =
+      await chats.findConversation(conversationId);
+
+    if (!conversation) {
+      throw new ApplicationError(
+        "NOT_FOUND",
+        "Conversation not found.",
+      );
+    }
+
+    if (conversation.type === "direct") {
+      return requireDirectConversation(
+        conversationId,
+        userId,
+      );
+    }
+
+    return requireGroupConversation(
+      conversationId,
+      userId,
+    );
+  }
+
   // Verify group administrator privileges.
   async function requireGroupAdmin(
     conversationId: string,
@@ -233,6 +261,112 @@ export function createChatService(
     // Direct Conversations
     // ========================================
 
+        // ========================================
+    // Shared Conversation Operations
+    // ========================================
+
+    // Retrieve authorized conversation details.
+    async getConversationDetails(
+      userId: string,
+      conversationId: string,
+    ) {
+      userId = parseId(userId);
+
+      conversationId = parseId(
+        conversationId,
+        "conversation_id",
+      );
+
+      const conversation =
+        await requireConversationAccess(
+          conversationId,
+          userId,
+        );
+
+      const members =
+        await chats.listMembers(conversationId);
+
+      const currentMember = members.find(
+        (member) => member.user_id === userId,
+      );
+
+      if (!currentMember) {
+        throw new ApplicationError(
+          "NOT_FOUND",
+          "Conversation not found.",
+        );
+      }
+
+      return {
+        conversation,
+        current_member: currentMember,
+        members: members.map((member) => ({
+          user_id: member.user_id,
+          role: member.role,
+          joined_at: member.joined_at,
+        })),
+      };
+    },
+
+    // Retrieve messages from either conversation type.
+    async listMessages(
+      userId: string,
+      conversationId: string,
+    ): Promise<MessageRecord[]> {
+      userId = parseId(userId);
+
+      conversationId = parseId(
+        conversationId,
+        "conversation_id",
+      );
+
+      await requireConversationAccess(
+        conversationId,
+        userId,
+      );
+
+      return chats.listMessages(
+        conversationId,
+        userId,
+      );
+    },
+
+    // Send a message to either conversation type.
+    async sendMessage(
+      userId: string,
+      conversationId: string,
+      content: unknown,
+    ): Promise<MessageRecord> {
+      userId = parseId(userId);
+
+      conversationId = parseId(
+        conversationId,
+        "conversation_id",
+      );
+
+      const messageContent = parseMessage(content);
+
+      await requireConversationAccess(
+        conversationId,
+        userId,
+      );
+
+      const message = await chats.insertMessage(
+        conversationId,
+        userId,
+        messageContent,
+      );
+
+      if (!message) {
+        throw new ApplicationError(
+          "NOT_FOUND",
+          "Conversation not found.",
+        );
+      }
+
+      return message;
+    },
+    
     // Open or retrieve a direct chat between friends.
     async openDirectConversation(
       userId: string,

@@ -45,6 +45,9 @@ import {
 } from "./repositories/review.repository";
 import type { AccountRepository, GoogleIdentity } from "./types";
 import { createFriendshipController } from "./controllers/friendship.controller";
+import { createChatController } from "./controllers/chat.controller";
+import { createChatService } from "./services/chat.service";
+import type { ChatRepository } from "./repositories/chat.repository";
 
 import {
   createFriendshipService,
@@ -68,6 +71,7 @@ interface CreateAppOptions {
   recording?: RecordingOptions;
   reports?: ReportRepository;
   friendships?: FriendshipRepository;
+  chats?: ChatRepository;
   isBlockedBetween?: BlockCheck;
   transcribeReport?: (reportId: string) => Promise<string>;
   now?: () => number;
@@ -96,6 +100,7 @@ function createApplication({
   recording = { repository: createMemoryRecordingRepository() },
   reports = createMemoryReportRepository(),
   friendships = createMemoryFriendshipRepository(),
+  chats,
   isBlockedBetween,
   transcribeReport,
   now,
@@ -120,19 +125,34 @@ function createApplication({
     now: now ?? recording.now,
   }));
   const requireSession = createRequireSession(sessionService);
-  // FR-017 integration dependency.
-  // Friendship functionality is enabled only when
-  // a real bidirectional block checker is supplied.
-  const friendship = isBlockedBetween
+    // FR-017 integration dependency.
+  // Friendship and chat functionality require a real
+  // bidirectional blocking checker.
+  const friendshipService = isBlockedBetween
+    ? createFriendshipService(
+        friendships,
+        callSessions,
+        isBlockedBetween,
+      )
+    : null;
+
+  const friendship = friendshipService
     ? createFriendshipController(
-        createFriendshipService(
-          friendships,
-          callSessions,
-          isBlockedBetween,
-        ),
+        friendshipService,
         repository,
       )
-  : null;
+    : null;
+
+  const chatService = chats && friendshipService
+    ? createChatService(
+        chats,
+        friendshipService,
+      )
+    : null;
+
+  const chat = chatService
+    ? createChatController(chatService)
+    : null;
   const recordingSessions = new Map<string, Promise<string>>();
   const evidence = createRecordingController(callSessions, recording, matches, recordingSessions);
 
@@ -227,6 +247,81 @@ function createApplication({
       friendship.unfriend,
     );
   }
+    // Feature #206 — Ephemeral Chat System.
+  if (chat) {
+    app.get(
+      "/chat/conversations",
+      requireSession,
+      chat.listConversations,
+    );
+
+    app.post(
+      "/chat/direct",
+      requireSession,
+      chat.openDirectConversation,
+    );
+
+    app.post(
+      "/chat/groups",
+      requireSession,
+      chat.createGroupConversation,
+    );
+
+    app.get(
+      "/chat/conversations/:conversationId",
+      requireSession,
+      chat.getConversationDetails,
+    );
+
+    app.get(
+      "/chat/conversations/:conversationId/messages",
+      requireSession,
+      chat.listMessages,
+    );
+
+    app.post(
+      "/chat/conversations/:conversationId/messages",
+      requireSession,
+      chat.sendMessage,
+    );
+
+    app.post(
+      "/chat/conversations/:conversationId/members",
+      requireSession,
+      chat.addGroupMember,
+    );
+
+    app.delete(
+      "/chat/conversations/:conversationId/members/:memberId",
+      requireSession,
+      chat.removeGroupMember,
+    );
+
+    app.patch(
+      "/chat/conversations/:conversationId/members/:memberId/promote",
+      requireSession,
+      chat.promoteGroupMember,
+    );
+
+    app.patch(
+      "/chat/conversations/:conversationId/name",
+      requireSession,
+      chat.updateGroupName,
+    );
+
+    app.patch(
+      "/chat/conversations/:conversationId/picture",
+      requireSession,
+      chat.updateGroupPicture,
+    );
+
+    app.patch(
+      "/chat/conversations/:conversationId/retention",
+      requireSession,
+      chat.updateRetention,
+    );
+  }
+  
   app.use(handleError);
   return { app, sessionService, queueService, matches, callSessionService, recordingSessions };
 }
