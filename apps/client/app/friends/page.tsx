@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import WorkspaceShell from "@/components/WorkspaceShell";
 import DashboardIcon from "@/components/DashboardIcon";
+import { openDirectConversation, ChatApiError } from "@/lib/chat";
 
 import {
   fetchIncomingRequests,
@@ -63,17 +64,12 @@ function FriendsContent() {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
 
-        if (
-          error instanceof FriendshipApiError &&
-          error.status === 401
-        ) {
+        if (error instanceof FriendshipApiError && error.status === 401) {
           router.replace("/");
           return;
         }
 
-        setLoadError(
-          "Your connections are temporarily unavailable.",
-        );
+        setLoadError("Your connections are temporarily unavailable.");
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -87,13 +83,42 @@ function FriendsContent() {
   function refresh() {
     setLoading(true);
     setLoadError("");
-    setAttempt(value => value + 1);
+    setAttempt((value) => value + 1);
   }
 
   function partnerId(row: FriendshipRecord) {
     return row.requester_id === currentUserId
       ? row.addressee_id
       : row.requester_id;
+  }
+
+  async function messageFriend(friendId: string) {
+    if (busy) return;
+
+    setBusy(true);
+    setActionError("");
+    setMessage("");
+
+    try {
+      const conversation = await openDirectConversation(friendId);
+
+      router.push(
+        `/messages?conversation=${encodeURIComponent(conversation.id)}`,
+      );
+    } catch (error) {
+      if (error instanceof ChatApiError && error.status === 401) {
+        router.replace("/");
+        return;
+      }
+
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Unable to open this conversation.",
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function performAction(
@@ -111,18 +136,13 @@ function FriendsContent() {
       setMessage(successMessage);
       refresh();
     } catch (error) {
-      if (
-        error instanceof FriendshipApiError &&
-        error.status === 401
-      ) {
+      if (error instanceof FriendshipApiError && error.status === 401) {
         router.replace("/");
         return;
       }
 
       setActionError(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong.",
+        error instanceof Error ? error.message : "Something went wrong.",
       );
     } finally {
       setBusy(false);
@@ -134,20 +154,15 @@ function FriendsContent() {
 
   return (
     <div className="friends-workspace">
-
       <div className="page-intro">
         <div>
-          <div className="eyebrow">
-            GOOD COMPANY, GREAT CONVERSATIONS
-          </div>
+          <div className="eyebrow">GOOD COMPANY, GREAT CONVERSATIONS</div>
 
           <h1>
             Your connections. <span>Beyond hello.</span>
           </h1>
 
-          <p>
-            Keep in touch with the people you meet along the way.
-          </p>
+          <p>Keep in touch with the people you meet along the way.</p>
         </div>
 
         <span className="date-label">
@@ -157,7 +172,6 @@ function FriendsContent() {
       </div>
 
       <div className="friends-summary">
-
         <section className="friends-summary-card friends-summary-mint">
           <span className="friends-summary-icon">
             <DashboardIcon name="users" size={23} />
@@ -181,13 +195,9 @@ function FriendsContent() {
             <p>Pending requests</p>
           </div>
         </section>
-
       </div>
 
-      <section
-        className="card friends-card"
-        aria-busy={loading}
-      >
+      <section className="card friends-card" aria-busy={loading}>
         <div className="card-heading">
           <div>
             <h2>Your social circle</h2>
@@ -249,10 +259,7 @@ function FriendsContent() {
 
             <p role="alert">{loadError}</p>
 
-            <button
-              className="text-button"
-              onClick={refresh}
-            >
+            <button className="text-button" onClick={refresh}>
               Try again
               <DashboardIcon name="arrow" size={16} />
             </button>
@@ -261,7 +268,6 @@ function FriendsContent() {
 
         {!loading && !loadError && rows.length === 0 && (
           <div className="friends-empty">
-
             <div className="friends-empty-icon">
               <DashboardIcon
                 name={tab === "friends" ? "users" : "spark"}
@@ -281,10 +287,7 @@ function FriendsContent() {
                 : "New friend requests will appear here."}
             </p>
 
-            <Link
-              href="/dashboard"
-              className="friends-primary"
-            >
+            <Link href="/dashboard" className="friends-primary">
               Find a conversation
               <DashboardIcon name="arrow" size={16} />
             </Link>
@@ -293,47 +296,32 @@ function FriendsContent() {
 
         {!loading && !loadError && rows.length > 0 && (
           <ul className="friends-list">
-            {rows.map(row => {
+            {rows.map((row) => {
               const otherId =
-                tab === "requests"
-                  ? row.requester_id
-                  : partnerId(row);
+                tab === "requests" ? row.requester_id : partnerId(row);
 
               return (
                 <li className="friends-row" key={row.id}>
-
                   <div className="friends-avatar">
                     {row.partner?.display_name ? (
-                        row.partner.display_name.charAt(0).toUpperCase()
+                      row.partner.display_name.charAt(0).toUpperCase()
                     ) : (
-                        <DashboardIcon name="users" size={20} />
+                      <DashboardIcon name="users" size={20} />
                     )}
-                    </div>
-
-                    <div className="friends-person">
-                    <strong>
-                        {row.partner?.display_name ||
-                        (tab === "requests"
-                            ? "New connection"
-                            : "Language partner")}
-                    </strong>
-
-                    <small>
-                        {row.partner?.username
-                        ? `@${row.partner.username}`
-                        : "Language learner"}
-                    </small>
                   </div>
 
                   <div className="friends-person">
                     <strong>
-                      {tab === "requests"
-                        ? "New connection"
-                        : "Language partner"}
+                      {row.partner?.display_name ||
+                        (tab === "requests"
+                          ? "New connection"
+                          : "Language partner")}
                     </strong>
 
                     <small>
-                      Member {otherId.slice(0, 8)}
+                      {row.partner?.username
+                        ? `@${row.partner.username}`
+                        : "Language learner"}
                     </small>
                   </div>
 
@@ -367,22 +355,34 @@ function FriendsContent() {
                         </button>
                       </>
                     ) : (
-                      <button
-                        className="friends-secondary"
-                        disabled={busy || !currentUserId}
-                        onClick={() => {
-                          if (!window.confirm("Remove this friend?")) {
-                            return;
-                          }
+                      <>
+                        <button
+                          type="button"
+                          className="friends-accept"
+                          disabled={busy || !currentUserId}
+                          onClick={() => void messageFriend(otherId)}
+                        >
+                          Message
+                        </button>
 
-                          void performAction(
-                            () => unfriend(otherId),
-                            "Friend removed.",
-                          );
-                        }}
-                      >
-                        Unfriend
-                      </button>
+                        <button
+                          type="button"
+                          className="friends-secondary"
+                          disabled={busy || !currentUserId}
+                          onClick={() => {
+                            if (!window.confirm("Remove this friend?")) {
+                              return;
+                            }
+
+                            void performAction(
+                              () => unfriend(otherId),
+                              "Friend removed.",
+                            );
+                          }}
+                        >
+                          Unfriend
+                        </button>
+                      </>
                     )}
                   </div>
                 </li>
@@ -396,7 +396,6 @@ function FriendsContent() {
           Your connections are private and always yours to manage.
         </div>
       </section>
-
     </div>
   );
 }

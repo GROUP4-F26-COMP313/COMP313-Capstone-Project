@@ -94,6 +94,11 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
             Friends
           </Link>
 
+          <Link className="nav-item" href="/messages" aria-label="Messages">
+            <DashboardIcon name="message" />
+            Messages
+          </Link>
+
           <a className="nav-item" href="#language-stats" aria-label="Language stats">
             <DashboardIcon name="language" />
             Language stats
