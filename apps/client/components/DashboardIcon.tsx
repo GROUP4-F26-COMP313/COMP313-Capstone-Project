@@ -1,6 +1,6 @@
 import type * as React from "react";
 
-type IconName = "grid" | "clock" | "language" | "arrow" | "chevron" | "video" | "spark" | "check" | "shield" | "close" | "help" | "globe" | "headphones" | "users";
+type IconName = "grid" | "clock" | "language" | "arrow" | "chevron" | "video" | "spark" | "check" | "shield" | "close" | "help" | "globe" | "headphones" | "users" | "message";
 export default function DashboardIcon({ name, size = 20, ...props }: { name: IconName; size?: number; className?: string }) {
   const paths: Record<IconName, React.ReactNode> = {
     grid: <><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></>,
@@ -16,6 +16,7 @@ export default function DashboardIcon({ name, size = 20, ...props }: { name: Ico
     help: <><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 0 1 6 0c0 2-3 2-3 4m0 3h.01"/></>,
     globe: <><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></>,
     headphones: <><path d="M4 14v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="12" width="4" height="8" rx="2"/><rect x="17" y="12" width="4" height="8" rx="2"/></>,
+    message: <path d="M21 11.5a8.4 8.4 0 0 1-9 8.5 9 9 0 0 1-3.4-.7L3 21l1.7-5.6A8.5 8.5 0 1 1 21 11.5Z"/>,
     users: <><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 4a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5v1"/></>,
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name]}</svg>;
