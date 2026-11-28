@@ -1,7 +1,8 @@
 import { ApplicationError } from "../errors";
 import type { ReportRepository, StoredReport, TranscriptStatus } from "../repositories/report.repository";
-import type { RecordingStorage } from "./recordingStorage";
+import type { FiledConsequence } from "../utils/misconductRules";
 import type { AccountRepository } from "../types";
+import type { RecordingStorage } from "./recordingStorage";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -11,6 +12,8 @@ export interface PublicReport {
   created_at: string;
   reporter: { id: string; display_name: string };
   subject: { id: string; display_name: string };
+  decision: "open" | "confirmed" | "dismissed" | "abusive";
+  consequence: FiledConsequence;
   clip: { duration_seconds: number; size_bytes: number; expires_at: string } | null;
   transcript: { status: TranscriptStatus; text: string | null };
   reporter_history: Array<{
@@ -59,6 +62,8 @@ export function createReportService(
       created_at: report.created_at,
       reporter: { id: report.reporter_id, display_name: await displayName(report.reporter_id) },
       subject: { id: report.subject_id, display_name: await displayName(report.subject_id) },
+      decision: report.decision,
+      consequence: { ...report.consequence },
       clip: report.clip
         ? {
             duration_seconds: report.clip.duration_seconds,
@@ -149,5 +154,43 @@ export function createReportService(
         throw new ApplicationError("TRANSCRIPT_FAILED", "Transcription failed. The video was kept.");
       }
     },
+    async confirm(id: string): Promise<PublicReport> {
+      requireId(id);
+      const report = await reports.find(id);
+      if (!report) throw new ApplicationError("NOT_FOUND", "Report not found.");
+      if (report.decision !== "open" && report.decision !== "confirmed") {
+        throw new ApplicationError("CONFLICT", "This report already has a decision.");
+      }
+      const before = await accounts.getByUserId(report.subject_id);
+      const saved = report.decision === "confirmed" ? report : await reports.decide(id, "confirmed");
+      if (!saved) throw new ApplicationError("NOT_FOUND", "Report not found.");
+      await assertSubjectUnchanged(before, saved.subject_id);
+      return present(saved, await reports.listByReporter(saved.reporter_id));
+    },
+    async markAbusive(id: string): Promise<PublicReport> {
+      requireId(id);
+      const report = await reports.find(id);
+      if (!report) throw new ApplicationError("NOT_FOUND", "Report not found.");
+      if (report.decision !== "open" && report.decision !== "abusive") {
+        throw new ApplicationError("CONFLICT", "This report already has a decision.");
+      }
+      const subjectBefore = await accounts.getByUserId(report.subject_id);
+      if (report.decision === "open") {
+        const reporter = await accounts.markAbusiveReporter(report.reporter_id);
+        if (!reporter) throw new ApplicationError("USER_NOT_FOUND", "That person does not exist.");
+      }
+      const saved = report.decision === "abusive" ? report : await reports.decide(id, "abusive");
+      if (!saved) throw new ApplicationError("NOT_FOUND", "Report not found.");
+      await assertSubjectUnchanged(subjectBefore, saved.subject_id);
+      return present(saved, await reports.listByReporter(saved.reporter_id));
+    },
   };
+
+  async function assertSubjectUnchanged(before: Awaited<ReturnType<AccountRepository["getByUserId"]>>, subjectId: string) {
+    const after = await accounts.getByUserId(subjectId);
+    if (!before || !after) throw new ApplicationError("USER_NOT_FOUND", "That person does not exist.");
+    if (after.profile.weight !== before.profile.weight || after.profile.consecutive_misconduct_reports !== before.profile.consecutive_misconduct_reports) {
+      throw new Error("Confirming or marking a report abusive must not change the reported person's weight or misconduct count.");
+    }
+  }
 }

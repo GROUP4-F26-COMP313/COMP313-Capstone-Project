@@ -104,3 +104,11 @@ Each entry records the date, what the proposal said, what the build does instead
 **Build instead.** A matched partner may see a popup card with that partner's display name, native language, proficient languages with claimed CEFR, a verified checkmark when verified is true, and target languages. Other users still cannot read another user's profile. There is no public profile page.
 
 **Decided by.** Recorded 2026-10-22 while implementing story 2.3.
+
+## 2026-11-26 — Confirming a misconduct report does not punish again
+
+**Plan.** An admin reviewing a report dismisses it, removes tags, or marks it abusive. The warning and the 24-hour ban were described as outcomes of that admin review.
+
+**Build instead.** Filing the report applies the weight change and the misconduct count. That same filing opens a warning, or a 24-hour ban, when the thresholds are met. Confirming the report leaves the reported person's weight and misconduct count at those filed values and does not apply them a second time. Marking the report abusive lowers the reporter's weight to the minimum of their current weight and 20, and makes them accept the guidelines again. It does not raise a weight that is already under 20, and it does not change the reported person's weight or count.
+
+**Decided by.** Recorded 2026-11-26 while implementing story 16.2.

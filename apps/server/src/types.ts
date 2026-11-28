@@ -1,5 +1,6 @@
 import type { CertificateScores, ExamId, ModuleResult } from "./utils/cefrModule";
 import type { CefrLevel, LanguageTag } from "./utils/languages";
+import type { FiledConsequence } from "./utils/misconductRules";
 
 export type UserRole = "learner" | "admin";
 
@@ -118,6 +119,10 @@ export interface AccountRepository {
   acceptGuidelines(userId: string, version: number): Promise<AccountRecord | null>;
   // Adds an integer delta, then clamps. Does not change the misconduct count.
   applyWeightDelta(userId: string, delta: number): Promise<AccountRecord | null>;
+  // The filing action. Confirming a report must not call this again.
+  recordMisconductReport(userId: string, at: number, reverseGoodSession: boolean): Promise<FiledConsequence | null>;
+  // Caps the reporter at 20 and opens the guidelines warning. Does not raise a lower weight.
+  markAbusiveReporter(userId: string): Promise<AccountRecord | null>;
 }
 
 export interface GoogleIdentity {

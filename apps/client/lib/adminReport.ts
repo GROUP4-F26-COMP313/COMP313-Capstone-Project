@@ -13,10 +13,25 @@ export interface AdminReport {
     subject_display_name: string;
     created_at: string;
   }>;
+  decision: "open" | "confirmed" | "dismissed" | "abusive";
+  consequence: {
+    weight: number;
+    misconduct_count: number;
+    outcome: "weight" | "warning" | "ban";
+    banned_until: string | null;
+    warning_gate_open: boolean;
+    weight_delta: number;
+  };
 }
 
 export function transcriptLabel(status: AdminReport["transcript"]["status"]) {
   if (status === "ready") return "Transcript ready";
   if (status === "failed") return "Transcription failed";
   return "Transcript pending";
+}
+
+export function consequenceHeading(report: AdminReport) {
+  if (report.consequence.outcome === "ban") return "Ban";
+  if (report.consequence.outcome === "warning") return "Warning";
+  return "Weight";
 }
