@@ -3,6 +3,7 @@
 DROP TABLE IF EXISTS
   retained_media,
   misconduct_reports,
+  friendships,
   reviews,
   recording_clips,
   certificate_submissions,

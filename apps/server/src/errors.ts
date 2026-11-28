@@ -30,6 +30,7 @@ export type ApplicationErrorCode =
   | "NOT_FOUND"
   | "USER_NOT_FOUND"
   | "NOT_A_MATCH"
+  | "UNAVAILABLE"
   | "NOT_ADMIN"
   | "RECORDING_EXPIRED"
   | "RECORDING_STORAGE_UNAVAILABLE"

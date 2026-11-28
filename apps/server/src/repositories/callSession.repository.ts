@@ -39,6 +39,8 @@ export interface CallSessionRepository {
   listEndedForUser(userId: string, limit: number): Promise<CallSessionRecord[]>;
   // True when both users took part in the same ended session.
   haveSharedEndedCall(userId: string, otherUserId: string): Promise<boolean>;
+  // True when both users participated in a connected call, active or ended.
+  haveSharedConnectedCall(userId: string, otherUserId: string): Promise<boolean>;
   markConnected(id: string, path: CallPath): Promise<void>;
   markLeft(id: string, userId: string, leftAt: string): Promise<void>;
   finish(id: string, endedAt: string, earlyDropoff: boolean): Promise<void>;
@@ -105,6 +107,16 @@ export function createMemoryCallSessionRepository(): CallSessionRepository {
       return [...sessions.values()].some(
         (session) =>
           session.ended_at !== null &&
+          session.participants.some((row) => row.user_id === userId) &&
+          session.participants.some((row) => row.user_id === otherUserId),
+      );
+    },
+    async haveSharedConnectedCall(userId, otherUserId) {
+      if (userId === otherUserId) return false;
+
+      return [...sessions.values()].some(
+        (session) =>
+          session.connected &&
           session.participants.some((row) => row.user_id === userId) &&
           session.participants.some((row) => row.user_id === otherUserId),
       );
@@ -208,6 +220,20 @@ export function createPostgresCallSessionRepository(pool: Pool): CallSessionRepo
          JOIN call_participants mine ON mine.session_id = s.id AND mine.user_id = $1
          JOIN call_participants theirs ON theirs.session_id = s.id AND theirs.user_id = $2
          WHERE s.ended_at IS NOT NULL
+         LIMIT 1`,
+        [userId, otherUserId],
+      );
+      return result.rows.length > 0;
+    },
+    async haveSharedConnectedCall(userId, otherUserId) {
+      if (userId === otherUserId) return false;
+
+      const result = await pool.query(
+        `SELECT 1
+         FROM call_sessions s
+         JOIN call_participants mine ON mine.session_id = s.id AND mine.user_id = $1
+         JOIN call_participants theirs ON theirs.session_id = s.id AND theirs.user_id = $2
+         WHERE s.connected = TRUE
          LIMIT 1`,
         [userId, otherUserId],
       );

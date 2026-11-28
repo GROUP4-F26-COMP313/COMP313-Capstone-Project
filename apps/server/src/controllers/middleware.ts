@@ -27,6 +27,7 @@ const APPLICATION_ERROR_STATUS: Record<ApplicationErrorCode, number> = {
   RECORDING_STORAGE_UNAVAILABLE: 503,
   TRANSCRIPT_FAILED: 502,
   GUIDELINES_REQUIRED: 403,
+  UNAVAILABLE: 403,
 };
 
 export function assignRequestId(_req: Request, res: Response, next: NextFunction): void {
