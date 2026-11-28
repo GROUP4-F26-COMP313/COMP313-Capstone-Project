@@ -11,6 +11,8 @@ export default function ReportReview({ report }: { report: AdminReport }) {
   const [videoError, setVideoError] = useState("");
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState("");
+  const [deciding, setDeciding] = useState(false);
+  const [decisionError, setDecisionError] = useState("");
 
   const hasClip = report.clip !== null;
 
@@ -62,6 +64,31 @@ export default function ReportReview({ report }: { report: AdminReport }) {
     }
   }
 
+  async function decide(action: "confirm" | "abusive") {
+    if (deciding) return;
+    setDeciding(true);
+    setDecisionError("");
+    try {
+      const response = await fetch(`/api/admin/reports/${encodeURIComponent(report.id)}/${action}`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        setDecisionError(action === "confirm"
+          ? "The report could not be confirmed."
+          : "The report could not be marked abusive.");
+        return;
+      }
+      router.refresh();
+    } catch {
+      setDecisionError(action === "confirm"
+        ? "The report could not be confirmed."
+        : "The report could not be marked abusive.");
+    } finally {
+      setDeciding(false);
+    }
+  }
+
   return (
     <ReportScreen
       report={report}
@@ -70,6 +97,10 @@ export default function ReportReview({ report }: { report: AdminReport }) {
       onRetry={() => { void retry(); }}
       retrying={retrying}
       retryError={retryError}
+      onConfirm={() => { void decide("confirm"); }}
+      onAbusive={() => { void decide("abusive"); }}
+      deciding={deciding}
+      decisionError={decisionError}
     />
   );
 }

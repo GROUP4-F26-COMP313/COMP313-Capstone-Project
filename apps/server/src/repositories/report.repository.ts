@@ -1,7 +1,9 @@
 import type { Pool } from "pg";
 import { ApplicationError } from "../errors";
+import type { FiledConsequence, FiledOutcome } from "../utils/misconductRules";
 
 export type TranscriptStatus = "pending" | "ready" | "failed";
+export type ReportDecision = "open" | "confirmed" | "dismissed" | "abusive";
 
 export interface ReportClip {
   object_key: string;
@@ -16,6 +18,8 @@ export interface StoredReport {
   reporter_id: string;
   subject_id: string;
   created_at: string;
+  decision: ReportDecision;
+  consequence: FiledConsequence;
   clip: ReportClip | null;
   transcript_status: TranscriptStatus;
   transcript_text: string | null;
@@ -30,6 +34,7 @@ export interface NewReport {
   clip: ReportClip;
   transcriptStatus: TranscriptStatus;
   transcriptText: string | null;
+  consequence: FiledConsequence;
 }
 
 export interface ReportRepository {
@@ -38,6 +43,7 @@ export interface ReportRepository {
   list(): Promise<StoredReport[]>;
   listByReporter(reporterId: string): Promise<StoredReport[]>;
   setTranscript(id: string, status: TranscriptStatus, text: string | null): Promise<StoredReport | null>;
+  decide(id: string, decision: Exclude<ReportDecision, "open">): Promise<StoredReport | null>;
 }
 
 export function createMemoryReportRepository(): ReportRepository {
@@ -46,6 +52,7 @@ export function createMemoryReportRepository(): ReportRepository {
   function copy(report: StoredReport): StoredReport {
     return {
       ...report,
+      consequence: { ...report.consequence },
       clip: report.clip ? { ...report.clip } : null,
     };
   }
@@ -68,6 +75,8 @@ export function createMemoryReportRepository(): ReportRepository {
         reporter_id: input.reporterId,
         subject_id: input.subjectId,
         created_at: input.createdAt,
+        decision: "open",
+        consequence: { ...input.consequence },
         clip: { ...input.clip },
         transcript_status: input.transcriptStatus,
         transcript_text: input.transcriptText,
@@ -93,6 +102,16 @@ export function createMemoryReportRepository(): ReportRepository {
       report.transcript_text = text;
       return copy(report);
     },
+    async decide(id, decision) {
+      const report = reports.get(id);
+      if (!report) return null;
+      if (report.decision === decision) return copy(report);
+      if (report.decision !== "open") {
+        throw new ApplicationError("CONFLICT", "This report already has a decision.");
+      }
+      report.decision = decision;
+      return copy(report);
+    },
   };
 }
 
@@ -104,9 +123,22 @@ export function createPostgresReportRepository(pool: Pool): ReportRepository {
       try {
         await client.query("BEGIN");
         await client.query(
-          `INSERT INTO misconduct_reports (id, session_id, reporter_id, subject_id, created_at)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [input.id, input.sessionId, input.reporterId, input.subjectId, input.createdAt],
+          `INSERT INTO misconduct_reports (
+             id, session_id, reporter_id, subject_id, created_at,
+             decision, filed_weight, filed_misconduct_count, filed_outcome, filed_weight_delta, filed_banned_until
+           ) VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, $8, $9, $10)`,
+          [
+            input.id,
+            input.sessionId,
+            input.reporterId,
+            input.subjectId,
+            input.createdAt,
+            input.consequence.weight,
+            input.consequence.misconduct_count,
+            input.consequence.outcome,
+            input.consequence.weight_delta,
+            input.consequence.banned_until,
+          ],
         );
         await client.query(
           `INSERT INTO retained_media (
@@ -129,6 +161,8 @@ export function createPostgresReportRepository(pool: Pool): ReportRepository {
           reporter_id: input.reporterId,
           subject_id: input.subjectId,
           created_at: input.createdAt,
+          decision: "open",
+          consequence: { ...input.consequence },
           clip: { ...input.clip },
           transcript_status: input.transcriptStatus,
           transcript_text: input.transcriptText,
@@ -169,11 +203,23 @@ export function createPostgresReportRepository(pool: Pool): ReportRepository {
       if ((result.rowCount ?? 0) === 0) return null;
       return this.find(id);
     },
+    async decide(id, decision) {
+      const updated = await pool.query(
+        `UPDATE misconduct_reports SET decision = $2 WHERE id = $1 AND decision = 'open'`,
+        [id, decision],
+      );
+      if ((updated.rowCount ?? 0) === 1) return this.find(id);
+      const current = await this.find(id);
+      if (!current) return null;
+      if (current.decision === decision) return current;
+      throw new ApplicationError("CONFLICT", "This report already has a decision.");
+    },
   };
 }
 
 const SELECT_REPORT = `SELECT
-  r.id, r.session_id, r.reporter_id, r.subject_id, r.created_at,
+  r.id, r.session_id, r.reporter_id, r.subject_id, r.created_at, r.decision,
+  r.filed_weight, r.filed_misconduct_count, r.filed_outcome, r.filed_weight_delta, r.filed_banned_until,
   m.video_object_key, m.duration_seconds, m.size_bytes, m.expires_at,
   m.transcript_text, m.transcript_status
 FROM misconduct_reports r
@@ -185,6 +231,12 @@ interface ReportRow {
   reporter_id: string;
   subject_id: string;
   created_at: Date | string;
+  decision: ReportDecision;
+  filed_weight: number | string;
+  filed_misconduct_count: number | string;
+  filed_outcome: FiledOutcome;
+  filed_weight_delta: number | string;
+  filed_banned_until: Date | string | null;
   video_object_key: string | null;
   duration_seconds: number | string | null;
   size_bytes: number | string | null;
@@ -200,6 +252,15 @@ function mapRow(row: ReportRow): StoredReport {
     reporter_id: row.reporter_id,
     subject_id: row.subject_id,
     created_at: new Date(row.created_at).toISOString(),
+    decision: row.decision,
+    consequence: {
+      weight: Number(row.filed_weight),
+      misconduct_count: Number(row.filed_misconduct_count),
+      outcome: row.filed_outcome,
+      banned_until: row.filed_banned_until ? new Date(row.filed_banned_until).toISOString() : null,
+      warning_gate_open: row.filed_outcome === "warning",
+      weight_delta: Number(row.filed_weight_delta),
+    },
     clip: row.video_object_key && row.expires_at && row.duration_seconds != null && row.size_bytes != null
       ? {
           object_key: row.video_object_key,

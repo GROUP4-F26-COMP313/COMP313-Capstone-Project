@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { AccountConflictError } from "../errors";
+import { applyAbusiveReporter, applyFiledReport, type MisconductState } from "../utils/misconductRules";
 import type {
   AccountRecord,
   AccountRepository,
@@ -208,6 +209,30 @@ export function createMemoryRepository(): MemoryRepository {
       }
       return saved;
     },
+    async recordMisconductReport(userId, at, reverseGoodSession) {
+      const user = users.find((row) => row.id === userId);
+      const current = profiles.get(userId);
+      if (!user || !current) return null;
+      const next = applyFiledReport(moderationState(current), at, reverseGoodSession);
+      profiles.set(userId, { ...current, ...storedModeration(next.state) });
+      return next.consequence;
+    },
+    async markAbusiveReporter(userId) {
+      const user = users.find((row) => row.id === userId);
+      const current = profiles.get(userId);
+      if (!user || !current) return null;
+      const count = current.consecutive_misconduct_reports;
+      const next = applyAbusiveReporter(moderationState(current));
+      profiles.set(userId, { ...current, ...storedModeration(next) });
+      const saved = bundle(user);
+      if (saved.profile.consecutive_misconduct_reports !== count) {
+        throw new Error("An abusive-reporter action must not change the misconduct count.");
+      }
+      if (saved.profile.weight > 20 || saved.profile.weight > current.weight) {
+        throw new Error("An abusive-reporter action must not raise the weight.");
+      }
+      return saved;
+    },
     async getByUserId(userId) {
       const user = users.find((row) => row.id === userId);
       if (!user) {
@@ -393,6 +418,28 @@ export function createMemoryRepository(): MemoryRepository {
       }
       return true;
     },
+  };
+}
+
+function moderationState(profile: StoredProfile): MisconductState {
+  return {
+    weight: profile.weight,
+    misconduct_count: profile.consecutive_misconduct_reports,
+    warning_gate_open: profile.warning_gate_open,
+    banned_until: profile.banned_until,
+    guidelines_version_accepted: profile.guidelines_version_accepted,
+    guidelines_accepted_at: profile.guidelines_accepted_at,
+  };
+}
+
+function storedModeration(state: MisconductState): Pick<StoredProfile, "weight" | "consecutive_misconduct_reports" | "warning_gate_open" | "banned_until" | "guidelines_version_accepted" | "guidelines_accepted_at"> {
+  return {
+    weight: state.weight,
+    consecutive_misconduct_reports: state.misconduct_count,
+    warning_gate_open: state.warning_gate_open,
+    banned_until: state.banned_until,
+    guidelines_version_accepted: state.guidelines_version_accepted,
+    guidelines_accepted_at: state.guidelines_accepted_at,
   };
 }
 

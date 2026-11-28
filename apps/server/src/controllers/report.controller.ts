@@ -39,6 +39,24 @@ export function createReportController(reports: ReturnType<typeof createReportSe
         next(error);
       }
     },
+    async confirm(req: Request, res: Response, next: NextFunction) {
+      try {
+        requireAdmin(res);
+        const report = await reports.confirm(paramId(req));
+        res.set("Cache-Control", "no-store").status(200).json({ report });
+      } catch (error) {
+        next(error);
+      }
+    },
+    async abusive(req: Request, res: Response, next: NextFunction) {
+      try {
+        requireAdmin(res);
+        const report = await reports.markAbusive(paramId(req));
+        res.set("Cache-Control", "no-store").status(200).json({ report });
+      } catch (error) {
+        next(error);
+      }
+    },
   };
 }
 
