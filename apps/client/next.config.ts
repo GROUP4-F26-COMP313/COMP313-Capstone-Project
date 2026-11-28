@@ -37,8 +37,9 @@ const nextConfig: NextConfig = {
     ];
   },
   experimental: {
-    agentFeedback: true,
-    proxyClientMaxBodySize: 13 * 1024 * 1024,
+  agentUpgrade: "security",
+  agentFeedback: true,
+  proxyClientMaxBodySize: 13 * 1024 * 1024,
   },
   cacheComponents: true,
   partialPrefetching: true,

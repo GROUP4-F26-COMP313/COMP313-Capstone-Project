@@ -7,10 +7,15 @@ export interface QueueEntry {
 }
 
 export interface PartnerProfile {
+  user_id?: string;
   display_name: string;
   username: string;
   native_language: string;
-  proficient: { language: string; claimed_cefr: string; verified: boolean }[];
+  proficient: {
+    language: string;
+    claimed_cefr: string;
+    verified: boolean;
+  }[];
   targets: string[];
 }
 
