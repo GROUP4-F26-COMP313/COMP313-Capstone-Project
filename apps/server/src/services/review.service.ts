@@ -25,6 +25,10 @@ const TAG_DELTA: Record<string, number> = {
   "inappropriate-behavior": -10,
 };
 
+export function tagDelta(tag: string): number | null {
+  return Object.prototype.hasOwnProperty.call(TAG_DELTA, tag) ? TAG_DELTA[tag] : null;
+}
+
 const NEGATIVE_TAGS = new Set(["no-show", "inappropriate-behavior"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

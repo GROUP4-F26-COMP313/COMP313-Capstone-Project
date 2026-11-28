@@ -125,8 +125,10 @@ export function createPostgresReportRepository(pool: Pool): ReportRepository {
         await client.query(
           `INSERT INTO misconduct_reports (
              id, session_id, reporter_id, subject_id, created_at,
-             decision, filed_weight, filed_misconduct_count, filed_outcome, filed_weight_delta, filed_banned_until
-           ) VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, $8, $9, $10)`,
+             decision, filed_weight, filed_misconduct_count, filed_outcome, filed_weight_delta, filed_banned_until,
+             prior_weight, prior_misconduct_count, prior_warning_gate_open, prior_banned_until,
+             prior_guidelines_version_accepted, prior_guidelines_accepted_at
+           ) VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
           [
             input.id,
             input.sessionId,
@@ -138,6 +140,12 @@ export function createPostgresReportRepository(pool: Pool): ReportRepository {
             input.consequence.outcome,
             input.consequence.weight_delta,
             input.consequence.banned_until,
+            input.consequence.prior_weight,
+            input.consequence.prior_misconduct_count,
+            input.consequence.prior_warning_gate_open,
+            input.consequence.prior_banned_until,
+            input.consequence.prior_guidelines_version_accepted,
+            input.consequence.prior_guidelines_accepted_at,
           ],
         );
         await client.query(
@@ -220,6 +228,8 @@ export function createPostgresReportRepository(pool: Pool): ReportRepository {
 const SELECT_REPORT = `SELECT
   r.id, r.session_id, r.reporter_id, r.subject_id, r.created_at, r.decision,
   r.filed_weight, r.filed_misconduct_count, r.filed_outcome, r.filed_weight_delta, r.filed_banned_until,
+  r.prior_weight, r.prior_misconduct_count, r.prior_warning_gate_open, r.prior_banned_until,
+  r.prior_guidelines_version_accepted, r.prior_guidelines_accepted_at,
   m.video_object_key, m.duration_seconds, m.size_bytes, m.expires_at,
   m.transcript_text, m.transcript_status
 FROM misconduct_reports r
@@ -237,6 +247,12 @@ interface ReportRow {
   filed_outcome: FiledOutcome;
   filed_weight_delta: number | string;
   filed_banned_until: Date | string | null;
+  prior_weight: number | string;
+  prior_misconduct_count: number | string;
+  prior_warning_gate_open: boolean;
+  prior_banned_until: Date | string | null;
+  prior_guidelines_version_accepted: number | null;
+  prior_guidelines_accepted_at: Date | string | null;
   video_object_key: string | null;
   duration_seconds: number | string | null;
   size_bytes: number | string | null;
@@ -260,6 +276,12 @@ function mapRow(row: ReportRow): StoredReport {
       banned_until: row.filed_banned_until ? new Date(row.filed_banned_until).toISOString() : null,
       warning_gate_open: row.filed_outcome === "warning",
       weight_delta: Number(row.filed_weight_delta),
+      prior_weight: Number(row.prior_weight),
+      prior_misconduct_count: Number(row.prior_misconduct_count),
+      prior_warning_gate_open: row.prior_warning_gate_open,
+      prior_banned_until: row.prior_banned_until ? new Date(row.prior_banned_until).toISOString() : null,
+      prior_guidelines_version_accepted: row.prior_guidelines_version_accepted,
+      prior_guidelines_accepted_at: row.prior_guidelines_accepted_at ? new Date(row.prior_guidelines_accepted_at).toISOString() : null,
     },
     clip: row.video_object_key && row.expires_at && row.duration_seconds != null && row.size_bytes != null
       ? {

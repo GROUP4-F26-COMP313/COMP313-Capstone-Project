@@ -112,3 +112,11 @@ Each entry records the date, what the proposal said, what the build does instead
 **Build instead.** Filing the report applies the weight change and the misconduct count. That same filing opens a warning, or a 24-hour ban, when the thresholds are met. Confirming the report leaves the reported person's weight and misconduct count at those filed values and does not apply them a second time. Marking the report abusive lowers the reporter's weight to the minimum of their current weight and 20, and makes them accept the guidelines again. It does not raise a weight that is already under 20, and it does not change the reported person's weight or count.
 
 **Decided by.** Recorded 2026-11-26 while implementing story 16.2.
+
+## 2026-11-26 — Dismissing a report undoes the filing change
+
+**Plan.** Dismiss removes wrongful tags and reverses those tag deltas. The warning and the ban were admin outcomes, so dismiss had no filing punishment to undo.
+
+**Build instead.** Filing already applied the weight change and the misconduct count. Dismiss closes the report and reverses those changes, so the reported person's weight and misconduct count match the pre-report values when nothing else has changed them since. Tag removals chosen with that dismiss still reverse those tag deltas. The video stays available to admins.
+
+**Decided by.** Recorded 2026-11-26 while implementing story 16.3.

@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { AccountConflictError } from "../errors";
-import { applyAbusiveReporter, applyFiledReport, type MisconductState } from "../utils/misconductRules";
+import { applyAbusiveReporter, applyFiledReport, reverseFiledReport, type MisconductState } from "../utils/misconductRules";
 import type {
   AccountRecord,
   AccountRepository,
@@ -232,6 +232,14 @@ export function createMemoryRepository(): MemoryRepository {
         throw new Error("An abusive-reporter action must not raise the weight.");
       }
       return saved;
+    },
+    async reverseMisconductReport(userId, filed) {
+      const user = users.find((row) => row.id === userId);
+      const current = profiles.get(userId);
+      if (!user || !current) return null;
+      const next = reverseFiledReport(moderationState(current), filed);
+      profiles.set(userId, { ...current, ...storedModeration(next) });
+      return bundle(user);
     },
     async getByUserId(userId) {
       const user = users.find((row) => row.id === userId);

@@ -26,6 +26,8 @@ export interface NewReview {
 export interface ReviewRepository {
   save(input: NewReview): Promise<ReviewRecord>;
   find(sessionId: string, reviewerId: string, subjectId: string): Promise<ReviewRecord | null>;
+  listBySubjectSession(sessionId: string, subjectId: string): Promise<ReviewRecord[]>;
+  removeTag(reviewId: string, tag: string): Promise<ReviewRecord | null>;
 }
 
 export function createMemoryReviewRepository(accounts: AccountRepository): ReviewRepository {
@@ -61,6 +63,17 @@ export function createMemoryReviewRepository(accounts: AccountRepository): Revie
     async find(sessionId, reviewerId, subjectId) {
       const review = reviews.get(key(sessionId, reviewerId, subjectId));
       return review ? { ...review, tags: [...review.tags] } : null;
+    },
+    async listBySubjectSession(sessionId, subjectId) {
+      return [...reviews.values()]
+        .filter((row) => row.session_id === sessionId && row.subject_id === subjectId)
+        .map((row) => ({ ...row, tags: [...row.tags] }));
+    },
+    async removeTag(reviewId, tag) {
+      const review = [...reviews.values()].find((row) => row.id === reviewId);
+      if (!review || !review.tags.includes(tag)) return null;
+      review.tags = review.tags.filter((item) => item !== tag);
+      return { ...review, tags: [...review.tags] };
     },
   };
 }
@@ -131,6 +144,59 @@ export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
          FROM reviews
          WHERE session_id = $1 AND reviewer_id = $2 AND subject_id = $3`,
         [sessionId, reviewerId, subjectId],
+      );
+      const row = result.rows[0];
+      if (!row) return null;
+      return {
+        id: row.id,
+        session_id: row.session_id,
+        reviewer_id: row.reviewer_id,
+        subject_id: row.subject_id,
+        rating: Number(row.rating),
+        tags: row.tags,
+        good_session_bonus: row.good_session_bonus,
+      };
+    },
+    async listBySubjectSession(sessionId, subjectId) {
+      const result = await pool.query<{
+        id: string;
+        session_id: string;
+        reviewer_id: string;
+        subject_id: string;
+        rating: string;
+        tags: string[];
+        good_session_bonus: boolean;
+      }>(
+        `SELECT id, session_id, reviewer_id, subject_id, rating, tags, good_session_bonus
+         FROM reviews
+         WHERE session_id = $1 AND subject_id = $2`,
+        [sessionId, subjectId],
+      );
+      return result.rows.map((row) => ({
+        id: row.id,
+        session_id: row.session_id,
+        reviewer_id: row.reviewer_id,
+        subject_id: row.subject_id,
+        rating: Number(row.rating),
+        tags: row.tags,
+        good_session_bonus: row.good_session_bonus,
+      }));
+    },
+    async removeTag(reviewId, tag) {
+      const result = await pool.query<{
+        id: string;
+        session_id: string;
+        reviewer_id: string;
+        subject_id: string;
+        rating: string;
+        tags: string[];
+        good_session_bonus: boolean;
+      }>(
+        `UPDATE reviews
+         SET tags = array_remove(tags, $2)
+         WHERE id = $1 AND $2 = ANY(tags)
+         RETURNING id, session_id, reviewer_id, subject_id, rating, tags, good_session_bonus`,
+        [reviewId, tag],
       );
       const row = result.rows[0];
       if (!row) return null;

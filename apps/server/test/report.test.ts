@@ -6,14 +6,17 @@ import test, { type TestContext } from "node:test";
 import { createApp } from "../src/app";
 import { createMemoryRepository } from "../src/repositories/memory";
 import { createMemoryReportRepository } from "../src/repositories/report.repository";
+import { createMemoryReviewRepository } from "../src/repositories/review.repository";
 import type { RecordingStorage } from "../src/services/recordingStorage";
 import { COOKIE_NAME, signSession } from "../src/utils/sessionCookie";
+import type { FiledConsequence } from "../src/utils/misconductRules";
 
 const SECRET = "report-test-secret";
 
 async function fixture(t: TestContext, transcribe?: (reportId: string) => Promise<string>) {
   const accounts = createMemoryRepository();
   const reports = createMemoryReportRepository();
+  const reviews = createMemoryReviewRepository(accounts);
   const signed: { key: string; seconds: number; download: boolean }[] = [];
   const storage: RecordingStorage = {
     async put() {},
@@ -26,6 +29,7 @@ async function fixture(t: TestContext, transcribe?: (reportId: string) => Promis
   const app = createApp({
     repository: accounts,
     reports,
+    reviews,
     transcribeReport: transcribe,
     sessionSecret: SECRET,
     recording: { repository: { async insert() {}, async find() { return null; } }, storage },
@@ -49,10 +53,14 @@ async function fixture(t: TestContext, transcribe?: (reportId: string) => Promis
     return { id: row.id, cookie: signSession(row.id, null, SECRET) };
   }
 
-  function request(cookie: string | undefined, method: string, path: string) {
+  function request(cookie: string | undefined, method: string, path: string, body?: unknown) {
     return fetch(`${baseUrl}${path}`, {
       method,
-      headers: cookie ? { Cookie: `${COOKIE_NAME}=${cookie}` } : {},
+      headers: {
+        ...(cookie ? { Cookie: `${COOKIE_NAME}=${cookie}` } : {}),
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   }
 
@@ -61,20 +69,19 @@ async function fixture(t: TestContext, transcribe?: (reportId: string) => Promis
     reporterId: string,
     subjectId: string,
     transcript: { status: "pending" | "ready" | "failed"; text: string | null },
-    consequence: {
-      weight: number;
-      misconduct_count: number;
-      outcome: "weight" | "warning" | "ban";
-      banned_until: string | null;
-      warning_gate_open: boolean;
-      weight_delta: number;
-    } = {
+    consequence: FiledConsequence = {
       weight: 70,
       misconduct_count: 0,
       outcome: "weight",
       banned_until: null,
       warning_gate_open: false,
       weight_delta: 0,
+      prior_weight: 70,
+      prior_misconduct_count: 0,
+      prior_warning_gate_open: false,
+      prior_banned_until: null,
+      prior_guidelines_version_accepted: null,
+      prior_guidelines_accepted_at: null,
     },
   ) {
     const id = randomUUID();
@@ -94,7 +101,7 @@ async function fixture(t: TestContext, transcribe?: (reportId: string) => Promis
     return { id, sessionId, objectKey };
   }
 
-  return { accounts, reports, signed, user, request, receive };
+  return { accounts, reports, reviews, signed, user, request, receive };
 }
 
 test("list reports for an admin, including the retained clip and transcript, and refuse the clip to a learner", async (t) => {
@@ -260,4 +267,83 @@ test("Confirming the report leaves the weight and count unchanged from the value
   assert.equal((await accounts.getByUserId(low.id))?.profile.weight, 12);
   assert.equal((await accounts.getByUserId(cara.id))?.profile.weight, 18);
   assert.equal((await accounts.getByUserId(cara.id))?.profile.consecutive_misconduct_reports, 0);
+});
+
+test("After dismiss, the subject's weight and count match their pre-report values", async (t) => {
+  const { accounts, reviews, user, request, receive } = await fixture(t);
+  const ada = user("Ada");
+  const ben = user("Ben");
+  const cara = user("Cara");
+  const ned = user("Ned");
+  const admin = user("Admin", "admin");
+  const filedAt = Date.parse("2026-11-26T16:00:00.000Z");
+  const before = await accounts.getByUserId(ben.id);
+  const filed = await accounts.recordMisconductReport(ben.id, filedAt, true);
+  assert.ok(before && filed);
+  const report = await receive(ada.id, ben.id, { status: "failed", text: null }, filed);
+
+  const dismissed = await request(admin.cookie, "POST", `/admin/reports/${report.id}/dismiss`, { remove_tag_ids: [] });
+  const body = await dismissed.json() as { report: { decision: string; consequence: { weight: number; misconduct_count: number } } };
+  const subject = await accounts.getByUserId(ben.id);
+  assert.equal(dismissed.status, 200);
+  assert.equal(body.report.decision, "dismissed");
+  assert.equal(subject?.profile.weight, before.profile.weight);
+  assert.equal(subject?.profile.consecutive_misconduct_reports, before.profile.consecutive_misconduct_reports);
+  assert.equal(subject?.profile.weight, 70);
+  assert.equal(subject?.profile.consecutive_misconduct_reports, 0);
+  assert.equal(subject?.profile.banned_until, null);
+
+  await request(admin.cookie, "POST", `/admin/reports/${report.id}/dismiss`);
+  const repeated = await accounts.getByUserId(ben.id);
+  assert.equal(repeated?.profile.weight, 70);
+  assert.equal(repeated?.profile.consecutive_misconduct_reports, 0);
+  const clip = await request(admin.cookie, "GET", `/admin/reports/${report.id}/video`);
+  assert.equal(clip.status, 200);
+  assert.equal((await clip.json()).url, "https://private.example.test/signed");
+  assert.equal((await request(ada.cookie, "POST", `/admin/reports/${report.id}/dismiss`)).status, 403);
+  assert.equal((await request(ada.cookie, "GET", `/admin/reports/${report.id}/video`)).status, 403);
+
+  await accounts.acceptGuidelines(cara.id, 1);
+  await accounts.recordMisconductReport(cara.id, filedAt, false);
+  const warned = await accounts.recordMisconductReport(cara.id, filedAt, false);
+  assert.equal(warned?.outcome, "warning");
+  assert.equal(warned?.misconduct_count, 0);
+  assert.equal(warned?.prior_misconduct_count, 1);
+  const warningReport = await receive(ada.id, cara.id, { status: "pending", text: null }, warned ?? undefined);
+  assert.equal((await request(admin.cookie, "POST", `/admin/reports/${warningReport.id}/dismiss`)).status, 200);
+  const caraAfter = await accounts.getByUserId(cara.id);
+  assert.equal(caraAfter?.profile.weight, 70);
+  assert.equal(caraAfter?.profile.consecutive_misconduct_reports, 1);
+  assert.equal(caraAfter?.profile.warning_gate_open, false);
+  assert.equal(caraAfter?.profile.guidelines_version_accepted, 1);
+
+  const nedBefore = await accounts.getByUserId(ned.id);
+  const nedFiled = await accounts.recordMisconductReport(ned.id, filedAt, false);
+  assert.ok(nedBefore && nedFiled);
+  const tagged = await receive(ada.id, ned.id, { status: "ready", text: "Ned left." }, nedFiled);
+  const review = await reviews.save({
+    sessionId: tagged.sessionId,
+    reviewerId: ada.id,
+    subjectId: ned.id,
+    rating: 3,
+    tags: ["no-show"],
+    delta: -10,
+    goodSessionBonus: false,
+  });
+  const tagDismiss = await request(admin.cookie, "POST", `/admin/reports/${tagged.id}/dismiss`, {
+    remove_tag_ids: [`${review.id}:no-show`],
+  });
+  assert.equal(tagDismiss.status, 200);
+  const nedAfter = await accounts.getByUserId(ned.id);
+  assert.equal(nedAfter?.profile.weight, nedBefore.profile.weight);
+  assert.equal(nedAfter?.profile.consecutive_misconduct_reports, nedBefore.profile.consecutive_misconduct_reports);
+  assert.equal((await reviews.find(tagged.sessionId, ada.id, ned.id))?.tags.includes("no-show"), false);
+
+  const kept = await accounts.recordMisconductReport(ben.id, filedAt, false);
+  const confirmed = await receive(ada.id, ben.id, { status: "ready", text: "Still there." }, kept ?? undefined);
+  assert.equal((await request(admin.cookie, "POST", `/admin/reports/${confirmed.id}/confirm`)).status, 200);
+  const refused = await request(admin.cookie, "POST", `/admin/reports/${confirmed.id}/dismiss`);
+  assert.equal(refused.status, 409);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, kept?.weight);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, kept?.misconduct_count);
 });

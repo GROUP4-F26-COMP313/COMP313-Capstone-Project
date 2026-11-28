@@ -101,6 +101,7 @@ function createApplication({
     storage: recording.storage,
     transcribe: transcribeReport,
     now: now ?? recording.now,
+    reviews,
   }));
   const requireSession = createRequireSession(sessionService);
   const recordingSessions = new Map<string, Promise<string>>();
@@ -158,6 +159,7 @@ function createApplication({
   app.get("/admin/reports/:id/video", requireSession, report.video);
   app.post("/admin/reports/:id/transcript", requireSession, report.retry);
   app.post("/admin/reports/:id/confirm", requireSession, report.confirm);
+  app.post("/admin/reports/:id/dismiss", requireSession, report.dismiss);
   app.post("/admin/reports/:id/abusive", requireSession, report.abusive);
   app.get("/admin/reports/:id", requireSession, report.get);
   app.use(handleError);

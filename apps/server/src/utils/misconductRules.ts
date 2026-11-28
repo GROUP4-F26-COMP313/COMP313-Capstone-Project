@@ -16,6 +16,12 @@ export interface FiledConsequence {
   banned_until: string | null;
   warning_gate_open: boolean;
   weight_delta: number;
+  prior_weight: number;
+  prior_misconduct_count: number;
+  prior_warning_gate_open: boolean;
+  prior_banned_until: string | null;
+  prior_guidelines_version_accepted: number | null;
+  prior_guidelines_accepted_at: string | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -63,7 +69,47 @@ export function applyFiledReport(state: MisconductState, at: number, reverseGood
       banned_until: outcome === "ban" ? bannedUntil : null,
       warning_gate_open: warning,
       weight_delta: delta,
+      prior_weight: state.weight,
+      prior_misconduct_count: state.misconduct_count,
+      prior_warning_gate_open: state.warning_gate_open,
+      prior_banned_until: state.banned_until,
+      prior_guidelines_version_accepted: state.guidelines_version_accepted,
+      prior_guidelines_accepted_at: state.guidelines_accepted_at,
     },
+  };
+}
+
+// Dismiss undoes the filing change. A later weight change stays in place.
+export function reverseFiledReport(current: MisconductState, filed: FiledConsequence): MisconductState {
+  const weight = clampWeight(current.weight - (filed.weight - filed.prior_weight));
+  const misconductCount = Math.max(0, current.misconduct_count - (filed.misconduct_count - filed.prior_misconduct_count));
+  let warning = current.warning_gate_open;
+  let bannedUntil = current.banned_until;
+  let guidelinesVersion = current.guidelines_version_accepted;
+  let guidelinesAt = current.guidelines_accepted_at;
+  if (
+    filed.outcome === "warning"
+    && current.warning_gate_open
+    && current.guidelines_version_accepted === null
+    && current.guidelines_accepted_at === null
+  ) {
+    warning = filed.prior_warning_gate_open;
+    guidelinesVersion = filed.prior_guidelines_version_accepted;
+    guidelinesAt = filed.prior_guidelines_accepted_at;
+  }
+  if (filed.outcome === "ban" && current.banned_until === filed.banned_until) {
+    bannedUntil = filed.prior_banned_until;
+    if (current.warning_gate_open === filed.warning_gate_open) {
+      warning = filed.prior_warning_gate_open;
+    }
+  }
+  return {
+    weight,
+    misconduct_count: misconductCount,
+    warning_gate_open: warning,
+    banned_until: bannedUntil,
+    guidelines_version_accepted: guidelinesVersion,
+    guidelines_accepted_at: guidelinesAt,
   };
 }
 
