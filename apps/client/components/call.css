@@ -91,6 +91,10 @@
 .call-rating-option input, .call-tag-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .call-rating-option:has(input:checked), .call-tag-option:has(input:checked) { border-color: #d1e0b9; background: #c2d3a6; color: #2e3c29; }
 .call-rating-option:has(input:focus-visible), .call-tag-option:has(input:focus-visible) { outline: 3px solid #c2dd97; outline-offset: 3px; }
+.call-reason { display: grid; gap: 8px; }
+.call-reason span { color: #a4b78d; font-size: 10px; letter-spacing: 1.6px; text-transform: uppercase; }
+.call-reason textarea { width: 100%; min-height: 88px; resize: vertical; font: inherit; color: #dce5d1; background: #333e31; border: 1px solid #59694c; border-radius: 11px; padding: 10px 12px; }
+.call-reason p { margin: 0; color: #99ab88; font-size: 12px; letter-spacing: 0; text-transform: none; }
 .call-feedback-form .call-return { justify-content: center; margin: 4px auto 0; }
 .call-feedback-form fieldset:disabled { opacity: .7; }
 .call-feedback-form .call-requeue-error { text-align: center; }

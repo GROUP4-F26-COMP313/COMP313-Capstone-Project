@@ -121,12 +121,14 @@ test("a review rejects another person, a bad rating, or a bad tag, and clamps we
   const ben = await user("Ben");
   const cara = await user("Cara");
   const session = await endedCall(ada.id, ben.id, 3);
-  const body = { subject_id: ben.id, rating: 0, tags: ["no-show"] };
+  const body = { subject_id: ben.id, rating: 0, tags: ["no-show"], reason: "Left the call" };
 
   assert.equal((await submit(ada.cookie, session.id, { ...body, rating: 0.2 })).status, 422);
   assert.equal((await submit(ada.cookie, session.id, { ...body, tags: ["mvp", "mvp"] })).status, 422);
   assert.equal((await submit(ada.cookie, session.id, { ...body, tags: ["not-a-tag"] })).status, 422);
   assert.equal((await submit(ada.cookie, session.id, { ...body, note: "hello" })).status, 422);
+  assert.equal((await submit(ada.cookie, session.id, { ...body, reason: "   " })).status, 422);
+  assert.equal((await submit(ada.cookie, session.id, { subject_id: ben.id, rating: 5, tags: [], reason: "No-show" })).status, 422);
   assert.equal((await submit(ada.cookie, session.id, { ...body, subject_id: cara.id })).status, 403);
   assert.equal((await submit(ada.cookie, session.id, { ...body, subject_id: ada.id })).status, 403);
   assert.equal(await reviews.find(session.id, ada.id, ben.id), null);
@@ -147,4 +149,32 @@ test("a review rejects another person, a bad rating, or a bad tag, and clamps we
   assert.equal(high.status, 201);
   assert.equal((await accounts.getByUserId(cara.id))?.profile.weight, 100);
   assert.equal((await accounts.getByUserId(cara.id))?.profile.consecutive_misconduct_reports, 0);
+});
+
+test("a rating under 3 requires a reason, and an exact known reason selects that tag", async (t) => {
+  const { accounts, reviews, user, endedCall, submit } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  const cara = await user("Cara");
+  const exactSession = await endedCall(ada.id, ben.id);
+  const exact = await submit(ada.cookie, exactSession.id, { subject_id: ben.id, rating: 2, tags: [], reason: "  No-show  " });
+  const exactBody = await exact.json() as { tags: string[]; reason: string };
+  assert.equal(exact.status, 201);
+  assert.deepEqual(exactBody.tags, ["no-show"]);
+  assert.equal(exactBody.reason, "No-show");
+  assert.equal((await reviews.find(exactSession.id, ada.id, ben.id))?.reason, "No-show");
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 58);
+
+  const customSession = await endedCall(ada.id, cara.id);
+  const custom = await submit(ada.cookie, customSession.id, { subject_id: cara.id, rating: 2, tags: [], reason: "They left early" });
+  const customBody = await custom.json() as { tags: string[]; reason: string };
+  assert.equal(custom.status, 201);
+  assert.deepEqual(customBody.tags, []);
+  assert.equal(customBody.reason, "They left early");
+  assert.equal((await accounts.getByUserId(cara.id))?.profile.weight, 72);
+
+  const neutral = await endedCall(ben.id, cara.id);
+  const held = await submit(ben.cookie, neutral.id, { subject_id: cara.id, rating: 3, tags: [] });
+  assert.equal(held.status, 201);
+  assert.equal((await held.json() as { reason: string | null }).reason, null);
 });
