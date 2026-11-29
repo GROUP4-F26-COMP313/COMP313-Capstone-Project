@@ -1,6 +1,8 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import ReportNotices from "@/components/ReportNotices";
+import PresenceProvider from "@/components/PresenceProvider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -24,7 +26,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col"><ReportNotices />{children}</body>
+      <body className="min-h-full flex flex-col">
+        <Suspense fallback={null}>
+          <PresenceProvider />
+        </Suspense>
+        <ReportNotices />
+        {children}
+      </body>
     </html>
   );
 }

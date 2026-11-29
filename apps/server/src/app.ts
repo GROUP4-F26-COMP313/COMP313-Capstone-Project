@@ -272,6 +272,7 @@ function createApplication({
       )
     : null;
 
+
   const presenceController =
     friendshipService && isBlockedBetween
       ? createPresenceController(
@@ -283,8 +284,10 @@ function createApplication({
               callSessions.haveSharedEndedCall(first, second),
             isBlockedBetween,
           }),
+          callSessionService,
         )
       : null;
+
 
 
   const friendship = friendshipService
@@ -496,6 +499,7 @@ function createApplication({
     );
   }
 
+
   // Feature #205 / #248 — User activity status.
   if (presenceController) {
     app.get(
@@ -503,7 +507,14 @@ function createApplication({
       requireSession,
       presenceController.getStatus,
     );
+
+    app.get(
+      "/presence/session/:sessionId",
+      requireSession,
+      presenceController.getSessionStatus,
+    );
   }
+
 
   app.use(handleError);
 

@@ -99,6 +99,7 @@ async function fixture(t: TestContext) {
     };
   }
 
+
   async function previousCall(a: string, b: string) {
     const session = await callSessions.create({
       kind: "queue",
@@ -119,7 +120,10 @@ async function fixture(t: TestContext) {
       new Date().toISOString(),
       false,
     );
+
+    return session.id;
   }
+
 
   function request(
     method: string,
@@ -228,6 +232,7 @@ async function fixture(t: TestContext) {
     }
   }
 
+
   return {
     user,
     previousCall,
@@ -239,6 +244,8 @@ async function fixture(t: TestContext) {
     expectStatus,
     blocked,
     friendships,
+    callSessions,
+    accounts,
   };
 }
 
@@ -481,8 +488,8 @@ test("connected calls mark participants busy until hangup", async (t) => {
   const bob = await f.user("Bob", { native_language: "fr", targets: ["en"] });
   const observer = await f.user("Observer");
   const stranger = await f.user("Stranger");
-  await f.previousCall(observer.id, alice.id);
-  await f.previousCall(observer.id, bob.id);
+  const aliceSessionId = await f.previousCall(observer.id, alice.id);
+  const bobSessionId = await f.previousCall(observer.id, bob.id);
   await f.connect(alice.cookie);
   await f.connect(bob.cookie);
   const first = await f.connectQueue(alice.cookie);
@@ -505,6 +512,20 @@ test("connected calls mark participants busy until hangup", async (t) => {
   await action(second, "call.connection", { match_id: matchId, connected: true });
   await f.expectStatus(observer.cookie, alice.id, "busy");
   await f.expectStatus(observer.cookie, bob.id, "busy");
+  for (const sessionId of [aliceSessionId, bobSessionId]) {
+  const response = await f.request(
+        "GET",
+        `/presence/session/${sessionId}`,
+        observer.cookie,
+    );
+
+    assert.equal(response.status, 200);
+
+    assert.deepEqual(await response.json(), {
+        session_id: sessionId,
+        status: "busy",
+    });
+  }
   assert.equal(await f.status(stranger.cookie, alice.id), "offline");
   f.blocked.add(`${alice.id}:${observer.id}`);
   assert.equal(await f.status(observer.cookie, alice.id), "offline");
@@ -512,6 +533,21 @@ test("connected calls mark participants busy until hangup", async (t) => {
   await action(first, "call.hangup", { match_id: matchId });
   await f.expectStatus(observer.cookie, alice.id, "online");
   await f.expectStatus(observer.cookie, bob.id, "online");
+
+    for (const sessionId of [aliceSessionId, bobSessionId]) {
+    const response = await f.request(
+        "GET",
+        `/presence/session/${sessionId}`,
+        observer.cookie,
+    );
+
+    assert.equal(response.status, 200);
+
+    assert.deepEqual(await response.json(), {
+        session_id: sessionId,
+        status: "online",
+    });
+    }
 });
 
 test("presence returns online after reconnecting", async (t) => {
@@ -525,4 +561,304 @@ test("presence returns online after reconnecting", async (t) => {
   await f.expectStatus(alice.cookie, bob.id, "offline");
   await f.connect(bob.cookie);
   await f.expectStatus(alice.cookie, bob.id, "online");
+});
+
+
+// Session-based activity and partner privacy
+
+test("session presence requires authentication", async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+  const bob = await f.user("Bob");
+
+  const sessionId = await f.previousCall(alice.id, bob.id);
+
+  const response = await f.request(
+    "GET",
+    `/presence/session/${sessionId}`,
+  );
+
+  assert.equal(response.status, 401);
+});
+
+test("session presence rejects invalid session IDs", async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+
+  const response = await f.request(
+    "GET",
+    "/presence/session/invalid-id",
+    alice.cookie,
+  );
+
+  assert.equal(response.status, 422);
+});
+
+test("previous partners can see activity without exposing private IDs", async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+  const bob = await f.user("Bob");
+
+  const sessionId = await f.previousCall(alice.id, bob.id);
+
+  await f.connect(bob.cookie);
+
+  const response = await f.request(
+    "GET",
+    `/presence/session/${sessionId}`,
+    alice.cookie,
+  );
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+
+  const body = await response.json();
+
+  assert.deepEqual(body, {
+    session_id: sessionId,
+    status: "online",
+  });
+
+  assert.ok(!JSON.stringify(body).includes(bob.id));
+});
+
+test("non-participants cannot see session activity", async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+  const bob = await f.user("Bob");
+  const stranger = await f.user("Stranger");
+
+  const sessionId = await f.previousCall(alice.id, bob.id);
+
+  await f.connect(alice.cookie);
+  await f.connect(bob.cookie);
+
+  const response = await f.request(
+    "GET",
+    `/presence/session/${sessionId}`,
+    stranger.cookie,
+  );
+
+  assert.equal(response.status, 200);
+
+  assert.deepEqual(await response.json(), {
+    session_id: sessionId,
+    status: "offline",
+  });
+});
+
+test("session presence respects blocking in both directions", async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+  const bob = await f.user("Bob");
+
+  const sessionId = await f.previousCall(alice.id, bob.id);
+
+  await f.connect(alice.cookie);
+  await f.connect(bob.cookie);
+
+  f.blocked.add(`${alice.id}:${bob.id}`);
+
+  for (const viewer of [alice, bob]) {
+    const response = await f.request(
+      "GET",
+      `/presence/session/${sessionId}`,
+      viewer.cookie,
+    );
+
+    assert.equal(response.status, 200);
+
+    assert.deepEqual(await response.json(), {
+      session_id: sessionId,
+      status: "offline",
+    });
+  }
+});
+
+test("session presence returns offline for disconnected partners", async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+  const bob = await f.user("Bob");
+
+  const sessionId = await f.previousCall(alice.id, bob.id);
+
+  const response = await f.request(
+    "GET",
+    `/presence/session/${sessionId}`,
+    alice.cookie,
+  );
+
+  assert.equal(response.status, 200);
+
+  assert.deepEqual(await response.json(), {
+    session_id: sessionId,
+    status: "offline",
+  });
+});
+
+test("nonexistent sessions return offline activity", async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+
+  const sessionId = "00000000-0000-4000-8000-000000000001";
+
+  const response = await f.request(
+    "GET",
+    `/presence/session/${sessionId}`,
+    alice.cookie,
+  );
+
+  assert.equal(response.status, 200);
+
+  assert.deepEqual(await response.json(), {
+    session_id: sessionId,
+    status: "offline",
+  });
+});
+
+
+test("unfinished sessions cannot expose partner activity", async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+  const bob = await f.user("Bob");
+
+  // Establish an existing relationship.
+  await f.previousCall(alice.id, bob.id);
+  await f.connect(bob.cookie);
+
+  const session = await f.callSessions.create({
+    kind: "queue",
+    startedAt: new Date().toISOString(),
+    participants: [
+      { userId: alice.id, queuedAt: null },
+      { userId: bob.id, queuedAt: null },
+    ],
+  });
+
+  assert.equal(await f.status(alice.cookie, bob.id), "online");
+
+  const response = await f.request(
+    "GET",
+    `/presence/session/${session.id}`,
+    alice.cookie,
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    session_id: session.id,
+    status: "offline",
+  });
+});
+
+test("group sessions cannot expose ambiguous partner activity", async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+  const bob = await f.user("Bob");
+  const charlie = await f.user("Charlie");
+
+  await f.previousCall(alice.id, bob.id);
+  await f.connect(bob.cookie);
+  await f.connect(charlie.cookie);
+
+  const session = await f.callSessions.create({
+    kind: "group",
+    startedAt: new Date().toISOString(),
+    participants: [
+      { userId: alice.id, queuedAt: null },
+      { userId: bob.id, queuedAt: null },
+      { userId: charlie.id, queuedAt: null },
+    ],
+  });
+
+  await f.callSessions.markConnected(session.id, "direct");
+
+  await f.callSessions.finish(
+    session.id,
+    new Date().toISOString(),
+    false,
+  );
+
+  assert.equal(await f.status(alice.cookie, bob.id), "online");
+
+  const response = await f.request(
+    "GET",
+    `/presence/session/${session.id}`,
+    alice.cookie,
+  );
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    session_id: session.id,
+    status: "offline",
+  });
+});
+
+
+test("logout rejects presence authentication already in flight", { timeout: 5000 }, async (t) => {
+  const f = await fixture(t);
+  const alice = await f.user("Alice");
+  const bob = await f.user("Bob");
+
+  await f.previousCall(alice.id, bob.id);
+
+  let releaseLookup!: () => void;
+  let lookupStarted!: () => void;
+
+  const release = new Promise<void>((resolve) => {
+    releaseLookup = resolve;
+  });
+
+  const started = new Promise<void>((resolve) => {
+    lookupStarted = resolve;
+  });
+
+  const loadAccount = f.accounts.getByUserId;
+  let delayFirstLookup = true;
+
+  f.accounts.getByUserId = async (id) => {
+    if (id === bob.id && delayFirstLookup) {
+      delayFirstLookup = false;
+      lookupStarted();
+      await release;
+    }
+
+    return loadAccount(id);
+  };
+
+  const client = f.socket(bob.cookie);
+  const rejected = event(client, "connect_error");
+
+  client.connect();
+
+  await started;
+
+  try {
+    const response = await f.request(
+      "POST",
+      "/session/logout",
+      bob.cookie,
+    );
+
+    assert.equal(response.status, 204);
+  } finally {
+    releaseLookup();
+  }
+
+  await rejected;
+
+  assert.equal(client.connected, false);
+
+  await f.expectStatus(
+    alice.cookie,
+    bob.id,
+    "offline",
+  );
+
+  const replay = await f.request(
+    "GET",
+    `/presence/${alice.id}`,
+    bob.cookie,
+  );
+
+  assert.equal(replay.status, 401);
 });
