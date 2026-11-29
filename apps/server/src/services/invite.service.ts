@@ -35,7 +35,7 @@ export type InviteOutcome = "accepted" | "no_response";
 export function createInviteService(
   calls: Pick<CallSessionRepository, "find" | "haveSharedConnectedCall">,
   accounts: Pick<AccountRepository, "getByUserId">,
-  queue: Pick<QueueService, "ownsConnection" | "isOnline" | "isBusy" | "startDirect">,
+  queue: Pick<QueueService, "ownsConnection" | "isOnline" | "isBusy" | "inCall" | "startDirect">,
   isBlocked: (first: string, second: string) => boolean,
 ) {
   const events = new EventEmitter();
@@ -129,6 +129,16 @@ export function createInviteService(
       const receiverId = await partnerInCall(senderId, sessionId.toLowerCase());
       if (!(await calls.haveSharedConnectedCall(senderId, receiverId))) {
         throw new ApplicationError("UNAVAILABLE", "You can only call someone you have talked with.");
+      }
+
+      // 19.4, a deviation from FR-016: a partner who is in a call right now is
+      // reported at once, before the cooldown starts. Never when either side
+      // has blocked the other, so a block still looks like no response.
+      // See docs/proposal-deviations.md (2026-11-29).
+      if (!isBlocked(senderId, receiverId) && queue.inCall(receiverId)) {
+        const receiver = await accounts.getByUserId(receiverId);
+        const name = receiver?.user.display_name?.trim() || receiver?.user.username || "This person";
+        throw new ApplicationError("IN_CALL", `${name} is on a call right now. Try again later.`);
       }
 
       const pairKey = `${senderId}:${receiverId}`;

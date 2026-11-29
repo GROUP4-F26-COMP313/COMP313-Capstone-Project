@@ -148,3 +148,15 @@ Each entry records the date, what the proposal said, what the build does instead
 **Status.** Tracked in #232 and #235.
 
 **Decided by.** Jumhar, 2026-11-29, while implementing stories 18.9 and 18.6.
+
+## 2026-11-29 — Calling a previous partner who is in a call says so
+
+**Spec.** When a re-request can't reach the other person, the sender sees one "no response" result, whether that person is offline, in a call or blocked (FR-016, FR-017).
+
+**Build instead.** If the previous partner is in a call with someone right now, the sender is told at once: "Ben is on a call right now. Try again later." (story 19.4, #241). Nothing is sent to the partner, and the 5-minute cooldown is not used, so the sender can call again as soon as the call ends. Someone who is only waiting in the queue, offline, or who declines or ignores the invite still shows "didn't answer" after 30 seconds. If either person has blocked the other, the sender always gets the ordinary "didn't answer", even while the other person is in a call.
+
+**Reason.** Story 19.4 asks for the busy message. Telling the sender is more useful than making them wait 30 seconds for a call that can't connect. The trade-off is that a previous partner's "in a call" status becomes visible to people they've talked with before. Checking for a block first keeps the block itself hidden: a blocked person can never see that the blocker is in a call.
+
+**Status.** Tracked in #241.
+
+**Decided by.** Jumhar, 2026-11-29, while implementing story 19.4.

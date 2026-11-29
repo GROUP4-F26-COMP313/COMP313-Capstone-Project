@@ -199,6 +199,10 @@ export function createQueueService(
     },
     // Waiting in the queue or already in a call.
     isBusy,
+    // In a call with a partner right now, not just waiting in the queue (19.4).
+    inCall(userId: string): boolean {
+      return Boolean(matches.get(userId));
+    },
     // Starts a one-to-one call without the queue (FR-016). Both people must be
     // free. Emits the same events as a queue match, so history and the call
     // screen work unchanged.

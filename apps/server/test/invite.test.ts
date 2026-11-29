@@ -275,3 +275,46 @@ test("invite routes need a session, validate the call, and hide unknown invites"
   });
   assert.equal(missing.status, 404);
 });
+
+// 19.4 deviates from FR-016: a partner who is in a call is reported at once.
+// A block still wins, and waiting in the queue still looks like no response.
+test("a partner in a call is reported right away, unless there is a block (19.4)", async (t) => {
+  const f = await fixture(t);
+  const ada = await f.user("Ada", "en", ["fr"]);
+  const ben = await f.user("Ben", "fr", ["en"]);
+  const cora = await f.user("Cora", "en", ["fr"]);
+  const dan = await f.user("Dan", "fr", ["en"]);
+  const eve = await f.user("Eve", "en", ["fr"]);
+  const toBen = { session_id: await f.pastCall(ada.id, ben.id), connection_id: ada.tab };
+  const toDan = { session_id: await f.pastCall(ada.id, dan.id), connection_id: ada.tab };
+
+  // Ben and Cora are matched and talking; so are Dan and Eve.
+  f.queue.join(await ben.account(), ben.tab, ["en"]);
+  f.queue.join(await cora.account(), cora.tab, ["fr"]);
+  assert.ok(f.matches.get(ben.id));
+  f.queue.join(await dan.account(), dan.tab, ["en"]);
+  f.queue.join(await eve.account(), eve.tab, ["fr"]);
+  assert.ok(f.matches.get(dan.id));
+
+  // Ada is told straight away, by name, and nothing reaches Ben.
+  await assert.rejects(
+    f.invites.send(await ada.account(), toBen),
+    (error: unknown) => code("IN_CALL")(error) && (error as Error).message === "Ben is on a call right now. Try again later.",
+  );
+  assert.equal(f.received.length, 0);
+  assert.equal(f.results.length, 0);
+
+  // No cooldown was used: once Ben's call ends, Ada can call him at once.
+  f.queue.endMatchBetween(ben.id, cora.id);
+  await f.invites.send(await ada.account(), toBen);
+  assert.deepEqual(f.received.map((row) => row.to), [ben.id]);
+  t.mock.timers.tick(INVITE_WINDOW_MS);
+
+  // Dan blocked Ada and is in a call: Ada gets the ordinary no response.
+  f.directory.remember(dan.id, ada.id);
+  const sent = await f.invites.send(await ada.account(), toDan);
+  assert.deepEqual(Object.keys(sent).sort(), ["expires_at", "invite_id"]);
+  t.mock.timers.tick(INVITE_WINDOW_MS);
+  assert.deepEqual(f.results.map((row) => row.payload.outcome), ["no_response", "no_response"]);
+  assert.deepEqual(f.received.map((row) => row.to), [ben.id]);
+});
