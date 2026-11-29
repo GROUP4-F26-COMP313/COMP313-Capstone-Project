@@ -148,8 +148,8 @@ test("a report after a good review reverses that bonus, and the post-call clip s
   assert.equal((await request(ben.cookie, "GET", `/admin/reports/${body.id}/video`)).status, 403);
 });
 
-test("a call that is still open cannot be reported, and a missing call is not found", async (t) => {
-  const { calls, user, request } = await fixture(t);
+test("a report filed during the call remains after the reporter leaves", async (t) => {
+  const { reports, calls, user, request } = await fixture(t);
   const ada = user("Ada");
   const ben = user("Ben");
   const open = await calls.start({
@@ -159,6 +159,13 @@ test("a call that is still open cannot be reported, and a missing call is not fo
       { userId: ben.id, queuedAt: new Date(Date.now() - 10_000).toISOString() },
     ],
   });
-  assert.equal((await request(ada.cookie, "POST", `/calls/${open.id}/report`, { subject_id: ben.id })).status, 422);
+  const filed = await request(ada.cookie, "POST", `/calls/${open.id}/report`, { subject_id: ben.id });
+  const body = await filed.json() as { id: string };
+  assert.equal(filed.status, 201);
+  await calls.end(open.id, new Date());
+  const stored = await reports.find(body.id);
+  assert.equal(stored?.reporter_id, ada.id);
+  assert.equal(stored?.subject_id, ben.id);
+  assert.equal(stored?.session_id, open.id);
   assert.equal((await request(ada.cookie, "POST", `/calls/${crypto.randomUUID()}/report`, { subject_id: ben.id })).status, 404);
 });

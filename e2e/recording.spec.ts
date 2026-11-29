@@ -113,7 +113,10 @@ async function openReport(page: Page) {
 type Upload = { body: Buffer; capturedAt: string; savedId?: string };
 async function interceptEvidence(page: Page, realS3 = false, failFirst = false) {
   const uploads: Upload[] = [];
-  if (!realS3) await page.route('**/api/matches/*/recording-context', route => route.fulfill({ status: 200, json: { session_id: '00000000-0000-4000-8000-000000000001', development_uploads: true } }));
+    if (!realS3) {
+      await page.route('**/api/matches/*/recording-context', route => route.fulfill({ status: 200, json: { session_id: '00000000-0000-4000-8000-000000000001', development_uploads: true } }));
+      await page.route('**/api/calls/*/report', route => route.fulfill({ status: 201, json: { id: '00000000-0000-4000-8000-000000000003' } }));
+    }
   await page.route('**/api/calls/*/recordings?purpose=development', async route => {
     const request = route.request();
     const body = request.postDataBuffer();
