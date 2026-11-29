@@ -3,10 +3,13 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 import { createApp } from "../src/app";
-import { createMemoryBlockRepository } from "../src/repositories/block.repository";
+import { createBlockDirectory, createMemoryBlockRepository } from "../src/repositories/block.repository";
 import { createMemoryCallSessionRepository } from "../src/repositories/callSession.repository";
+import { createMatchRepository } from "../src/repositories/match.repository";
 import { createMemoryRepository } from "../src/repositories/memory";
+import { createQueueRepository } from "../src/repositories/queue.repository";
 import { createMemoryReportRepository } from "../src/repositories/report.repository";
+import { createMatchmakingService } from "../src/services/matchmaking.service";
 import { COOKIE_NAME, signSession } from "../src/utils/sessionCookie";
 
 const SECRET = "block-test-secret";
@@ -16,10 +19,12 @@ async function fixture(t: TestContext) {
   const callSessions = createMemoryCallSessionRepository();
   const blocks = createMemoryBlockRepository();
   const reports = createMemoryReportRepository();
+  const directory = createBlockDirectory();
   const app = createApp({
     repository: accounts,
     callSessions,
     blocks,
+    blockDirectory: directory,
     reports,
     sessionSecret: SECRET,
     verifyIdToken: async () => {
@@ -37,6 +42,7 @@ async function fixture(t: TestContext) {
     const row = accounts.seedUser({
       email: `${name.toLowerCase()}@example.com`,
       username: name,
+      displayName: `${name} Lovelace`,
       role: "learner",
     });
     return { id: row.id, cookie: signSession(row.id, null, SECRET) };
@@ -65,7 +71,20 @@ async function fixture(t: TestContext) {
     });
   }
 
-  return { user, connectedCall, block, blocks, reports };
+  function listBlocked(cookie: string | undefined) {
+    return fetch(`${baseUrl}/blocks`, {
+      headers: cookie ? { Cookie: `${COOKIE_NAME}=${cookie}` } : {},
+    });
+  }
+
+  function unblock(cookie: string | undefined, userId: string) {
+    return fetch(`${baseUrl}/blocks/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+      headers: cookie ? { Cookie: `${COOKIE_NAME}=${cookie}` } : {},
+    });
+  }
+
+  return { user, connectedCall, block, listBlocked, unblock, blocks, reports, directory };
 }
 
 test("a block is stored apart from a report, and a second block in the same direction does not add a row", async (t) => {
@@ -114,4 +133,119 @@ test("a block during a connected call is allowed, and a call that never connecte
   const missing = await block(ada.cookie, "not-a-user");
   assert.equal(missing.status, 422);
   assert.equal((await blocks.listPairs()).length, 1);
+});
+
+test("the blocked list needs a session and shows only the caller's own blocks with names", async (t) => {
+  const { user, connectedCall, block, listBlocked } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  const cora = await user("Cora");
+  await connectedCall(ada.id, ben.id);
+  await connectedCall(cora.id, ada.id);
+
+  const unsigned = await listBlocked(undefined);
+  assert.equal(unsigned.status, 401);
+
+  const empty = await listBlocked(ada.cookie);
+  assert.equal(empty.status, 200);
+  assert.deepEqual(await empty.json(), { blocks: [] });
+
+  assert.equal((await block(ada.cookie, ben.id)).status, 201);
+  assert.equal((await block(cora.cookie, ada.id)).status, 201);
+
+  const mine = await listBlocked(ada.cookie);
+  assert.equal(mine.status, 200);
+  const body = await mine.json() as {
+    blocks: Array<{ user_id: string; display_name: string; blocked_at: string }>;
+  };
+  assert.equal(body.blocks.length, 1);
+  assert.equal(body.blocks[0].user_id, ben.id);
+  assert.equal(body.blocks[0].display_name, "Ben Lovelace");
+  assert.ok(!Number.isNaN(Date.parse(body.blocks[0].blocked_at)));
+
+  // Ben did not block anyone, so being blocked by Ada does not show up for him.
+  const bens = await listBlocked(ben.cookie);
+  assert.deepEqual(await bens.json(), { blocks: [] });
+});
+
+// Runs the real matcher on two people who would otherwise pair up.
+function wouldMatch(isBlocked: (first: string, second: string) => boolean, first: string, second: string) {
+  const queue = createQueueRepository();
+  const matchmaking = createMatchmakingService(queue, createMatchRepository(), isBlocked);
+  const joinedAt = new Date(Date.now() - 60_000).toISOString();
+  for (const [userId, native, target] of [[first, "en", "fr"], [second, "fr", "en"]]) {
+    queue.add({
+      id: `entry-${userId}`,
+      user_id: userId,
+      connection_id: `socket-${userId}`,
+      target_languages: [target],
+      joined_at: joinedAt,
+      profile: { display_name: userId, username: userId, native_language: native, proficient: [], targets: [target] },
+    });
+  }
+  return matchmaking.match().length === 1;
+}
+
+test("unblocking removes the caller's block and lets the pair match again", async (t) => {
+  const { user, connectedCall, block, listBlocked, unblock, blocks, directory } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  await connectedCall(ada.id, ben.id);
+  assert.equal((await block(ada.cookie, ben.id)).status, 201);
+  assert.equal(wouldMatch(directory.isBlocked, ada.id, ben.id), false);
+
+  const unsigned = await unblock(undefined, ben.id);
+  assert.equal(unsigned.status, 401);
+  assert.equal(await blocks.exists(ada.id, ben.id), true);
+
+  const removed = await unblock(ada.cookie, ben.id);
+  assert.equal(removed.status, 204);
+  assert.equal(await blocks.exists(ada.id, ben.id), false);
+  assert.deepEqual(await (await listBlocked(ada.cookie)).json(), { blocks: [] });
+  assert.equal(directory.isBlocked(ada.id, ben.id), false);
+  assert.equal(wouldMatch(directory.isBlocked, ada.id, ben.id), true);
+
+  const again = await unblock(ada.cookie, ben.id);
+  assert.equal(again.status, 404);
+});
+
+test("unblocking someone never blocked, or a block the caller did not make, is not found", async (t) => {
+  const { user, connectedCall, block, unblock, blocks, directory } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  const cora = await user("Cora");
+  await connectedCall(ada.id, ben.id);
+
+  const never = await unblock(ada.cookie, cora.id);
+  assert.equal(never.status, 404);
+  assert.equal((await never.json() as { error_code: string }).error_code, "NOT_FOUND");
+
+  assert.equal((await block(ada.cookie, ben.id)).status, 201);
+  // Ben is the one blocked. He cannot lift Ada's block.
+  const blockedPerson = await unblock(ben.cookie, ada.id);
+  assert.equal(blockedPerson.status, 404);
+  assert.equal(await blocks.exists(ada.id, ben.id), true);
+  assert.equal(directory.isBlocked(ada.id, ben.id), true);
+
+  const invalid = await unblock(ada.cookie, "not-a-user");
+  assert.equal(invalid.status, 422);
+  assert.equal(await blocks.exists(ada.id, ben.id), true);
+});
+
+test("with blocks in both directions, one unblock keeps the pair unmatched", async (t) => {
+  const { user, connectedCall, block, unblock, blocks, directory } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  await connectedCall(ada.id, ben.id);
+  assert.equal((await block(ada.cookie, ben.id)).status, 201);
+  assert.equal((await block(ben.cookie, ada.id)).status, 201);
+
+  assert.equal((await unblock(ada.cookie, ben.id)).status, 204);
+  assert.equal(await blocks.exists(ada.id, ben.id), false);
+  assert.equal(await blocks.exists(ben.id, ada.id), true);
+  assert.equal(directory.isBlocked(ada.id, ben.id), true);
+  assert.equal(wouldMatch(directory.isBlocked, ada.id, ben.id), false);
+
+  assert.equal((await unblock(ben.cookie, ada.id)).status, 204);
+  assert.equal(wouldMatch(directory.isBlocked, ada.id, ben.id), true);
 });

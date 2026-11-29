@@ -189,7 +189,7 @@ function createApplication({
   const matches = createMatchRepository();
   const profileService = createProfileService(repository, matches, callSessions);
   const queueService = createQueueService(createQueueRepository(), matches, blockDirectory.isBlocked);
-  const block = createBlockController(createBlockService(blocks, callSessions, blockDirectory));
+  const block = createBlockController(createBlockService(blocks, callSessions, blockDirectory, repository));
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);
   const certificate = createCertificateController(createCertificateService(repository));
@@ -299,7 +299,9 @@ function createApplication({
   app.get("/sessions/:id", requireSession, callSession.feedback);
   app.post("/calls/:sessionId/reviews", requireSession, review.submit);
   app.post("/calls/:sessionId/report", requireSession, report.file);
+  app.get("/blocks", requireSession, block.list);
   app.post("/blocks", requireSession, block.block);
+  app.delete("/blocks/:userId", requireSession, block.unblock);
   app.get("/report-notices", requireSession, report.listNotices);
   app.post("/report-notices/:id/read", requireSession, report.acknowledgeNotice);
   app.delete("/match", requireSession, queue.endMatch);
