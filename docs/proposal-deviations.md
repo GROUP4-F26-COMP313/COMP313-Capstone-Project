@@ -136,3 +136,15 @@ Each entry records the date, what the proposal said, what the build does instead
 **Build instead.** On the post-call feedback screen, a rating under 3 shows a reason box. Empty or whitespace-only text is rejected. Choosing No-show or Inappropriate behavior writes that label into the box, and the person can edit it. The reason is stored on the review. If the text is exactly one of those two labels, that existing tag is selected as well, so its current weight deduction applies. A rating of 3 or higher does not ask for or store a reason. Review tags and the misconduct report stay separate.
 
 **Decided by.** Recorded 2026-11-28 while implementing story 17.4.
+
+## 2026-11-29 — A blocked person stops seeing the blocker's group messages
+
+**Spec.** A blocked person cannot tell a block from someone who is offline (FR-017, AC-019). Blocks are not labeled as blocks on the client.
+
+**Build instead.** In a group chat, neither side of a block sees the other's messages. The person who blocked does not see the blocked person's messages (story 18.9, #235). The blocked person does not see the blocker's messages (story 18.6, #232). This covers messages sent before and after the block. The messages are filtered when the history is loaded, not deleted, so an unblock brings them back for both. Other members of the group see every message. Direct chats were already closed in both directions by a block (story 18.8, #234).
+
+**Reason.** Story 18.6 asks for all of the blocker's messages to disappear from the blocked person's chat. A blocked person who opens a shared group can therefore notice that the blocker's earlier messages are gone, and can see other members replying to messages they cannot read. Someone who is only offline does not cause this, so the blocked person may be able to tell they were blocked. The team accepted that trade-off to give the blocker what story 18.6 describes.
+
+**Status.** Tracked in #232 and #235.
+
+**Decided by.** Jumhar, 2026-11-29, while implementing stories 18.9 and 18.6.

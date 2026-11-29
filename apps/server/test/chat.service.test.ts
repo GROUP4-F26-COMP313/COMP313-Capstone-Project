@@ -186,9 +186,20 @@ function fixture() {
       blocked.has(`${second}:${first}`),
   );
 
+  // "a:b" in `blocked` means a blocked b, as a blocks row would. A viewer's
+  // hidden senders are everyone in a block with them, either direction.
   const service = createChatService(
     chats,
     friendships,
+    undefined,
+    async (viewerId) => new Set(
+      [...blocked].flatMap((pair) => {
+        const [blocker, blockedId] = pair.split(":");
+        if (blocker === viewerId) return [blockedId];
+        if (blockedId === viewerId) return [blocker];
+        return [];
+      }),
+    ),
   );
 
   // Prepare an accepted friendship for testing.
@@ -1312,5 +1323,64 @@ test(
     }
 
     assert.equal(f.messages.length, 0);
+  },
+);
+
+// ========================================
+// Blocked Senders In Groups (18.9 and 18.6)
+// ========================================
+
+test(
+  "in a group, neither side of a block sees the other's messages, and other members see everything",
+  async () => {
+    const f = await groupFixture();
+    const cora = randomUUID();
+
+    f.members.push({
+      conversation_id: f.conversationId,
+      user_id: cora,
+      role: "member",
+      retention_seconds: DEFAULT_RETENTION_SECONDS,
+      joined_at: new Date().toISOString(),
+    });
+
+    const beaBefore = await f.service.sendGroupMessage(f.bea, f.conversationId, "Bea, before the block");
+    const adaBefore = await f.service.sendGroupMessage(f.ada, f.conversationId, "Ada, before the block");
+    const coras = await f.service.sendGroupMessage(cora, f.conversationId, "Cora here");
+
+    // Ada blocks Bea.
+    f.blocked.add(`${f.ada}:${f.bea}`);
+
+    const beaAfter = await f.service.sendGroupMessage(f.bea, f.conversationId, "Bea, after the block");
+    const adaAfter = await f.service.sendGroupMessage(f.ada, f.conversationId, "Ada, after the block");
+
+    const ids = (messages: { id: string }[]) => messages.map((message) => message.id);
+    const everything = [beaBefore.id, adaBefore.id, coras.id, beaAfter.id, adaAfter.id];
+
+    // 18.9: Ada, the blocker, sees none of Bea's messages, old or new, on either route.
+    for (const history of [
+      await f.service.listGroupMessages(f.ada, f.conversationId),
+      await f.service.listMessages(f.ada, f.conversationId),
+    ]) {
+      assert.deepEqual(ids(history), [adaBefore.id, coras.id, adaAfter.id]);
+    }
+
+    // 18.6: Bea, the blocked person, sees none of Ada's messages, old or new.
+    for (const history of [
+      await f.service.listGroupMessages(f.bea, f.conversationId),
+      await f.service.listMessages(f.bea, f.conversationId),
+    ]) {
+      assert.deepEqual(ids(history), [beaBefore.id, coras.id, beaAfter.id]);
+    }
+
+    // Cora is not part of the block and sees everything.
+    assert.deepEqual(ids(await f.service.listGroupMessages(cora, f.conversationId)), everything);
+
+    // Unblocking brings every message back for both of them; nothing was deleted.
+    f.blocked.delete(`${f.ada}:${f.bea}`);
+
+    for (const viewer of [f.ada, f.bea]) {
+      assert.deepEqual(ids(await f.service.listGroupMessages(viewer, f.conversationId)), everything);
+    }
   },
 );

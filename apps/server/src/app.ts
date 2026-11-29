@@ -238,6 +238,16 @@ function createApplication({
         chats,
         friendshipService,
         chatNotifications.notify,
+        async (viewerId) => {
+          const [blockedByMe, blockedMe] = await Promise.all([
+            blocks.listForBlocker(viewerId),
+            blocks.listForBlocked(viewerId),
+          ]);
+          return new Set([
+            ...blockedByMe.map((row) => row.blocked_id),
+            ...blockedMe.map((row) => row.blocker_id),
+          ]);
+        },
       )
     : null;
 

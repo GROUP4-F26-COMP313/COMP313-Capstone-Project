@@ -14,6 +14,9 @@ export interface BlockRepository {
   listPairs(): Promise<Array<[string, string]>>;
   // Only the rows this user created, newest first.
   listForBlocker(blockerId: string): Promise<BlockRecord[]>;
+  // The rows where this user is the one blocked. Server use only; never shown
+  // to that user.
+  listForBlocked(blockedId: string): Promise<BlockRecord[]>;
   exists(blockerId: string, blockedId: string): Promise<boolean>;
   // Removes only the row in this direction. False when there was none.
   remove(blockerId: string, blockedId: string): Promise<boolean>;
@@ -76,6 +79,12 @@ export function createMemoryBlockRepository(): BlockRepository {
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .map((row) => ({ ...row }));
     },
+    async listForBlocked(blockedId) {
+      blockedId = blockedId.toLowerCase();
+      return [...rows.values()]
+        .filter((row) => row.blocked_id === blockedId)
+        .map((row) => ({ ...row }));
+    },
     async exists(blockerId, blockedId) {
       return rows.has(`${blockerId.toLowerCase()}:${blockedId.toLowerCase()}`);
     },
@@ -135,6 +144,15 @@ export function createPostgresBlockRepository(pool: Pool): BlockRepository {
          WHERE blocker_id = $1
          ORDER BY created_at DESC`,
         [blockerId.toLowerCase()],
+      );
+      return result.rows.map(record);
+    },
+    async listForBlocked(blockedId) {
+      const result = await pool.query<BlockRow>(
+        `SELECT id, blocker_id, blocked_id, created_at
+         FROM blocks
+         WHERE blocked_id = $1`,
+        [blockedId.toLowerCase()],
       );
       return result.rows.map(record);
     },

@@ -56,7 +56,31 @@ export function createChatService(
   chats: ChatRepository,
   friendships: Pick<FriendshipService, "areFriends">,
   notifyChatChanged?: (userIds: readonly string[]) => void,
+  // Everyone in a block with this viewer, in either direction. In group chats
+  // the blocker does not see the blocked person's messages (18.9), and the
+  // blocked person does not see the blocker's messages (18.6). Other members
+  // see everything. See docs/proposal-deviations.md (2026-11-29).
+  hiddenSenders: (viewerId: string) => Promise<ReadonlySet<string>> =
+    async () => new Set(),
 ) {
+  // Group history without messages from anyone in a block with the viewer.
+  // Filtering (not deleting) means an unblock brings the messages back.
+  async function visibleGroupMessages(
+    conversationId: string,
+    viewerId: string,
+  ): Promise<MessageRecord[]> {
+    const messages = await chats.listMessages(conversationId, viewerId);
+    const hidden = await hiddenSenders(viewerId);
+
+    if (hidden.size === 0) {
+      return messages;
+    }
+
+    return messages.filter(
+      (message) => !hidden.has(message.sender_id.toLowerCase()),
+    );
+  }
+
   // ========================================
   // Authorization Helpers
   // ========================================
@@ -292,9 +316,14 @@ export function createChatService(
 
       conversationId = parseId(conversationId, "conversation_id");
 
-      await requireConversationAccess(conversationId, userId);
+      const conversation = await requireConversationAccess(
+        conversationId,
+        userId,
+      );
 
-      return chats.listMessages(conversationId, userId);
+      return conversation.type === "group"
+        ? visibleGroupMessages(conversationId, userId)
+        : chats.listMessages(conversationId, userId);
     },
 
     // Send a message to either conversation type.
@@ -771,7 +800,7 @@ export function createChatService(
 
       await requireGroupConversation(conversationId, userId);
 
-      return chats.listMessages(conversationId, userId);
+      return visibleGroupMessages(conversationId, userId);
     },
 
     // Send a message to a group conversation.
