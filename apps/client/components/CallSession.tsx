@@ -112,13 +112,24 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
   queueError: string;
 }) {
   const call = usePeerCall(match.id, socket);
+  const holdBuffer = useRef(false);
+  holdBuffer.current = call.phase === "ended";
   const recording = useCallRecording(call.phase === "connected" || call.phase === "reconnecting", {
     local: call.localStream, remote: call.remoteStream,
     localScreen: call.localScreenStream, remoteScreen: call.remoteScreenStream,
     localName: displayName, remoteName: match.partner.display_name,
     localVideoEnabled: call.localMedia.video, remoteVideoEnabled: call.remoteMedia.video,
     localSharing: Boolean(call.localMedia.sharing), remoteSharing: Boolean(call.remoteMedia.sharing),
-  });
+  }, holdBuffer);
+  const [heldClip, setHeldClip] = useState<RecordingClip | null | undefined>(undefined);
+  const readHeld = useRef(recording.held);
+  readHeld.current = recording.held;
+  useEffect(() => {
+    if (call.phase !== "ended") return;
+    let cancelled = false;
+    void readHeld.current().then((clip) => { if (!cancelled) setHeldClip(clip); });
+    return () => { cancelled = true; };
+  }, [call.phase]);
   const [evidenceCapture, setEvidenceCapture] = useState<Promise<RecordingClip> | null>(null);
   const [reportToast, setReportToast] = useState<{ message: string; id: number } | null>(null);
   useEffect(() => {
@@ -212,15 +223,15 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
       <audio ref={audio} autoPlay aria-label="Partner audio" />
       {reportToast && <div className="call-toast" role="status" aria-live="polite">{reportToast.message}</div>}
       <header className="call-header"><span className="call-brand">hola<span>there.</span></span><span className="call-private"><DashboardIcon name="shield" size={14} /> Direct peer-to-peer</span><time aria-label="Call duration">{time}</time>{process.env.NODE_ENV !== "production" && call.phase !== "ended" && <button type="button" className="call-report" aria-label="Report" title={recording.message || "Report this user"} disabled={!recording.ready || call.phase !== "connected"} onClick={openReport}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 22V3m0 0h13l-3 5 3 5H5" /></svg><span>Report</span></button>}</header>
-      {call.phase === "ended" ? feedbackForEndedCall(feedback) ? <FeedbackScreen call={feedback} endReason={call.endReason} onDismiss={onDismiss} onQueueAgain={onQueueAgain} queuing={queuing} canQueueAgain={canQueueAgain} queueError={queueError} /> : <main className="call-ended">
+      {call.phase === "ended" ? feedbackForEndedCall(feedback) ? <FeedbackScreen call={feedback} endReason={call.endReason} clip={heldClip ?? null} clipPending={heldClip === undefined} onDismiss={() => { recording.discardHeld(); setHeldClip(null); onDismiss(); }} onQueueAgain={() => { recording.discardHeld(); setHeldClip(null); onQueueAgain(); }} onReported={() => { recording.discardHeld(); setHeldClip(null); }} queuing={queuing} canQueueAgain={canQueueAgain} queueError={queueError} /> : <main className="call-ended">
         <div className="call-ended-icon"><CallIcon kind="hangup" /></div>
         <span className="call-eyebrow">UNTIL YOUR NEXT HELLO</span>
         <h1 id="call-title">Call ended</h1>
         <p>{call.endReason}</p>
         <span className="call-final-duration">Conversation duration · {time}</span>
         <div className="call-ended-actions">
-          <button type="button" className="call-return is-secondary" disabled={queuing} onClick={onDismiss}>Back to dashboard <DashboardIcon name="arrow" size={17} /></button>
-          <button type="button" className="call-return" disabled={queuing || !canQueueAgain} onClick={onQueueAgain}>{queuing ? "Queuing…" : "Queue again"}<DashboardIcon name="language" size={17} /></button>
+          <button type="button" className="call-return is-secondary" disabled={queuing} onClick={() => { recording.discardHeld(); setHeldClip(null); onDismiss(); }}>Back to dashboard <DashboardIcon name="arrow" size={17} /></button>
+          <button type="button" className="call-return" disabled={queuing || !canQueueAgain} onClick={() => { recording.discardHeld(); setHeldClip(null); onQueueAgain(); }}>{queuing ? "Queuing…" : "Queue again"}<DashboardIcon name="language" size={17} /></button>
         </div>
         {queueError && <p className="call-requeue-error" role="alert">{queueError}</p>}
       </main> : <>

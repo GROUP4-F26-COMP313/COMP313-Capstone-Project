@@ -1,5 +1,6 @@
 import { ApplicationError } from "../errors";
 import type { CallSessionRecord } from "../repositories/callSession.repository";
+import type { ReportRepository } from "../repositories/report.repository";
 import type { ReviewRecord, ReviewRepository } from "../repositories/review.repository";
 import type { CallSessionService } from "./callSession.service";
 
@@ -41,7 +42,7 @@ export interface StoredReview {
   tags: string[];
 }
 
-export function createReviewService(calls: CallSessionService, reviews: ReviewRepository) {
+export function createReviewService(calls: CallSessionService, reviews: ReviewRepository, reports?: ReportRepository) {
   return {
     async submit(reviewerId: string, sessionId: string, body: unknown): Promise<StoredReview> {
       const input = parseReview(body);
@@ -56,7 +57,8 @@ export function createReviewService(calls: CallSessionService, reviews: ReviewRe
       if (!people.has(reviewerId) || input.subjectId === reviewerId || !people.has(input.subjectId)) {
         throw new ApplicationError("NOT_A_MATCH", "That person was not in this call.");
       }
-      const change = weightChange(session, input.rating, input.tags);
+      const reported = (await reports?.hasSubjectReport(sessionId, input.subjectId)) ?? false;
+      const change = weightChange(session, input.rating, input.tags, reported);
       const saved = await reviews.save({
         sessionId,
         reviewerId,
@@ -71,11 +73,11 @@ export function createReviewService(calls: CallSessionService, reviews: ReviewRe
   };
 }
 
-export function weightChange(session: CallSessionRecord, rating: number, tags: string[]) {
+export function weightChange(session: CallSessionRecord, rating: number, tags: string[], reported = false) {
   const ratingDelta = RATING_DELTA[String(rating)];
   const tagDelta = tags.reduce((sum, tag) => sum + (TAG_DELTA[tag] ?? 0), 0);
   const duration = Date.parse(session.ended_at ?? session.started_at) - Date.parse(session.started_at);
-  const goodSessionBonus = duration > 5_000 && tags.every((tag) => !NEGATIVE_TAGS.has(tag));
+  const goodSessionBonus = !reported && duration > 5_000 && tags.every((tag) => !NEGATIVE_TAGS.has(tag));
   return { delta: ratingDelta + tagDelta + (goodSessionBonus ? 4 : 0), goodSessionBonus };
 }
 

@@ -1,8 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { ApplicationError } from "../errors";
-import type { ReportRepository, StoredReport, TranscriptStatus } from "../repositories/report.repository";
+import type { ReportClip, ReportRepository, StoredReport, TranscriptStatus } from "../repositories/report.repository";
 import type { ReviewRepository } from "../repositories/review.repository";
 import type { FiledConsequence } from "../utils/misconductRules";
 import type { AccountRepository } from "../types";
+import type { CallSessionService } from "./callSession.service";
 import type { RecordingStorage } from "./recordingStorage";
 import { tagDelta } from "./review.service";
 
@@ -41,6 +43,7 @@ interface ReportServiceOptions {
   transcribe?: (reportId: string) => Promise<string>;
   now?: () => number;
   reviews?: ReviewRepository;
+  calls?: CallSessionService;
 }
 
 export function createReportService(
@@ -203,6 +206,47 @@ export function createReportService(
       await assertSubjectUnchanged(subjectBefore, saved.subject_id);
       return present(saved, await reports.listByReporter(saved.reporter_id));
     },
+    async file(reporterId: string, sessionId: string, body: unknown): Promise<{ id: string }> {
+      if (!UUID.test(sessionId)) throw new ApplicationError("NOT_FOUND", "Call session not found.");
+      const subjectId = parseSubjectId(body);
+      const session = await options.calls?.find(sessionId);
+      if (!session) throw new ApplicationError("NOT_FOUND", "Call session not found.");
+      if (!session.ended_at) throw new ApplicationError("VALIDATION_ERROR", "That call has not ended.");
+      const people = new Set(session.participants.map((row) => row.user_id));
+      if (!people.has(reporterId) || subjectId === reporterId || !people.has(subjectId)) {
+        throw new ApplicationError("NOT_A_MATCH", "That person was not in this call.");
+      }
+      if (await reports.findFiling(sessionId, reporterId, subjectId)) {
+        throw new ApplicationError("CONFLICT", "A report for this person on this call already exists.");
+      }
+      const reviews = options.reviews ? await options.reviews.listBySubjectSession(sessionId, subjectId) : [];
+      const reverseGoodSession = reviews.some((row) => row.good_session_bonus);
+      const consequence = await accounts.recordMisconductReport(subjectId, now(), reverseGoodSession);
+      if (!consequence) throw new ApplicationError("USER_NOT_FOUND", "That person does not exist.");
+      const saved = await reports.open({
+        id: randomUUID(),
+        sessionId,
+        reporterId,
+        subjectId,
+        createdAt: new Date(now()).toISOString(),
+        consequence,
+      });
+      return { id: saved.id };
+    },
+    async retainClip(reportId: string, clip: ReportClip, reporterId: string, sessionId: string): Promise<StoredReport | null> {
+      const report = await reports.find(reportId);
+      if (!report || report.reporter_id !== reporterId || report.session_id !== sessionId) return null;
+      const saved = report.clip ? report : await reports.attachClip(reportId, clip);
+      if (!saved?.clip || !options.transcribe || saved.transcript_status === "ready") return saved;
+      try {
+        const text = (await options.transcribe(reportId))?.trim() ?? "";
+        if (!text) throw new Error("empty");
+        return reports.setTranscript(reportId, "ready", text);
+      } catch {
+        const failed = await reports.setTranscript(reportId, "failed", null);
+        return failed ?? saved;
+      }
+    },
     async dismiss(id: string, body: unknown): Promise<PublicReport> {
       requireId(id);
       const removeIds = parseRemoveTagIds(body);
@@ -250,6 +294,17 @@ export function createReportService(
       throw new Error("Confirming or marking a report abusive must not change the reported person's weight or misconduct count.");
     }
   }
+}
+
+function parseSubjectId(body: unknown): string {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new ApplicationError("VALIDATION_ERROR", "A subject is required.");
+  }
+  const subjectId = (body as { subject_id?: unknown }).subject_id;
+  if (typeof subjectId !== "string" || !UUID.test(subjectId)) {
+    throw new ApplicationError("VALIDATION_ERROR", "A subject is required.");
+  }
+  return subjectId;
 }
 
 function parseRemoveTagIds(body: unknown): string[] {

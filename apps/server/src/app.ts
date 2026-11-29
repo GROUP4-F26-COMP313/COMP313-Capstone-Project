@@ -178,13 +178,15 @@ function createApplication({
   const queue = createQueueController(queueService);
   const callSessionService = createCallSessionService(callSessions, repository);
   const callSession = createCallSessionController(callSessionService);
-  const review = createReviewController(createReviewService(callSessionService, reviews));
-  const report = createReportController(createReportService(reports, repository, {
+  const reportService = createReportService(reports, repository, {
     storage: recording.storage,
     transcribe: transcribeReport,
     now: now ?? recording.now,
     reviews,
-  }));
+    calls: callSessionService,
+  });
+  const review = createReviewController(createReviewService(callSessionService, reviews, reports));
+  const report = createReportController(reportService);
   const requireSession = createRequireSession(sessionService);
     // FR-017 integration dependency.
   // Friendship and chat functionality require a real
@@ -216,7 +218,22 @@ function createApplication({
     ? createChatController(chatService)
     : null;
   const recordingSessions = new Map<string, Promise<string>>();
-  const evidence = createRecordingController(callSessions, recording, matches, recordingSessions);
+  const evidence = createRecordingController(callSessions, {
+    ...recording,
+    authorizeReport: recording.authorizeReport ?? (async (reportId, userId, sessionId) => {
+      const row = await reports.find(reportId);
+      return Boolean(row && row.reporter_id === userId && row.session_id === sessionId);
+    }),
+    onStored: recording.onStored ?? (async (record) => {
+      if (record.purpose !== "report" || !record.report_id) return;
+      await reportService.retainClip(record.report_id, {
+        object_key: record.object_key,
+        duration_seconds: record.duration_seconds,
+        size_bytes: record.size_bytes,
+        expires_at: record.expires_at,
+      }, record.captured_by, record.session_id);
+    }),
+  }, matches, recordingSessions);
 
   app.use(assignRequestId);
   app.use(express.json());
@@ -261,6 +278,7 @@ function createApplication({
   app.get("/sessions", requireSession, callSession.history);
   app.get("/sessions/:id", requireSession, callSession.feedback);
   app.post("/calls/:sessionId/reviews", requireSession, review.submit);
+  app.post("/calls/:sessionId/report", requireSession, report.file);
   app.delete("/match", requireSession, queue.endMatch);
 
   app.get("/matches/:matchId/recording-context", requireSession, evidence.context);

@@ -16,6 +16,7 @@ export interface RecordingOptions {
   // Supplied by the Report feature. This MUST validate a persisted report's
   // reporter, subject and session; a browser-supplied report ID is never proof.
   authorizeReport?: (reportId: string, userId: string, sessionId: string) => Promise<boolean>;
+  onStored?: (record: RecordingRecord) => Promise<void>;
   now?: () => number;
 }
 export async function inspectRecording(body: Buffer): Promise<number> {
@@ -49,7 +50,8 @@ export function createRecordingService(sessions: CallSessionRepository, options:
       if (!options.storage) throw new RecordingError(503, 'RECORDING_STORAGE_UNAVAILABLE', 'Evidence storage is not configured. The local buffer still works.');
       const captured = Date.parse(capturedAt);
       const timestamp = now();
-      if (mediaType !== 'video/webm' || !Number.isFinite(captured) || captured < Date.parse(session.started_at) - 1000 || captured > timestamp + 5000 || captured < timestamp - 10 * 60 * 1000 || (session.ended_at && captured > Date.parse(session.ended_at) + 1000)) {
+      const endedLimit = session.ended_at ? Date.parse(session.ended_at) + 15_000 : Infinity;
+      if (mediaType !== 'video/webm' || !Number.isFinite(captured) || captured < Date.parse(session.started_at) - 1000 || captured > timestamp + 5000 || captured < timestamp - 10 * 60 * 1000 || captured > endedLimit) {
         throw new RecordingError(422, 'INVALID_RECORDING', 'The recording timestamp or format is invalid.');
       }
       const duration = await inspectRecording(body);
@@ -61,7 +63,10 @@ export function createRecordingService(sessions: CallSessionRepository, options:
         uploaded_at: new Date(timestamp).toISOString(), expires_at: new Date(timestamp + RETENTION_MS).toISOString(),
       };
       await options.storage.put(record.object_key, body);
-      try { await options.repository.insert(record); }
+      try {
+        await options.repository.insert(record);
+        await options.onStored?.(record);
+      }
       catch (error) { await options.storage.remove(record.object_key).catch(() => {}); throw error; }
       return { id, duration_seconds: duration, size_bytes: body.length, expires_at: record.expires_at };
     },

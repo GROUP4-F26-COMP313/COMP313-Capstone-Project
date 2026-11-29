@@ -17,12 +17,20 @@ const ended: EndedCall = {
   partner: { display_name: "Ben", native_language: "en", proficient: ["es"], targets: ["fr"] },
 };
 
-function markup(call: EndedCall | null) {
+function markup(call: EndedCall | null, clipPending = false) {
   return renderToStaticMarkup(createElement(FeedbackScreen, {
     call,
     endReason: "You left the call.",
+    clip: clipPending ? null : {
+      blob: new Blob(),
+      duration: 42,
+      capturedAt: "2026-10-23T14:12:34.000Z",
+      startedAt: "2026-10-23T14:11:52.000Z",
+    },
+    clipPending,
     onDismiss() {},
     onQueueAgain() {},
+    onReported() {},
     queuing: false,
     canQueueAgain: true,
     queueError: "",
@@ -32,7 +40,9 @@ function markup(call: EndedCall | null) {
 test("ending a call opens the feedback screen for the other participant", () => {
   const screen = markup(ended);
   assert.match(screen, /How was your time with Ben\?/);
-  assert.match(screen, /Leaving now saves nothing/);
+  assert.match(screen, /Leaving without a report deletes the last minute of this call/);
+  assert.match(screen, /Report this call/);
+  assert.doesNotMatch(screen, /No recording is available/);
   assert.match(screen, /Conversation duration · 12:34/);
   assert.match(screen, /Native language · English/);
   assert.match(screen, /Back to dashboard/);
@@ -56,6 +66,12 @@ test("a half-step rating and a tag can be selected, and a note field is absent",
   assert.doesNotMatch(screen, /<textarea/i);
   assert.doesNotMatch(screen, /name="note"/i);
   assert.doesNotMatch(screen, /type="text"/i);
+});
+
+test("the report control waits until the last minute is ready", () => {
+  const waiting = markup(ended, true);
+  assert.match(waiting, /Preparing the last minute/);
+  assert.match(waiting, /disabled/);
 });
 
 test("opening the feedback screen with no ended call does not", () => {
