@@ -10,6 +10,7 @@ export interface ReviewRecord {
   subject_id: string;
   rating: number;
   tags: string[];
+  reason: string | null;
   good_session_bonus: boolean;
 }
 
@@ -19,6 +20,7 @@ export interface NewReview {
   subjectId: string;
   rating: number;
   tags: string[];
+  reason?: string | null;
   delta: number;
   goodSessionBonus: boolean;
 }
@@ -50,6 +52,7 @@ export function createMemoryReviewRepository(accounts: AccountRepository): Revie
         subject_id: input.subjectId,
         rating: input.rating,
         tags: [...input.tags],
+        reason: input.reason ?? null,
         good_session_bonus: input.goodSessionBonus,
       };
       reviews.set(id, review);
@@ -58,22 +61,22 @@ export function createMemoryReviewRepository(accounts: AccountRepository): Revie
         reviews.delete(id);
         throw new ApplicationError("USER_NOT_FOUND", "That person does not exist.");
       }
-      return { ...review, tags: [...review.tags] };
+      return { ...review, tags: [...review.tags], reason: review.reason };
     },
     async find(sessionId, reviewerId, subjectId) {
       const review = reviews.get(key(sessionId, reviewerId, subjectId));
-      return review ? { ...review, tags: [...review.tags] } : null;
+      return review ? { ...review, tags: [...review.tags], reason: review.reason } : null;
     },
     async listBySubjectSession(sessionId, subjectId) {
       return [...reviews.values()]
         .filter((row) => row.session_id === sessionId && row.subject_id === subjectId)
-        .map((row) => ({ ...row, tags: [...row.tags] }));
+        .map((row) => ({ ...row, tags: [...row.tags], reason: row.reason }));
     },
     async removeTag(reviewId, tag) {
       const review = [...reviews.values()].find((row) => row.id === reviewId);
       if (!review || !review.tags.includes(tag)) return null;
       review.tags = review.tags.filter((item) => item !== tag);
-      return { ...review, tags: [...review.tags] };
+      return { ...review, tags: [...review.tags], reason: review.reason };
     },
   };
 }
@@ -96,9 +99,9 @@ export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
         const misconduct = Number(locked.rows[0].consecutive_misconduct_reports);
         await client.query(
           `INSERT INTO reviews (
-             id, session_id, reviewer_id, subject_id, rating, tags, good_session_bonus
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [id, input.sessionId, input.reviewerId, input.subjectId, input.rating, input.tags, input.goodSessionBonus],
+             id, session_id, reviewer_id, subject_id, rating, tags, reason, good_session_bonus
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [id, input.sessionId, input.reviewerId, input.subjectId, input.rating, input.tags, input.reason ?? null, input.goodSessionBonus],
         );
         const updated = await client.query<{ weight: number; consecutive_misconduct_reports: number }>(
           `UPDATE profiles
@@ -118,6 +121,7 @@ export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
           subject_id: input.subjectId,
           rating: input.rating,
           tags: [...input.tags],
+          reason: input.reason ?? null,
           good_session_bonus: input.goodSessionBonus,
         };
       } catch (error) {
@@ -138,9 +142,10 @@ export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
         subject_id: string;
         rating: string;
         tags: string[];
+        reason: string | null;
         good_session_bonus: boolean;
       }>(
-        `SELECT id, session_id, reviewer_id, subject_id, rating, tags, good_session_bonus
+        `SELECT id, session_id, reviewer_id, subject_id, rating, tags, reason, good_session_bonus
          FROM reviews
          WHERE session_id = $1 AND reviewer_id = $2 AND subject_id = $3`,
         [sessionId, reviewerId, subjectId],
@@ -154,6 +159,7 @@ export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
         subject_id: row.subject_id,
         rating: Number(row.rating),
         tags: row.tags,
+        reason: row.reason,
         good_session_bonus: row.good_session_bonus,
       };
     },
@@ -165,9 +171,10 @@ export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
         subject_id: string;
         rating: string;
         tags: string[];
+        reason: string | null;
         good_session_bonus: boolean;
       }>(
-        `SELECT id, session_id, reviewer_id, subject_id, rating, tags, good_session_bonus
+        `SELECT id, session_id, reviewer_id, subject_id, rating, tags, reason, good_session_bonus
          FROM reviews
          WHERE session_id = $1 AND subject_id = $2`,
         [sessionId, subjectId],
@@ -179,6 +186,7 @@ export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
         subject_id: row.subject_id,
         rating: Number(row.rating),
         tags: row.tags,
+        reason: row.reason,
         good_session_bonus: row.good_session_bonus,
       }));
     },
@@ -190,12 +198,13 @@ export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
         subject_id: string;
         rating: string;
         tags: string[];
+        reason: string | null;
         good_session_bonus: boolean;
       }>(
         `UPDATE reviews
          SET tags = array_remove(tags, $2)
          WHERE id = $1 AND $2 = ANY(tags)
-         RETURNING id, session_id, reviewer_id, subject_id, rating, tags, good_session_bonus`,
+         RETURNING id, session_id, reviewer_id, subject_id, rating, tags, reason, good_session_bonus`,
         [reviewId, tag],
       );
       const row = result.rows[0];
@@ -207,6 +216,7 @@ export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
         subject_id: row.subject_id,
         rating: Number(row.rating),
         tags: row.tags,
+        reason: row.reason,
         good_session_bonus: row.good_session_bonus,
       };
     },

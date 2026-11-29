@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
+import { blockConfirmation } from "@/lib/blockConfirmation";
 import { feedbackForEndedCall, type EndedCall } from "@/lib/feedbackScreen";
 import { usePeerCall, type ShareSource } from "@/lib/usePeerCall";
 import DashboardIcon from "./DashboardIcon";
@@ -222,7 +223,7 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
     <div className="call-shell">
       <audio ref={audio} autoPlay aria-label="Partner audio" />
       {reportToast && <div className="call-toast" role="status" aria-live="polite">{reportToast.message}</div>}
-      <header className="call-header"><span className="call-brand">hola<span>there.</span></span><span className="call-private"><DashboardIcon name="shield" size={14} /> Direct peer-to-peer</span><time aria-label="Call duration">{time}</time>{process.env.NODE_ENV !== "production" && call.phase !== "ended" && <button type="button" className="call-report" aria-label="Report" title={recording.message || "Report this user"} disabled={!recording.ready || call.phase !== "connected"} onClick={openReport}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 22V3m0 0h13l-3 5 3 5H5" /></svg><span>Report</span></button>}</header>
+      <header className="call-header"><span className="call-brand">hola<span>there.</span></span><span className="call-private"><DashboardIcon name="shield" size={14} /> Direct peer-to-peer</span><time aria-label="Call duration">{time}</time>{call.phase !== "ended" && <button type="button" className="call-report" aria-label="Report" title={recording.message || "Report this user"} disabled={!recording.ready || call.phase !== "connected" || !match.partner.user_id} onClick={openReport}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M5 22V3m0 0h13l-3 5 3 5H5" /></svg><span>Report</span></button>}</header>
       {call.phase === "ended" ? feedbackForEndedCall(feedback) ? <FeedbackScreen call={feedback} endReason={call.endReason} clip={heldClip ?? null} clipPending={heldClip === undefined} onDismiss={() => { recording.discardHeld(); setHeldClip(null); onDismiss(); }} onQueueAgain={() => { recording.discardHeld(); setHeldClip(null); onQueueAgain(); }} onReported={() => { recording.discardHeld(); setHeldClip(null); }} queuing={queuing} canQueueAgain={canQueueAgain} queueError={queueError} /> : <main className="call-ended">
         <div className="call-ended-icon"><CallIcon kind="hangup" /></div>
         <span className="call-eyebrow">UNTIL YOUR NEXT HELLO</span>
@@ -293,9 +294,9 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
         {sharePickerOpen && <SharePicker onClose={() => setSharePickerOpen(false)} onSelect={source => { setSharePickerOpen(false); call.shareScreen(source); }} />}
         {audioSettingsOpen && <AudioSettings devices={call.audioDevices} microphoneId={call.microphoneId} speakerId={speakerId} microphoneBusy={call.audioBusy} speakerBusy={speakerBusy} outputSupported={outputSupported} canRequestOutput={outputSupported && canRequestOutput} notice={speakerNotice || call.audioNotice} onMicrophone={call.selectMicrophone} onSpeaker={deviceId => { void selectSpeaker(deviceId); }} onClose={() => setAudioSettingsOpen(false)} />}
         {recording.message && <p className="recording-warning" role="status">{recording.message}</p>}
-        {evidenceCapture && <RecordingEvidence matchId={match.id} subjectId={match.partner.user_id} capture={evidenceCapture} onClose={closeReport} onSubmitted={(leave) => {
+        {evidenceCapture && match.partner.user_id && <RecordingEvidence matchId={match.id} subjectId={match.partner.user_id} subjectName={partner} capture={evidenceCapture} onClose={closeReport} onSubmitted={(blocked, leave) => {
           if (leave) { setEvidenceCapture(null); call.hangup(); return; }
-          setReportToast({ message: "Report evidence saved.", id: Date.now() });
+          setReportToast({ message: blocked ? `${blockConfirmation(partner)} Report evidence saved.` : "Report evidence saved.", id: Date.now() });
           closeReport();
         }} />}
         <PartnerCard username={match.partner.username} open={profileOpen} onClose={() => setProfileOpen(false)} />

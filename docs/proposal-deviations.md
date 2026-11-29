@@ -120,3 +120,19 @@ Each entry records the date, what the proposal said, what the build does instead
 **Build instead.** Filing already applied the weight change and the misconduct count. Dismiss closes the report and reverses those changes, so the reported person's weight and misconduct count match the pre-report values when nothing else has changed them since. Tag removals chosen with that dismiss still reverse those tag deltas. The video stays available to admins.
 
 **Decided by.** Recorded 2026-11-26 while implementing story 16.3.
+
+## 2026-11-28 — The person who blocks is told
+
+**Spec.** Blocks are not labeled as blocks on the client. A blocked person cannot tell a block from someone who is offline, and an error does not use the word block.
+
+**Build instead.** The report screen offers a block. That block is stored in its own table, not on the misconduct report. After it is saved, the person who blocked sees that the other person is blocked and that they will not be matched again. The other person is not told. A refused block request does not use the word block. Either direction still keeps the pair out of a later queue match.
+
+**Decided by.** Recorded 2026-11-28 while implementing story 17.7.
+
+## 2026-11-28 — A rating under 3 stores a written reason
+
+**Plan.** A review has tags and a rating, and no note. The misconduct report also has no written reason.
+
+**Build instead.** On the post-call feedback screen, a rating under 3 shows a reason box. Empty or whitespace-only text is rejected. Choosing No-show or Inappropriate behavior writes that label into the box, and the person can edit it. The reason is stored on the review. If the text is exactly one of those two labels, that existing tag is selected as well, so its current weight deduction applies. A rating of 3 or higher does not ask for or store a reason. Review tags and the misconduct report stay separate.
+
+**Decided by.** Recorded 2026-11-28 while implementing story 17.4.
