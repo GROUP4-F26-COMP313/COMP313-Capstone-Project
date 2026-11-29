@@ -4,7 +4,7 @@ import type { Pool, PoolClient, QueryResultRow } from "pg";
 // Call session metadata for FR-009, stored in sql/005_call_sessions.sql.
 // No field holds audio, video, or transcript text.
 
-export type CallKind = "queue" | "friend" | "group";
+export type CallKind = "queue" | "friend" | "group" | "rerequest";
 export type CallPath = "direct" | "relay";
 
 export interface CallParticipantRecord {

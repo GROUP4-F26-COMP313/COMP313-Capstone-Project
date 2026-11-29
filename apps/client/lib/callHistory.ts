@@ -10,7 +10,7 @@ export interface CallPartner {
 
 export interface CallHistoryEntry {
   id: string;
-  kind: "queue" | "friend" | "group";
+  kind: "queue" | "friend" | "group" | "rerequest";
   started_at: string;
   ended_at: string;
   duration_seconds: number;

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { ApplicationError } from "../errors";
-import type { MatchRepository } from "../repositories/match.repository";
+import type { CallKind } from "../repositories/callSession.repository";
+import type { MatchParticipant, MatchRecord, MatchRepository } from "../repositories/match.repository";
 import type { QueueEntry, QueueRepository } from "../repositories/queue.repository";
 import type { PartnerProfile } from "../repositories/queue.repository";
 import type { AccountRecord } from "../types";
@@ -18,6 +19,24 @@ export type QueueState =
   | { status: "idle"; entry: null }
   | { status: "waiting"; entry: QueueEntry }
   | { status: "matched"; entry: null; match: MatchDetails };
+
+// The public profile a partner sees, built the same way for queue and invite calls.
+export function partnerProfile(account: AccountRecord): PartnerProfile {
+  return {
+    user_id: account.user.id,
+    display_name: account.user.display_name,
+    username: account.user.username ?? "",
+    native_language: account.profile.native_language ?? "",
+    proficient: account.profile.proficient.map(
+      ({ language, claimed_cefr, verified }) => ({
+        language,
+        claimed_cefr,
+        verified,
+      }),
+    ),
+    targets: [...account.profile.targets],
+  };
+}
 
 export function createQueueService(
   repository: QueueRepository,
@@ -57,6 +76,10 @@ export function createQueueService(
         connection_id: entry.connection_id,
       },
     };
+  }
+
+  function isBusy(userId: string): boolean {
+    return Boolean(repository.get(userId) || matches.get(userId));
   }
 
   function notify(userId: string) {
@@ -124,20 +147,7 @@ export function createQueueService(
         target_languages: [...targetLanguages],
         joined_at: new Date().toISOString(),
         connection_id: connectionId,
-        profile: {
-          user_id: account.user.id,
-          display_name: account.user.display_name,
-          username: account.user.username,
-          native_language: account.profile.native_language,
-          proficient: account.profile.proficient.map(
-            ({ language, claimed_cefr, verified }) => ({
-              language,
-              claimed_cefr,
-              verified,
-            }),
-          ),
-          targets: [...account.profile.targets],
-        },
+        profile: partnerProfile(account),
       });
       if (!added) throw new ApplicationError("BUSY", "You are already in the queue.");
       const createdMatches = matchmaking.match();
@@ -173,6 +183,35 @@ export function createQueueService(
     // ordinary leave by userId. Used when a block is saved mid-call.
     endMatchBetween(userId: string, partnerId: string, reason = "left") {
       if (matches.hasActiveMatch(userId, partnerId)) endMatch(userId, reason);
+    },
+    // True when this tab is a live socket of this user.
+    ownsConnection(userId: string, connectionId: unknown): boolean {
+      return typeof connectionId === "string" &&
+        !disconnected.has(connectionId) &&
+        connections.get(connectionId)?.userId === userId;
+    },
+    // True when the user has at least one live socket.
+    isOnline(userId: string): boolean {
+      for (const [connectionId, connection] of connections) {
+        if (connection.userId === userId && !disconnected.has(connectionId)) return true;
+      }
+      return false;
+    },
+    // Waiting in the queue or already in a call.
+    isBusy,
+    // Starts a one-to-one call without the queue (FR-016). Both people must be
+    // free. Emits the same events as a queue match, so history and the call
+    // screen work unchanged.
+    startDirect(first: MatchParticipant, second: MatchParticipant, kind: CallKind): MatchRecord | null {
+      if (isBusy(first.user_id) || isBusy(second.user_id)) return null;
+      const match = matches.add(first, second, kind);
+      events.emit("matched", match);
+      for (const participant of match.participants) {
+        notify(participant.user_id);
+        const state = getState(participant.user_id);
+        if (state.status === "matched") events.emit("match", participant.connection_id, state.match);
+      }
+      return match;
     },
     logout(token: string) {
       events.emit("logout", token);

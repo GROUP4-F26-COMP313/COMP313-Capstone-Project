@@ -15,6 +15,8 @@ import { createCertificateController } from "./controllers/certificate.controlle
 import { createGuidelinesController } from "./controllers/guidelines.controller";
 import { createProfileController } from "./controllers/profile.controller";
 import { createQueueController } from "./controllers/queue.controller";
+import { createInviteController } from "./controllers/invite.controller";
+import { createInviteService } from "./services/invite.service";
 import { createBlockController } from "./controllers/block.controller";
 import { createReportController } from "./controllers/report.controller";
 import { createReviewController } from "./controllers/review.controller";
@@ -107,6 +109,7 @@ export function createServer(options: CreateAppOptions) {
     app,
     sessionService,
     queueService,
+    inviteService,
     matches,
     callSessionService,
     recordingSessions,
@@ -134,6 +137,7 @@ export function createServer(options: CreateAppOptions) {
     sessionService,
     queueService,
     calls,
+    inviteService,
   );
 
   // Chat remains disabled without its required dependencies.
@@ -202,6 +206,9 @@ function createApplication({
   const certificate = createCertificateController(createCertificateService(repository));
   const guidelines = createGuidelinesController(createGuidelinesService(repository));
   const queue = createQueueController(queueService);
+  // FR-016 re-request invites. Blocks in either direction look like no response.
+  const inviteService = createInviteService(callSessions, repository, queueService, blockDirectory.isBlocked);
+  const invite = createInviteController(inviteService);
   const callSessionService = createCallSessionService(callSessions, repository);
   const callSession = createCallSessionController(callSessionService);
   const reportService = createReportService(reports, repository, {
@@ -318,6 +325,9 @@ function createApplication({
   app.post("/calls/:sessionId/report", requireSession, report.file);
   app.get("/blocks", requireSession, block.list);
   app.post("/blocks", requireSession, block.block);
+  app.post("/invites", requireSession, invite.send);
+  app.post("/invites/:id/accept", requireSession, invite.accept);
+  app.post("/invites/:id/decline", requireSession, invite.decline);
   app.delete("/blocks/:userId", requireSession, block.unblock);
   app.get("/report-notices", requireSession, report.listNotices);
   app.post("/report-notices/:id/read", requireSession, report.acknowledgeNotice);
@@ -453,6 +463,7 @@ function createApplication({
     app,
     sessionService,
     queueService,
+    inviteService,
     matches,
     callSessionService,
     recordingSessions,

@@ -35,7 +35,8 @@ export type ApplicationErrorCode =
   | "RECORDING_EXPIRED"
   | "RECORDING_STORAGE_UNAVAILABLE"
   | "TRANSCRIPT_FAILED"
-  | "GUIDELINES_REQUIRED";
+  | "GUIDELINES_REQUIRED"
+  | "COOLDOWN";
 
 export class ApplicationError extends Error {
   constructor(readonly code: ApplicationErrorCode, message: string) {

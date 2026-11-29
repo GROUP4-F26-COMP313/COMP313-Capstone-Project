@@ -28,6 +28,8 @@ export interface PartnerCardProps {
   // In a live call, blocking also leaves it.
   blockEndsCall?: boolean;
   onBlocked?: () => void;
+  // When set, the card offers to call this person again (FR-016).
+  onCallAgain?: () => void;
 }
 
 function languageLabel(tag: string): string {
@@ -35,7 +37,7 @@ function languageLabel(tag: string): string {
   return known ? known.label : tag;
 }
 
-export default function PartnerCard({ username, open, onClose, blockTarget, blockEndsCall, onBlocked }: PartnerCardProps) {
+export default function PartnerCard({ username, open, onClose, blockTarget, blockEndsCall, onBlocked, onCallAgain }: PartnerCardProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [profile, setProfile] = useState<PartnerProfile | null>(null);
@@ -144,6 +146,20 @@ export default function PartnerCard({ username, open, onClose, blockTarget, bloc
         </div>
       ) : null}
       <div className="mt-6 flex flex-wrap items-center gap-3">
+        {onCallAgain ? (
+          <button
+            type="button"
+            className="rounded-full px-4 py-2 font-semibold"
+            // Dashboard button styles outrank Tailwind's colours, so set them here.
+            style={{ background: "#486e42", color: "#fff" }}
+            onClick={() => {
+              onCallAgain();
+              dialogRef.current?.close();
+            }}
+          >
+            Call again
+          </button>
+        ) : null}
         {blockTarget ? (
           <BlockButton
             target={blockTarget}
