@@ -1,6 +1,7 @@
 import { ApplicationError } from "../errors";
 import type { BlockDirectory, BlockRepository } from "../repositories/block.repository";
 import type { CallSessionRepository } from "../repositories/callSession.repository";
+import type { ChatRepository } from "../repositories/chat.repository";
 import type { FriendshipRepository } from "../repositories/friendship.repository";
 import type { AccountRepository } from "../types";
 
@@ -8,6 +9,33 @@ export interface BlockedUser {
   user_id: string;
   display_name: string;
   blocked_at: string;
+}
+
+// A group chat both people are in, offered to the blocker to leave (18.10).
+// Only the blocker's own groups are listed, so nothing new is revealed.
+export interface SharedGroup {
+  id: string;
+  name: string;
+}
+
+// Finds the group chats two people share, by walking the first person's
+// conversations. Used without chat enabled, there are none.
+export function createSharedGroupsLookup(
+  chats: Pick<ChatRepository, "listConversations" | "listMembers"> | undefined,
+) {
+  return async (userId: string, otherId: string): Promise<SharedGroup[]> => {
+    if (!chats) return [];
+    const other = otherId.toLowerCase();
+    const groups = (await chats.listConversations(userId)).filter((chat) => chat.type === "group");
+    const shared: SharedGroup[] = [];
+    for (const group of groups) {
+      const members = await chats.listMembers(group.id);
+      if (members.some((member) => member.user_id.toLowerCase() === other)) {
+        shared.push({ id: group.id, name: group.name?.trim() || "Group chat" });
+      }
+    }
+    return shared;
+  };
 }
 
 const UUID =
@@ -21,6 +49,9 @@ export function createBlockService(
   friendships: Pick<FriendshipRepository, "removeBetween">,
   // Ends a live call between the pair. The other person sees a normal leave.
   endLiveCall: (blockerId: string, blockedId: string) => void = () => {},
+  // Group chats the pair share, for the leave-group prompt (18.10).
+  sharedGroups: (blockerId: string, blockedId: string) => Promise<SharedGroup[]> =
+    async () => [],
 ) {
   // The one other person in a connected call the caller took part in.
   async function partnerInCall(callerId: string, sessionId: string): Promise<string> {
@@ -57,7 +88,7 @@ export function createBlockService(
     async block(
       callerId: string,
       body: unknown,
-    ): Promise<{ user_id: string } | { session_id: string }> {
+    ): Promise<({ user_id: string } | { session_id: string }) & { shared_groups: SharedGroup[] }> {
       const blockerId = callerId.toLowerCase();
       const target = parseTarget(body);
       const blockedId = "user_id" in target
@@ -76,9 +107,12 @@ export function createBlockService(
       await friendships.removeBetween(saved.blocker_id, saved.blocked_id);
       // Blocking mid-call leaves the call, even if the blocker's tab never hangs up.
       endLiveCall(saved.blocker_id, saved.blocked_id);
+      // The blocker is then asked whether to leave these (18.10). A failed
+      // lookup must not undo or fail the block, so it just offers none.
+      const shared_groups = await sharedGroups(saved.blocker_id, saved.blocked_id).catch(() => []);
       return "user_id" in target
-        ? { user_id: saved.blocked_id }
-        : { session_id: target.session_id };
+        ? { user_id: saved.blocked_id, shared_groups }
+        : { session_id: target.session_id, shared_groups };
     },
 
     // Removes the caller's own block only. Someone else's block reads as missing.

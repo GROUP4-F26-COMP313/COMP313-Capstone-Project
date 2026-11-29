@@ -13,7 +13,8 @@ import { createMemoryReportRepository } from "../src/repositories/report.reposit
 import { createMatchmakingService } from "../src/services/matchmaking.service";
 import { randomUUID } from "node:crypto";
 import type { MatchParticipant } from "../src/repositories/match.repository";
-import { createBlockService } from "../src/services/block.service";
+import { createBlockService, createSharedGroupsLookup } from "../src/services/block.service";
+import type { ChatRepository, ConversationRecord } from "../src/repositories/chat.repository";
 import { createCallService } from "../src/services/call.service";
 import { createQueueService } from "../src/services/queue.service";
 import { COOKIE_NAME, signSession } from "../src/utils/sessionCookie";
@@ -125,7 +126,7 @@ test("a block is stored apart from a report, and a second block in the same dire
 
   const first = await block(ada.cookie, ben.id);
   assert.equal(first.status, 201);
-  assert.deepEqual(await first.json(), { user_id: ben.id });
+  assert.deepEqual(await first.json(), { user_id: ben.id, shared_groups: [] });
 
   const again = await block(ada.cookie, ben.id);
   assert.equal(again.status, 201);
@@ -332,7 +333,7 @@ test("call history can block by call, without the reply naming the person", asyn
   const saved = await blockWith(ada.cookie, { session_id: call.id });
   assert.equal(saved.status, 201);
   const text = await saved.text();
-  assert.deepEqual(JSON.parse(text), { session_id: call.id });
+  assert.deepEqual(JSON.parse(text), { session_id: call.id, shared_groups: [] });
   assert.ok(!text.includes(ben.id));
   assert.equal(await blocks.exists(ada.id, ben.id), true);
   assert.equal(directory.isBlocked(ada.id, ben.id), true);
@@ -437,4 +438,68 @@ test("a block outside a live call leaves everyone else's calls alone", async (t)
 
   assert.equal(f.sent.filter((event) => event.name === "call.ended").length, 0);
   assert.ok(f.matches.hasActiveMatch(cora, dan));
+});
+
+// 18.10: the block reply lists the group chats the blocker shares with that
+// person, so the client can ask whether to leave them.
+test("a block lists the group chats the pair share, and only those", async () => {
+  const ada = randomUUID();
+  const ben = randomUUID();
+  const cora = randomUUID();
+  const group = (id: string, name: string | null, type: "group" | "direct" = "group") =>
+    ({ id, type, name }) as ConversationRecord;
+  const book = group(randomUUID(), "Book club");
+  const unnamed = group(randomUUID(), null);
+  const adaAndCora = group(randomUUID(), "Ada and Cora");
+  const direct = group(randomUUID(), null, "direct");
+  const members: Record<string, string[]> = {
+    [book.id]: [ada, ben, cora],
+    [unnamed.id]: [ada, ben.toUpperCase()],
+    [adaAndCora.id]: [ada, cora],
+    [direct.id]: [ada, ben],
+  };
+  const chats: Pick<ChatRepository, "listConversations" | "listMembers"> = {
+    async listConversations(userId) {
+      return userId === ada ? [book, unnamed, adaAndCora, direct] : [];
+    },
+    async listMembers(id) {
+      return (members[id] ?? []).map((user_id) => ({ user_id }) as never);
+    },
+  };
+  const shared = createSharedGroupsLookup(chats);
+
+  // Groups only (not the direct chat), matched without regard to case, and
+  // an unnamed group gets a plain label.
+  assert.deepEqual(await shared(ada, ben), [
+    { id: book.id, name: "Book club" },
+    { id: unnamed.id, name: "Group chat" },
+  ]);
+  assert.deepEqual(await shared(ada, randomUUID()), []);
+  // Without chat enabled there is nothing to offer.
+  assert.deepEqual(await createSharedGroupsLookup(undefined)(ada, ben), []);
+
+  // The block itself carries the list, and a failed lookup still blocks.
+  const calls = createMemoryCallSessionRepository();
+  const session = await calls.create({
+    kind: "queue",
+    participants: [{ userId: ada, queuedAt: null }, { userId: ben, queuedAt: null }],
+  });
+  await calls.markConnected(session.id, "direct");
+  const accounts = createMemoryRepository();
+  const blocks = createMemoryBlockRepository();
+  const friendships = createMemoryFriendshipRepository();
+  const service = createBlockService(blocks, calls, createBlockDirectory(), accounts, friendships, () => {}, shared);
+  assert.deepEqual(await service.block(ada, { session_id: session.id }), {
+    session_id: session.id,
+    shared_groups: [
+      { id: book.id, name: "Book club" },
+      { id: unnamed.id, name: "Group chat" },
+    ],
+  });
+
+  const failing = createBlockService(blocks, calls, createBlockDirectory(), accounts, friendships, () => {}, async () => {
+    throw new Error("chat is down");
+  });
+  assert.deepEqual(await failing.block(ben, { user_id: ada }), { user_id: ada, shared_groups: [] });
+  assert.equal(await blocks.exists(ben, ada), true);
 });

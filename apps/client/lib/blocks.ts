@@ -1,3 +1,5 @@
+import { offerLeaveGroups } from "@/lib/leaveGroupsOffer";
+
 export interface BlockedUser {
   user_id: string;
   display_name: string;
@@ -60,9 +62,13 @@ export function unblockUser(userId: string) {
 // Call history has no partner ids, so it blocks by the call instead.
 export type BlockTarget = { user_id: string } | { session_id: string };
 
-export function blockUser(target: BlockTarget) {
-  return request<unknown>("/blocks", {
+// A successful block also offers to leave any group chats shared with that
+// person (18.10).
+export async function blockUser(target: BlockTarget) {
+  const reply = await request<unknown>("/blocks", {
     method: "POST",
     body: JSON.stringify(target),
   });
+  offerLeaveGroups(reply);
+  return reply;
 }

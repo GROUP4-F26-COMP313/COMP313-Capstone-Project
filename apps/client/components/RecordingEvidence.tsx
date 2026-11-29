@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import type { RecordingClip } from '@/lib/recording/recorder';
+import { offerLeaveGroups } from '@/lib/leaveGroupsOffer';
 
 // The report is what matters; the clip is supporting evidence. Once the report
 // is sent the panel asks what to do next (17.7, 17.8, 18.2), even if the clip
@@ -92,6 +93,7 @@ export default function RecordingEvidence({ matchId, subjectId, subjectName, cap
       });
       const body = await response.json().catch(() => null) as { message?: string } | null;
       if (!response.ok) throw new Error(body?.message || 'This person could not be blocked.');
+      offerLeaveGroups(body);
       onSubmitted(true, true, clipSaved);
     } catch (error) {
       setError(error instanceof Error ? error.message : 'This person could not be blocked.');

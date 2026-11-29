@@ -34,7 +34,7 @@ import { createGuidelinesService } from "./services/guidelines.service";
 import { createProfileService } from "./services/profile.service";
 import { createSessionService } from "./services/session.service";
 import { createQueueService } from "./services/queue.service";
-import { createBlockService } from "./services/block.service";
+import { createBlockService, createSharedGroupsLookup } from "./services/block.service";
 import { createReportService } from "./services/report.service";
 import { createReviewService } from "./services/review.service";
 import { createQueueRepository } from "./repositories/queue.repository";
@@ -200,6 +200,7 @@ function createApplication({
     repository,
     friendships,
     (blockerId, blockedId) => queueService.endMatchBetween(blockerId, blockedId),
+    createSharedGroupsLookup(chats),
   ));
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);
