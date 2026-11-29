@@ -91,9 +91,14 @@
 .call-rating-option input, .call-tag-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .call-rating-option:has(input:checked), .call-tag-option:has(input:checked) { border-color: #d1e0b9; background: #c2d3a6; color: #2e3c29; }
 .call-rating-option:has(input:focus-visible), .call-tag-option:has(input:focus-visible) { outline: 3px solid #c2dd97; outline-offset: 3px; }
+.call-reason { display: grid; gap: 8px; }
+.call-reason span { color: #a4b78d; font-size: 10px; letter-spacing: 1.6px; text-transform: uppercase; }
+.call-reason textarea { width: 100%; min-height: 88px; resize: vertical; font: inherit; color: #dce5d1; background: #333e31; border: 1px solid #59694c; border-radius: 11px; padding: 10px 12px; }
+.call-reason p { margin: 0; color: #99ab88; font-size: 12px; letter-spacing: 0; text-transform: none; }
 .call-feedback-form .call-return { justify-content: center; margin: 4px auto 0; }
 .call-feedback-form fieldset:disabled { opacity: .7; }
 .call-feedback-form .call-requeue-error { text-align: center; }
+.call-block-confirm { margin: 12px 0 0; color: #dce5d1; font-size: 14px; }
 .share-picker { box-sizing: border-box; width: min(560px, calc(100vw - 40px)); max-height: calc(100dvh - 48px); margin: auto; padding: 28px; overflow: auto; border: 1px solid #d2dac3; border-radius: 25px; background: #f6f5e9; color: #34412e; font-family: var(--font-geist-sans), "Segoe UI", sans-serif; box-shadow: 0 30px 110px #10201460; animation: share-picker-arrive .35s ease both; }
 .share-picker::backdrop { background: #101b12aa; backdrop-filter: blur(7px); }
 .share-picker-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; }

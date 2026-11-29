@@ -40,6 +40,9 @@ async function migrate(): Promise<void> {
     await applyFile(pool, "014_conversations.sql");
     await applyFile(pool, "013_report_decisions.sql");
     await applyFile(pool, "015_report_prior_state.sql");
+    await applyFile(pool, "016_report_outcome_notices.sql");
+    await applyFile(pool, "017_review_reason.sql");
+    await applyFile(pool, "018_blocks.sql");
   } finally {
     await pool.end();
   }

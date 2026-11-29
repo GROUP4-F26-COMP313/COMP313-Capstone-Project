@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import DashboardIcon from "./DashboardIcon";
-import { EMPTY_FEEDBACK, FEEDBACK_TAGS, RATING_STEPS, TAG_LABELS, selectRating, toggleTag } from "../lib/feedbackDraft";
+import { blockConfirmation } from "../lib/blockConfirmation";
+import { EMPTY_FEEDBACK, FEEDBACK_TAGS, RATING_STEPS, TAG_LABELS, normalizeReason, reasonRequired, selectRating, tagsForSubmit, toggleFeedbackTag, validateReason, type FeedbackDraft } from "../lib/feedbackDraft";
 import { feedbackForEndedCall, type EndedCall } from "../lib/feedbackScreen";
 import type { RecordingClip } from "../lib/recording/recorder";
 import { LANGUAGES } from "../lib/languages";
@@ -17,7 +18,7 @@ function clock(seconds: number) {
   return `${Math.floor(safe / 60).toString().padStart(2, "0")}:${(safe % 60).toString().padStart(2, "0")}`;
 }
 
-export default function FeedbackScreen({ call, endReason, clip, clipPending, onDismiss, onQueueAgain, onReported, queuing, canQueueAgain, queueError }: {
+export default function FeedbackScreen({ call, endReason, clip, clipPending, onDismiss, onQueueAgain, onReported, queuing, canQueueAgain, queueError, initialDraft }: {
   call: EndedCall | null;
   endReason: string;
   clip: RecordingClip | null;
@@ -28,8 +29,9 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
   queuing: boolean;
   canQueueAgain: boolean;
   queueError: string;
+  initialDraft?: FeedbackDraft;
 }) {
-  const [draft, setDraft] = useState(EMPTY_FEEDBACK);
+  const [draft, setDraft] = useState(initialDraft ?? EMPTY_FEEDBACK);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -37,6 +39,9 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
   const [reported, setReported] = useState(false);
   const [reportId, setReportId] = useState<string | null>(null);
   const [reportError, setReportError] = useState("");
+  const [blockUser, setBlockUser] = useState(false);
+  const [blocked, setBlocked] = useState(false);
+  const [blockError, setBlockError] = useState("");
   const ended = feedbackForEndedCall(call) ? call : null;
   if (!ended) return null;
   const partner = ended.partner;
@@ -47,6 +52,11 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (draft.rating === null || !subjectId || submitting || submitted) return;
+    const reasonError = validateReason(draft.rating, draft.reason);
+    if (reasonError) {
+      setSubmitError(reasonError);
+      return;
+    }
     setSubmitting(true);
     setSubmitError("");
     try {
@@ -54,7 +64,12 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject_id: subjectId, rating: draft.rating, tags: draft.tags }),
+        body: JSON.stringify({
+          subject_id: subjectId,
+          rating: draft.rating,
+          tags: tagsForSubmit(draft),
+          ...(reasonRequired(draft.rating) ? { reason: normalizeReason(draft.reason) } : {}),
+        }),
       });
       if (response.status === 409) {
         setSubmitted(true);
@@ -74,12 +89,30 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
     }
   }
 
+  async function storeBlock() {
+    if (!blockUser || blocked || !subjectId) return;
+    const response = await fetch("/api/blocks", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: subjectId }),
+    });
+    if (!response.ok) {
+      setBlockError("This person could not be blocked.");
+      return;
+    }
+    setBlockError("");
+    setBlocked(true);
+  }
+
   async function reportCall() {
     if (!clip || !subjectId || reporting || reported) return;
     setReporting(true);
     setReportError("");
+    setBlockError("");
     try {
       let id = reportId;
+      let filed = Boolean(id);
       if (!id) {
         const response = await fetch(`/api/calls/${encodeURIComponent(sessionId)}/report`, {
           method: "POST",
@@ -87,19 +120,21 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ subject_id: subjectId }),
         });
-        const filed = await response.json().catch(() => null) as { id?: string; message?: string } | null;
-        if (!response.ok || !filed?.id) {
-          setReportError(response.status === 409
-            ? "You already reported this conversation."
-            : filed?.message || "The report could not be filed.");
-          if (response.status === 409) {
-            setReported(true);
-            onReported();
-          }
+        const body = await response.json().catch(() => null) as { id?: string; message?: string } | null;
+        if (response.status === 409) {
+          setReported(true);
+          onReported();
+          setReportError("You already reported this conversation.");
+          await storeBlock();
           return;
         }
-        id = filed.id;
+        if (!response.ok || !body?.id) {
+          setReportError(body?.message || "The report could not be filed.");
+          return;
+        }
+        id = body.id;
         setReportId(id);
+        filed = true;
       }
       const upload = await fetch(`/api/calls/${encodeURIComponent(sessionId)}/recordings?purpose=report&report_id=${encodeURIComponent(id)}`, {
         method: "POST",
@@ -112,10 +147,12 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
       });
       if (!upload.ok) {
         setReportError("The report was filed, but the recording could not be saved.");
+        if (filed) await storeBlock();
         return;
       }
       setReported(true);
       onReported();
+      await storeBlock();
     } catch {
       setReportError("The report could not be filed.");
     } finally {
@@ -151,22 +188,44 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
           <div className="call-tag-options">
             {FEEDBACK_TAGS.map(tag => (
               <label className="call-tag-option" key={tag}>
-                <input type="checkbox" name="tags" value={tag} checked={draft.tags.includes(tag)} onChange={() => setDraft(current => toggleTag(current, tag))} />
+                <input type="checkbox" name="tags" value={tag} checked={draft.tags.includes(tag)} onChange={() => setDraft(current => toggleFeedbackTag(current, tag))} />
                 <span>{TAG_LABELS[tag]}</span>
               </label>
             ))}
           </div>
         </fieldset>
+        {reasonRequired(draft.rating) && (
+          <label className="call-reason">
+            <span>Reason</span>
+            <textarea
+              name="reason"
+              value={draft.reason}
+              required
+              disabled={submitted}
+              aria-invalid={submitError === "A reason is required for a rating under 3."}
+              onChange={event => setDraft(current => ({ ...current, reason: event.target.value }))}
+            />
+            <p>Required for a rating under 3. Choosing No-show or Inappropriate behavior fills this in.</p>
+          </label>
+        )}
         <button type="submit" className="call-return" disabled={draft.rating === null || !subjectId || submitting || submitted}>{submitted ? "Feedback sent" : submitting ? "Sending…" : "Submit feedback"}</button>
         {submitError && <p className="call-requeue-error" role="alert">{submitError}</p>}
       </form>
       <div className="call-ended-actions">
+        {subjectId && (
+          <label className="call-tag-option">
+            <input type="checkbox" name="block" checked={blockUser} disabled={reporting || reported} onChange={event => setBlockUser(event.target.checked)} />
+            <span>Block {name}</span>
+          </label>
+        )}
         <button type="button" className="call-return" disabled={!clip || clipPending || reporting || reported || !subjectId} onClick={() => { void reportCall(); }}>
           {reported ? "Report sent" : reporting ? "Reporting…" : clipPending ? "Preparing the last minute…" : "Report this call"}
         </button>
       </div>
+      {blocked && <p className="call-block-confirm" role="status">{blockConfirmation(name)}</p>}
       {!clipPending && !clip && <p>No recording is available, so this call cannot be reported.</p>}
       {reportError && <p className="call-requeue-error" role="alert">{reportError}</p>}
+      {blockError && <p className="call-requeue-error" role="alert">{blockError}</p>}
       <div className="call-ended-actions">
         <button type="button" className="call-return is-secondary" disabled={queuing} onClick={onDismiss}>Back to dashboard <DashboardIcon name="arrow" size={17} /></button>
         <button type="button" className="call-return" disabled={queuing || !canQueueAgain} onClick={onQueueAgain}>{queuing ? "Queuing…" : "Queue again"}<DashboardIcon name="language" size={17} /></button>

@@ -67,6 +67,24 @@ export function createReportController(reports: ReturnType<typeof createReportSe
         next(error);
       }
     },
+    async listNotices(_req: Request, res: Response, next: NextFunction) {
+      try {
+        const record = requireAccount(res);
+        const notices = await reports.listNotices(record.user.id);
+        res.set("Cache-Control", "no-store").status(200).json({ notices });
+      } catch (error) {
+        next(error);
+      }
+    },
+    async acknowledgeNotice(req: Request, res: Response, next: NextFunction) {
+      try {
+        const record = requireAccount(res);
+        await reports.acknowledgeNotice(record.user.id, paramId(req));
+        res.set("Cache-Control", "no-store").status(204).end();
+      } catch (error) {
+        next(error);
+      }
+    },
     async dismiss(req: Request, res: Response, next: NextFunction) {
       try {
         requireAdmin(res);
@@ -79,9 +97,15 @@ export function createReportController(reports: ReturnType<typeof createReportSe
   };
 }
 
-function requireAdmin(res: Response) {
+function requireAccount(res: Response) {
   const record = res.locals.account as AccountRecord | undefined;
-  if (record?.user.role !== "admin") {
+  if (!record) throw new ApplicationError("UNAUTHENTICATED", "Sign in required.");
+  return record;
+}
+
+function requireAdmin(res: Response) {
+  const record = requireAccount(res);
+  if (record.user.role !== "admin") {
     throw new ApplicationError("NOT_ADMIN", "Administrator access required.");
   }
 }

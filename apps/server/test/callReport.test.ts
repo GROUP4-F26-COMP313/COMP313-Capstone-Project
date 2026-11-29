@@ -18,7 +18,7 @@ const SECRET = "call-report-test-secret";
 const START = Date.parse("2026-10-23T15:00:00.000Z");
 const clipFile = readFileSync(join(__dirname, "fixtures", "recording.webm"));
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, transcribe?: (reportId: string, objectKey: string) => Promise<string>) {
   const accounts = createMemoryRepository();
   const callSessions = createMemoryCallSessionRepository();
   const calls = createCallSessionService(callSessions, accounts);
@@ -37,6 +37,7 @@ async function fixture(t: TestContext) {
     reports,
     sessionSecret: SECRET,
     recording: { repository: createMemoryRecordingRepository(), storage },
+    transcribeReport: transcribe,
     verifyIdToken: async () => {
       throw new Error("Google sign-in is not used in call report tests.");
     },
@@ -152,7 +153,41 @@ test("a report filed during the call remains after the reporter leaves", async (
   const { reports, calls, user, request } = await fixture(t);
   const ada = user("Ada");
   const ben = user("Ben");
+  const outsider = user("Cara");
+  const admin = user("Admin", "admin");
+  const startedAt = Date.now() - 10_000;
   const open = await calls.start({
+    kind: "queue",
+    participants: [
+      { userId: ada.id, queuedAt: new Date(startedAt - 40_000).toISOString() },
+      { userId: ben.id, queuedAt: new Date(startedAt - 10_000).toISOString() },
+    ],
+  }, new Date(startedAt));
+
+  const filed = await request(ada.cookie, "POST", `/calls/${open.id}/report`, { subject_id: ben.id });
+  const body = await filed.json() as { id: string };
+  assert.equal(filed.status, 201);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 70);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, 1);
+  assert.equal((await request(ada.cookie, "POST", `/calls/${open.id}/report`, { subject_id: ben.id })).status, 409);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, 1);
+  assert.equal((await request(outsider.cookie, "POST", `/calls/${open.id}/report`, { subject_id: ben.id })).status, 403);
+  assert.equal((await request(ada.cookie, "POST", `/calls/${crypto.randomUUID()}/report`, { subject_id: ben.id })).status, 404);
+
+  const upload = await fetch(`${baseUrl}/calls/${open.id}/recordings?purpose=report&report_id=${body.id}`, {
+    method: "POST",
+    headers: {
+      Cookie: `${COOKIE_NAME}=${ada.cookie}`,
+      "Content-Type": "video/webm",
+      "X-Recording-Captured-At": new Date().toISOString(),
+    },
+    body: new Uint8Array(clipFile),
+  });
+  assert.equal(upload.status, 201);
+  assert.equal((await reports.find(body.id))?.clip?.object_key, uploaded[0]);
+  assert.equal((await request(admin.cookie, "GET", `/admin/reports/${body.id}/video`)).status, 200);
+
+  const later = await calls.start({
     kind: "queue",
     participants: [
       { userId: ada.id, queuedAt: new Date(Date.now() - 40_000).toISOString() },

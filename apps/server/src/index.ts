@@ -6,9 +6,15 @@ import { verifyGoogleIdToken } from "./utils/googleVerify";
 import { createPostgresRepository } from "./repositories/postgres";
 import { createPostgresCallSessionRepository } from "./repositories/callSession.repository";
 import { createPostgresReportRepository } from "./repositories/report.repository";
+import { createPostgresReportNoticeRepository } from "./repositories/reportNotice.repository";
 import { createPostgresReviewRepository } from "./repositories/review.repository";
 import { createPostgresFriendshipRepository } from "./repositories/friendship.repository";
 import { createPostgresChatRepository } from "./repositories/chat.repository";
+import {
+  createBlockDirectory,
+  createPostgresBlockRepository,
+} from "./repositories/block.repository";
+import { createTurboScribeTranscriber } from "./services/transcription.service";
 
 const sessionSecret = process.env.SESSION_SECRET;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -22,46 +28,67 @@ if (!sessionSecret || !googleClientId || !databaseUrl) {
   process.exit(1);
 }
 
+const resolvedSessionSecret = sessionSecret;
+const resolvedGoogleClientId = googleClientId;
+
 const pool = createPool(databaseUrl);
 const recordingBucket = process.env.RECORDING_S3_BUCKET;
 const recordingRegion =
   process.env.RECORDING_AWS_REGION || "us-east-1";
+const recordingStorage = recordingBucket
+  ? createS3RecordingStorage(recordingBucket, recordingRegion)
+  : undefined;
+const turboEndpoint = process.env.TURBOSCRIBE_API_URL;
+const turboKey = process.env.TURBOSCRIBE_API_KEY;
 
-const server = createServer({
-  repository: createPostgresRepository(pool),
+const blocks = createPostgresBlockRepository(pool);
+const blockDirectory = createBlockDirectory();
 
-  verifyIdToken: (credential) =>
-    verifyGoogleIdToken(credential, googleClientId),
+async function main() {
+  for (const [blockerId, blockedId] of await blocks.listPairs()) {
+    blockDirectory.remember(blockerId, blockedId);
+  }
 
-  sessionSecret,
+  const server = createServer({
+    repository: createPostgresRepository(pool),
 
-  callSessions: createPostgresCallSessionRepository(pool),
-  reviews: createPostgresReviewRepository(pool),
-  reports: createPostgresReportRepository(pool),
-  friendships: createPostgresFriendshipRepository(pool),
-  chats: createPostgresChatRepository(pool),
+    verifyIdToken: (credential) =>
+      verifyGoogleIdToken(credential, resolvedGoogleClientId),
 
-  // TODO(FR-017): Supply isBlockedBetween using the
-  // blocking repository or service once available.
-  // Must check blocks in both directions.
-  // Do not replace with an always-false callback.
+    sessionSecret: resolvedSessionSecret,
 
-  recording: {
-    repository: createPostgresRecordingRepository(pool),
+    callSessions: createPostgresCallSessionRepository(pool),
+    reviews: createPostgresReviewRepository(pool),
+    reports: createPostgresReportRepository(pool),
+    notices: createPostgresReportNoticeRepository(pool),
+    blocks,
+    blockDirectory,
+    friendships: createPostgresFriendshipRepository(pool),
+    chats: createPostgresChatRepository(pool),
+    isBlockedBetween: (first, second) => Promise.resolve(blockDirectory.isBlocked(first, second)),
 
-    storage: recordingBucket
-      ? createS3RecordingStorage(
-          recordingBucket,
-          recordingRegion,
-        )
+    recording: {
+      repository: createPostgresRecordingRepository(pool),
+      storage: recordingStorage,
+      allowDevelopmentUploads:
+        process.env.NODE_ENV !== "production" &&
+        process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
+    },
+    transcribeReport: recordingStorage && turboEndpoint && turboKey
+      ? createTurboScribeTranscriber({
+          endpoint: turboEndpoint,
+          apiKey: turboKey,
+          read: (key) => recordingStorage.get(key),
+        })
       : undefined,
+  });
 
-    allowDevelopmentUploads:
-      process.env.NODE_ENV !== "production" &&
-      process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
-  },
-});
+  server.listen(port, () => {
+    console.log(`HolaThere server listening on ${port}`);
+  });
+}
 
-server.listen(port, () => {
-  console.log(`HolaThere server listening on ${port}`);
+main().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : "Server failed to start");
+  process.exit(1);
 });
