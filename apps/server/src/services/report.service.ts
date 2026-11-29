@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { ApplicationError } from "../errors";
 import type { ReportClip, ReportRepository, StoredReport, TranscriptStatus } from "../repositories/report.repository";
+import {
+  createMemoryReportNoticeRepository,
+  type ReportNoticeRepository,
+  type ReportOutcome,
+} from "../repositories/reportNotice.repository";
 import type { ReviewRepository } from "../repositories/review.repository";
 import type { FiledConsequence } from "../utils/misconductRules";
 import type { AccountRepository } from "../types";
@@ -44,6 +49,7 @@ interface ReportServiceOptions {
   now?: () => number;
   reviews?: ReviewRepository;
   calls?: CallSessionService;
+  notices?: ReportNoticeRepository;
 }
 
 export function createReportService(
@@ -52,6 +58,7 @@ export function createReportService(
   options: ReportServiceOptions = {},
 ) {
   const now = options.now ?? Date.now;
+  const notices = options.notices ?? createMemoryReportNoticeRepository();
 
   async function present(report: StoredReport, history: StoredReport[]): Promise<PublicReport> {
     const names = new Map<string, string>();
@@ -187,6 +194,7 @@ export function createReportService(
       const saved = report.decision === "confirmed" ? report : await reports.decide(id, "confirmed");
       if (!saved) throw new ApplicationError("NOT_FOUND", "Report not found.");
       await assertSubjectUnchanged(before, saved.subject_id);
+      await queueReporterNotice(saved);
       return present(saved, await reports.listByReporter(saved.reporter_id));
     },
     async markAbusive(id: string): Promise<PublicReport> {
@@ -256,6 +264,7 @@ export function createReportService(
         throw new ApplicationError("CONFLICT", "This report already has a decision.");
       }
       if (report.decision === "dismissed") {
+        await queueReporterNotice(report);
         return present(report, await reports.listByReporter(report.reporter_id));
       }
       const chosen = await chosenTags(report, removeIds);
@@ -273,9 +282,36 @@ export function createReportService(
       if (clipKey && saved.clip?.object_key !== clipKey) {
         throw new Error("Dismissing a report must keep the retained clip.");
       }
+      await queueReporterNotice(saved);
       return present(saved, await reports.listByReporter(saved.reporter_id));
     },
+    async listNotices(reporterId: string) {
+      const rows = await notices.listUnread(reporterId);
+      return rows.map((row) => ({
+        id: row.id,
+        report_id: row.report_id,
+        outcome: row.outcome,
+        created_at: row.created_at,
+      }));
+    },
+    async acknowledgeNotice(reporterId: string, id: string) {
+      if (!UUID.test(id)) throw new ApplicationError("NOT_FOUND", "That update was not found.");
+      const saved = await notices.acknowledge(id, reporterId, new Date(now()).toISOString());
+      if (!saved) throw new ApplicationError("NOT_FOUND", "That update was not found.");
+    },
   };
+
+  async function queueReporterNotice(report: StoredReport) {
+    const outcome = reporterOutcome(report);
+    if (!outcome) return;
+    await notices.enqueue({
+      id: randomUUID(),
+      reportId: report.id,
+      reporterId: report.reporter_id,
+      outcome,
+      createdAt: new Date(now()).toISOString(),
+    });
+  }
 
   async function chosenTags(report: StoredReport, ids: string[]) {
     const available = new Map((await removableTags(report)).map((tag) => [tag.id, tag]));
@@ -294,6 +330,13 @@ export function createReportService(
       throw new Error("Confirming or marking a report abusive must not change the reported person's weight or misconduct count.");
     }
   }
+}
+
+function reporterOutcome(report: StoredReport): ReportOutcome | null {
+  if (report.decision === "dismissed") return "dismissed";
+  if (report.decision === "confirmed" && report.consequence.outcome === "warning") return "warned";
+  if (report.decision === "confirmed" && report.consequence.outcome === "ban") return "banned";
+  return null;
 }
 
 function parseSubjectId(body: unknown): string {

@@ -347,3 +347,61 @@ test("After dismiss, the subject's weight and count match their pre-report value
   assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, kept?.weight);
   assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, kept?.misconduct_count);
 });
+
+test("an offline reporter finds the admin outcome the next time they open the app", async (t) => {
+  const { user, request, receive } = await fixture(t);
+  const ada = user("Ada");
+  const ben = user("Ben");
+  const cara = user("Cara");
+  const admin = user("Admin", "admin");
+  const dismissedReport = await receive(ada.id, ben.id, { status: "pending", text: null });
+
+  assert.equal((await request(admin.cookie, "POST", `/admin/reports/${dismissedReport.id}/dismiss`, { remove_tag_ids: [] })).status, 200);
+  const waiting = await request(ada.cookie, "GET", "/report-notices");
+  const waitingBody = await waiting.json() as { notices: Array<{ id: string; report_id: string; outcome: string }> };
+  assert.equal(waiting.status, 200);
+  assert.equal(waitingBody.notices.length, 1);
+  assert.equal(waitingBody.notices[0].report_id, dismissedReport.id);
+  assert.equal(waitingBody.notices[0].outcome, "dismissed");
+  const subjectView = await request(ben.cookie, "GET", "/report-notices");
+  assert.deepEqual((await subjectView.json()).notices, []);
+  assert.equal((await request(undefined, "GET", "/report-notices")).status, 401);
+
+  await request(admin.cookie, "POST", `/admin/reports/${dismissedReport.id}/dismiss`);
+  const repeated = await request(ada.cookie, "GET", "/report-notices");
+  assert.equal((await repeated.json() as { notices: unknown[] }).notices.length, 1);
+
+  const noticeId = waitingBody.notices[0].id;
+  assert.equal((await request(ben.cookie, "POST", `/report-notices/${noticeId}/read`)).status, 404);
+  assert.equal((await request(ada.cookie, "POST", `/report-notices/${noticeId}/read`)).status, 204);
+  assert.deepEqual((await (await request(ada.cookie, "GET", "/report-notices")).json()).notices, []);
+
+  const weightReport = await receive(ada.id, cara.id, { status: "pending", text: null });
+  assert.equal((await request(admin.cookie, "POST", `/admin/reports/${weightReport.id}/confirm`)).status, 200);
+  assert.deepEqual((await (await request(ada.cookie, "GET", "/report-notices")).json()).notices, []);
+
+  const warning = await receive(ada.id, ben.id, { status: "pending", text: null }, {
+    weight: 18, misconduct_count: 0, outcome: "warning", banned_until: null, warning_gate_open: true,
+    weight_delta: -4, prior_weight: 22, prior_misconduct_count: 1, prior_warning_gate_open: false,
+    prior_banned_until: null, prior_guidelines_version_accepted: 1, prior_guidelines_accepted_at: null,
+  });
+  assert.equal((await request(admin.cookie, "POST", `/admin/reports/${warning.id}/confirm`)).status, 200);
+  const warned = await (await request(ada.cookie, "GET", "/report-notices")).json() as { notices: Array<{ report_id: string; outcome: string }> };
+  assert.equal(warned.notices.length, 1);
+  assert.equal(warned.notices[0].report_id, warning.id);
+  assert.equal(warned.notices[0].outcome, "warned");
+
+  const ban = await receive(cara.id, ben.id, { status: "pending", text: null }, {
+    weight: 5, misconduct_count: 3, outcome: "ban", banned_until: new Date(Date.now() + 86_400_000).toISOString(),
+    warning_gate_open: false, weight_delta: -4, prior_weight: 9, prior_misconduct_count: 2, prior_warning_gate_open: false,
+    prior_banned_until: null, prior_guidelines_version_accepted: null, prior_guidelines_accepted_at: null,
+  });
+  assert.equal((await request(admin.cookie, "POST", `/admin/reports/${ban.id}/confirm`)).status, 200);
+  const banned = await (await request(cara.cookie, "GET", "/report-notices")).json() as { notices: Array<{ outcome: string }> };
+  assert.deepEqual(banned.notices.map((notice) => notice.outcome), ["banned"]);
+
+  const abusive = await receive(ada.id, cara.id, { status: "ready", text: "A clip." });
+  assert.equal((await request(admin.cookie, "POST", `/admin/reports/${abusive.id}/abusive`)).status, 200);
+  const afterAbusive = await (await request(ada.cookie, "GET", "/report-notices")).json() as { notices: Array<{ outcome: string }> };
+  assert.deepEqual(afterAbusive.notices.map((notice) => notice.outcome), ["warned"]);
+});

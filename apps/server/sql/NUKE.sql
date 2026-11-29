@@ -5,6 +5,7 @@ DROP TABLE IF EXISTS
   conversation_members,
   conversations,
   retained_media,
+  report_outcome_notices,
   misconduct_reports,
   friendships,
   reviews,
