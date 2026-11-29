@@ -17,6 +17,8 @@ export interface ProficientClaim {
 }
 
 export interface EditableProfile {
+  reputation: number;
+  warning_gate_open?: boolean;
   display_name: string;
   username: string | null;
   role: "learner" | "admin";

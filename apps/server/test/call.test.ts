@@ -11,7 +11,8 @@ function fixture(t: TestContext) {
   const calls = createCallService(matches, queue);
   const person = (name: string): MatchParticipant => ({
     id: name, user_id: name, connection_id: `${name}-tab`, target_languages: ["fr"], target_language: "fr", joined_at: new Date().toISOString(),
-    profile: { display_name: name, username: name, native_language: "en", proficient: [], targets: ["fr"] },
+    weight: 75,
+    profile: { reputation: 4, display_name: name, username: name, native_language: "en", proficient: [], targets: ["fr"] },
   });
   const match = matches.add(person("ada"), person("bea"));
   queue.connect("ada-tab", "ada", "ada-token");

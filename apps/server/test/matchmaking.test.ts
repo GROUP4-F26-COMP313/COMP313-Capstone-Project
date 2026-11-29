@@ -3,6 +3,7 @@ import test from "node:test";
 import { createMatchRepository } from "../src/repositories/match.repository";
 import { createQueueRepository, type QueueCandidate } from "../src/repositories/queue.repository";
 import { createMatchmakingService } from "../src/services/matchmaking.service";
+import { displayedReputation } from "../src/services/reputation.service";
 
 function candidate(user: string, native: string, targets: string[], minutesWaiting = 2): QueueCandidate {
   return {
@@ -11,7 +12,8 @@ function candidate(user: string, native: string, targets: string[], minutesWaiti
     connection_id: `socket-${user}`,
     target_languages: targets,
     joined_at: new Date(Date.now() - minutesWaiting * 60_000).toISOString(),
-    profile: { display_name: user, username: user, native_language: native, proficient: [], targets },
+    weight: 75,
+    profile: { reputation: 4, display_name: user, username: user, native_language: native, proficient: [], targets },
   };
 }
 
@@ -31,6 +33,43 @@ test("one-way and unrelated language pairs stay queued beyond a minute and a day
     assert.equal(matches.get("Bea"), null);
     assert.equal(matches.get("Cora"), null);
   }
+});
+
+function poolCandidate(user: string, weight: number, native: string, minutesWaiting = 2): QueueCandidate {
+  const entry = candidate(user, native, [native === "en" ? "fr" : "en"], minutesWaiting);
+  entry.weight = weight;
+  entry.profile.reputation = displayedReputation(weight);
+  return entry;
+}
+
+test("same-pool matching takes priority over an older adjacent-pool candidate", () => {
+  const queue = createQueueRepository();
+  const matches = createMatchRepository();
+  queue.add(poolCandidate("Good", 90, "en", 5));
+  queue.add(poolCandidate("NeutralA", 75, "fr", 4));
+  queue.add(poolCandidate("NeutralB", 75, "en", 0));
+  const created = createMatchmakingService(queue, matches).match();
+  assert.deepEqual(created[0].participants.map(person => person.user_id), ["NeutralA", "NeutralB"]);
+  assert.equal(queue.get("Good")?.user_id, "Good");
+});
+
+test("neutral chooses good before bad even when bad has waited longer", () => {
+  const queue = createQueueRepository();
+  const matches = createMatchRepository();
+  queue.add(poolCandidate("Bad", 60, "fr", 5));
+  queue.add(poolCandidate("Neutral", 75, "en", 4));
+  queue.add(poolCandidate("Good", 90, "fr", 3));
+  const created = createMatchmakingService(queue, matches).match();
+  assert.deepEqual(created[0].participants.map(person => person.user_id), ["Neutral", "Good"]);
+  assert.equal(queue.get("Bad")?.user_id, "Bad");
+});
+
+test("bad matches bad immediately without waiting for adjacent pools", () => {
+  const queue = createQueueRepository();
+  const matches = createMatchRepository();
+  queue.add(poolCandidate("BadA", 20, "en", 0));
+  queue.add(poolCandidate("BadB", 64, "fr", 0));
+  assert.equal(createMatchmakingService(queue, matches).match().length, 1);
 });
 
 test("FIFO skips incompatible people and reserves the oldest compatible pair only once", () => {

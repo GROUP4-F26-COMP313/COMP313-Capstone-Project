@@ -102,7 +102,7 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
              user_id, native_language, introduction, weight,
              consecutive_misconduct_reports, warning_gate_open,
              banned_until, guidelines_version_accepted
-           ) VALUES ($1, NULL, '', 70, 0, FALSE, NULL, NULL)`,
+           ) VALUES ($1, NULL, '', 75, 0, FALSE, NULL, NULL)`,
           [userId],
         );
         await client.query("COMMIT");
@@ -180,14 +180,14 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
     },
 
     async applyWeightDelta(userId, delta) {
-      if (!Number.isInteger(delta)) {
+      if (!Number.isSafeInteger(delta)) {
         return null;
       }
       await pool.query(
         `UPDATE profiles
          SET weight = LEAST(100, GREATEST(0, weight + $2))
          WHERE user_id = $1`,
-        [userId, delta],
+        [userId, Math.max(-100, Math.min(100, delta))],
       );
       return repository.getByUserId(userId);
     },
@@ -354,6 +354,16 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
         client.release();
       }
       return repository.getByUserId(userId);
+    },
+
+    async getQueueEligibility(userIds) {
+      if (userIds.length === 0) return [];
+      const result = await pool.query<{ user_id: string; weight: number; warning_gate_open: boolean; banned_until: Date | null }>(
+        `SELECT user_id, weight, warning_gate_open, banned_until
+         FROM profiles WHERE user_id = ANY($1::uuid[])`,
+        [userIds],
+      );
+      return result.rows.map(row => ({ ...row, banned_until: row.banned_until ? new Date(row.banned_until).toISOString() : null }));
     },
 
     async getByUserId(userId) {

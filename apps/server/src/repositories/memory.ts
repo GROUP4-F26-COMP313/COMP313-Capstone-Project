@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { AccountConflictError } from "../errors";
 import { applyAbusiveReporter, applyFiledReport, reverseFiledReport, type MisconductState } from "../utils/misconductRules";
+import { adjustedWeight, INITIAL_WEIGHT, WARNING_WEIGHT } from "../services/reputation.service";
 import type {
   AccountRecord,
   AccountRepository,
@@ -195,13 +196,14 @@ export function createMemoryRepository(): MemoryRepository {
     async applyWeightDelta(userId, delta) {
       const user = users.find((row) => row.id === userId);
       const current = profiles.get(userId);
-      if (!user || !current || !Number.isInteger(delta)) {
+      if (!user || !current || !Number.isSafeInteger(delta)) {
         return null;
       }
       const misconduct = current.consecutive_misconduct_reports;
       profiles.set(userId, {
         ...current,
-        weight: Math.min(100, Math.max(0, current.weight + delta)),
+        weight: adjustedWeight(current.weight, delta),
+        warning_gate_open: current.warning_gate_open || (current.weight > WARNING_WEIGHT && adjustedWeight(current.weight, delta) <= WARNING_WEIGHT),
       });
       const saved = bundle(user);
       if (saved.profile.consecutive_misconduct_reports !== misconduct) {
@@ -240,6 +242,12 @@ export function createMemoryRepository(): MemoryRepository {
       const next = reverseFiledReport(moderationState(current), filed);
       profiles.set(userId, { ...current, ...storedModeration(next) });
       return bundle(user);
+    },
+    async getQueueEligibility(userIds) {
+      return userIds.flatMap(user_id => {
+        const profile = profiles.get(user_id);
+        return profile ? [{ user_id, weight: profile.weight, warning_gate_open: profile.warning_gate_open, banned_until: profile.banned_until }] : [];
+      });
     },
     async getByUserId(userId) {
       const user = users.find((row) => row.id === userId);
@@ -455,7 +463,7 @@ function emptyProfile(): StoredProfile {
   return {
     native_language: null,
     introduction: "",
-    weight: 70,
+    weight: INITIAL_WEIGHT,
     consecutive_misconduct_reports: 0,
     warning_gate_open: false,
     banned_until: null,

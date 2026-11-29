@@ -8,6 +8,7 @@ export interface QueueEntry {
 
 export interface PartnerProfile {
   user_id?: string;
+  reputation: number;
   display_name: string;
   username: string;
   native_language: string;
@@ -20,6 +21,7 @@ export interface PartnerProfile {
 }
 
 export interface QueueCandidate extends QueueEntry {
+  weight: number;
   profile: PartnerProfile;
 }
 
