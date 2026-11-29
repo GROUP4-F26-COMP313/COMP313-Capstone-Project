@@ -39,6 +39,13 @@ export interface MessageRecord {
   expires_at: string;
 }
 
+// What leaving changed: the group is deleted when its last member leaves, and
+// the earliest-joined member becomes admin when the only admin leaves.
+export interface LeaveGroupResult {
+  deleted: boolean;
+  promoted: string | null;
+}
+
 // ========================================
 // Repository Contract
 // ========================================
@@ -88,6 +95,12 @@ export interface ChatRepository {
     adminId: string,
     memberId: string,
   ): Promise<boolean>;
+
+  // A member leaves a group on their own (22.9). Null when they weren't in it.
+  leaveGroup(
+    conversationId: string,
+    userId: string,
+  ): Promise<LeaveGroupResult | null>;
 
   addGroupMember(
     conversationId: string,
@@ -564,6 +577,89 @@ export function createPostgresChatRepository(
         await client.query("COMMIT");
 
         return (result.rowCount ?? 0) > 0;
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
+    // A member leaves a group. The last member out deletes the group (its
+    // messages go with it); if no admin is left, the earliest-joined member
+    // becomes admin so someone can still manage it.
+    async leaveGroup(conversationId, userId) {
+      const client = await pool.connect();
+
+      try {
+        await client.query("BEGIN");
+
+        // Lock the group so two people leaving at once can't both skip the
+        // admin handover.
+        const group = await client.query(
+          `SELECT id
+           FROM conversations
+           WHERE id = $1
+             AND type = 'group'
+           FOR UPDATE`,
+          [conversationId],
+        );
+
+        if (!group.rows[0]) {
+          await client.query("ROLLBACK");
+          return null;
+        }
+
+        const left = await client.query(
+          `DELETE FROM conversation_members
+           WHERE conversation_id = $1
+             AND user_id = $2`,
+          [conversationId, userId],
+        );
+
+        if ((left.rowCount ?? 0) === 0) {
+          await client.query("ROLLBACK");
+          return null;
+        }
+
+        const remaining = await client.query<{ user_id: string; role: ConversationRole }>(
+          `SELECT user_id, role
+           FROM conversation_members
+           WHERE conversation_id = $1
+           ORDER BY joined_at ASC, user_id ASC`,
+          [conversationId],
+        );
+
+        let deleted = false;
+        let promoted: string | null = null;
+
+        if (remaining.rows.length === 0) {
+          await client.query(
+            `DELETE FROM conversations WHERE id = $1`,
+            [conversationId],
+          );
+          deleted = true;
+        } else if (!remaining.rows.some((row) => row.role === "admin")) {
+          promoted = remaining.rows[0].user_id;
+          await client.query(
+            `UPDATE conversation_members
+             SET role = 'admin'
+             WHERE conversation_id = $1
+               AND user_id = $2`,
+            [conversationId, promoted],
+          );
+        }
+
+        if (!deleted) {
+          await client.query(
+            `UPDATE conversations SET updated_at = NOW() WHERE id = $1`,
+            [conversationId],
+          );
+        }
+
+        await client.query("COMMIT");
+
+        return { deleted, promoted };
       } catch (error) {
         await client.query("ROLLBACK");
         throw error;

@@ -217,6 +217,16 @@ export function removeGroupMember(
   );
 }
 
+// Leave a group yourself (22.9). Any member can.
+export function leaveGroup(conversationId: string) {
+  return request<MutationResult>(
+    `${conversationPath(conversationId)}/leave`,
+    {
+      method: "POST",
+    },
+  );
+}
+
 export function promoteGroupMember(
   conversationId: string,
   memberId: string,

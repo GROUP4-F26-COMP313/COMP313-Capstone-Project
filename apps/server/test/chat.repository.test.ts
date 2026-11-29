@@ -63,7 +63,7 @@ async function fixture(t: TestContext) {
   // Apply only the migrations needed by these tests.
   for (const file of [
     "001_init.sql",
-    "013_conversations.sql",
+    "014_conversations.sql",
   ]) {
     const sql = readFileSync(
       path.join(__dirname, "..", "sql", file),
@@ -729,5 +729,50 @@ test(
       await repository.deleteExpiredMessages(),
       0,
     );
+  },
+);
+test(
+  "leaving a group hands admin to the earliest member and the last one out deletes it",
+  { skip: !enabled },
+  async (t) => {
+    const { pool, repository, ada, bea, charlie, outsider } = await fixture(t);
+
+    const group = await repository.createGroupConversation(ada, "Leavers", [bea, charlie]);
+
+    // Bea joined before Charlie, so she is next in line for admin.
+    await pool.query(
+      `UPDATE conversation_members
+       SET joined_at = NOW() - ($3::int * INTERVAL '1 minute')
+       WHERE conversation_id = $1 AND user_id = $2`,
+      [group.id, bea, 2],
+    );
+    await pool.query(
+      `UPDATE conversation_members
+       SET joined_at = NOW() - ($3::int * INTERVAL '1 minute')
+       WHERE conversation_id = $1 AND user_id = $2`,
+      [group.id, charlie, 1],
+    );
+
+    await repository.insertMessage(group.id, ada, "Bye!");
+
+    // Someone who isn't in the group can't leave it.
+    assert.equal(await repository.leaveGroup(group.id, outsider), null);
+
+    // The only admin leaves: Bea is promoted.
+    assert.deepEqual(await repository.leaveGroup(group.id, ada), { deleted: false, promoted: bea });
+    assert.equal(await repository.findMember(group.id, ada), null);
+    assert.equal((await repository.findMember(group.id, bea))?.role, "admin");
+    assert.deepEqual(await repository.listMessages(group.id, ada), []);
+    assert.equal(await repository.insertMessage(group.id, ada, "Back?"), null);
+
+    // A member leaves while an admin remains: nothing else changes.
+    assert.deepEqual(await repository.leaveGroup(group.id, charlie), { deleted: false, promoted: null });
+    assert.equal(await repository.leaveGroup(group.id, charlie), null);
+
+    // The last member leaves: the group and its messages are gone.
+    assert.deepEqual(await repository.leaveGroup(group.id, bea), { deleted: true, promoted: null });
+    assert.equal(await repository.findConversation(group.id), null);
+    const leftover = await pool.query(`SELECT 1 FROM messages WHERE conversation_id = $1`, [group.id]);
+    assert.equal(leftover.rowCount, 0);
   },
 );

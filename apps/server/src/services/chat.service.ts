@@ -519,6 +519,39 @@ export function createChatService(
       return true;
     },
 
+    // Leave a group (22.9). Any member can; admins hand over as described in
+    // the repository. Someone who isn't a member gets "not found".
+    async leaveGroup(
+      userId: string,
+      conversationId: string,
+    ): Promise<boolean> {
+      userId = parseId(userId);
+      conversationId = parseId(conversationId, "conversation_id");
+
+      await requireGroupConversation(conversationId, userId);
+
+      const result = await chats.leaveGroup(conversationId, userId);
+
+      if (!result) {
+        throw new ApplicationError("NOT_FOUND", "Conversation not found.");
+      }
+
+      // The rest of the group sees the new member list; a deleted group has
+      // no one left to tell.
+      if (!result.deleted) {
+        await notifyConversationChanged(conversationId);
+      }
+
+      // The leaver's own clients drop the group from their list.
+      try {
+        notifyChatChanged?.([userId]);
+      } catch {
+        console.warn("Left member notification failed.");
+      }
+
+      return true;
+    },
+
     // Promote an existing group member to administrator.
     async promoteGroupMember(
       userId: string,

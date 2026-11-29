@@ -432,6 +432,12 @@ function createApplication({
       chat.removeGroupMember,
     );
 
+    app.post(
+      "/chat/conversations/:conversationId/leave",
+      requireSession,
+      chat.leaveGroup,
+    );
+
     app.patch(
       "/chat/conversations/:conversationId/members/:memberId/promote",
       requireSession,

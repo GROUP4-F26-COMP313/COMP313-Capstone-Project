@@ -162,6 +162,7 @@ function fixture() {
     createGroupConversation: unexpected,
     addGroupMember: unexpected,
     removeGroupMember: unexpected,
+    leaveGroup: unexpected,
     promoteGroupMember: unexpected,
     updateGroupName: unexpected,
     updateGroupPicture: unexpected,
@@ -1382,5 +1383,48 @@ test(
     for (const viewer of [f.ada, f.bea]) {
       assert.deepEqual(ids(await f.service.listGroupMessages(viewer, f.conversationId)), everything);
     }
+  },
+);
+
+test(
+  "any member can leave a group and loses access; outsiders and direct chats can't use leave",
+  async () => {
+    const f = await groupFixture();
+    const left: string[] = [];
+
+    f.chats.leaveGroup = async (conversationId, userId) => {
+      assert.equal(conversationId, f.conversationId);
+      const index = f.members.findIndex((member) => member.user_id === userId);
+      if (index === -1) return null;
+      f.members.splice(index, 1);
+      left.push(userId);
+      return { deleted: false, promoted: null };
+    };
+
+    // Not a member, or not a valid id: no leave.
+    await assert.rejects(f.service.leaveGroup(f.outsider, f.conversationId), code("NOT_FOUND"));
+    await assert.rejects(f.service.leaveGroup(f.bea, "not-a-uuid"), code("VALIDATION_ERROR"));
+
+    // Bea is a plain member and can leave on her own.
+    assert.equal(await f.service.leaveGroup(f.bea, f.conversationId), true);
+    assert.deepEqual(left, [f.bea]);
+
+    await assert.rejects(
+      f.service.sendGroupMessage(f.bea, f.conversationId, "Still here?"),
+      code("NOT_FOUND"),
+    );
+    await assert.rejects(f.service.listGroupMessages(f.bea, f.conversationId), code("NOT_FOUND"));
+    assert.deepEqual(await f.service.listConversations(f.bea), []);
+
+    // Leaving twice is "not found", not a second leave.
+    await assert.rejects(f.service.leaveGroup(f.bea, f.conversationId), code("NOT_FOUND"));
+
+    // Ada is the admin and can leave too; the handover happens in the repository.
+    assert.equal(await f.service.leaveGroup(f.ada, f.conversationId), true);
+    assert.deepEqual(left, [f.bea, f.ada]);
+
+    // A direct conversation is not a group.
+    const direct = fixture();
+    await assert.rejects(direct.service.leaveGroup(direct.ada, direct.conversationId), code("NOT_FOUND"));
   },
 );
