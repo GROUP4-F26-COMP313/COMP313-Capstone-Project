@@ -44,6 +44,10 @@ import {
   type ReportRepository,
 } from "./repositories/report.repository";
 import {
+  createMemoryReportNoticeRepository,
+  type ReportNoticeRepository,
+} from "./repositories/reportNotice.repository";
+import {
   createMemoryReviewRepository,
   type ReviewRepository,
 } from "./repositories/review.repository";
@@ -76,6 +80,7 @@ interface CreateAppOptions {
   reviews?: ReviewRepository;
   recording?: RecordingOptions;
   reports?: ReportRepository;
+  notices?: ReportNoticeRepository;
   friendships?: FriendshipRepository;
   chats?: ChatRepository;
   isBlockedBetween?: BlockCheck;
@@ -158,6 +163,7 @@ function createApplication({
   reviews = createMemoryReviewRepository(repository),
   recording = { repository: createMemoryRecordingRepository() },
   reports = createMemoryReportRepository(),
+  notices = createMemoryReportNoticeRepository(),
   friendships = createMemoryFriendshipRepository(),
   chats,
   isBlockedBetween,
@@ -184,6 +190,7 @@ function createApplication({
     now: now ?? recording.now,
     reviews,
     calls: callSessionService,
+    notices,
   });
   const review = createReviewController(createReviewService(callSessionService, reviews, reports));
   const report = createReportController(reportService);
@@ -279,6 +286,8 @@ function createApplication({
   app.get("/sessions/:id", requireSession, callSession.feedback);
   app.post("/calls/:sessionId/reviews", requireSession, review.submit);
   app.post("/calls/:sessionId/report", requireSession, report.file);
+  app.get("/report-notices", requireSession, report.listNotices);
+  app.post("/report-notices/:id/read", requireSession, report.acknowledgeNotice);
   app.delete("/match", requireSession, queue.endMatch);
 
   app.get("/matches/:matchId/recording-context", requireSession, evidence.context);
