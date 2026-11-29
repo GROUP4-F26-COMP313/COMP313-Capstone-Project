@@ -84,7 +84,7 @@ interface CreateAppOptions {
   friendships?: FriendshipRepository;
   chats?: ChatRepository;
   isBlockedBetween?: BlockCheck;
-  transcribeReport?: (reportId: string) => Promise<string>;
+  transcribeReport?: (reportId: string, objectKey: string) => Promise<string>;
   now?: () => number;
 }
 
