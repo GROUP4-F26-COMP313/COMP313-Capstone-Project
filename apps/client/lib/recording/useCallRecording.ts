@@ -2,9 +2,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RecordingClip, RecordingViews, RollingCallRecorder } from './recorder';
 
-export function useCallRecording(active: boolean, views: RecordingViews) {
+export function useCallRecording(active: boolean, views: RecordingViews, holdOnStop: { current: boolean }) {
   const recorder = useRef<RollingCallRecorder | null>(null);
   const pendingCapture = useRef<Promise<RecordingClip> | null>(null);
+  const held = useRef<Promise<RecordingClip | null>>(Promise.resolve(null));
   const latestViews = useRef(views);
   const [restart, setRestart] = useState(0);
   const [ready, setReady] = useState(false);
@@ -26,8 +27,18 @@ export function useCallRecording(active: boolean, views: RecordingViews) {
       instance?.stop();
       if (!disposed) { setReady(false); setMessage(error instanceof Error ? error.message : 'Evidence recording is unavailable.'); }
     });
-    return () => { disposed = true; instance?.stop(); if (recorder.current === instance) recorder.current = null; };
-  }, [active, restart]);
+    return () => {
+      disposed = true;
+      if (instance && holdOnStop.current) {
+        const pending = instance.capture().catch(() => null);
+        held.current = pending;
+        void pending.finally(() => instance?.stop());
+      } else {
+        instance?.stop();
+      }
+      if (recorder.current === instance) recorder.current = null;
+    };
+  }, [active, restart, holdOnStop]);
   return {
     ready: ready && active, message, seconds,
     async capture(): Promise<RecordingClip> {
@@ -43,6 +54,8 @@ export function useCallRecording(active: boolean, views: RecordingViews) {
         return clip;
       } finally { if (pendingCapture.current === pending) pendingCapture.current = null; }
     },
+    held() { return held.current; },
+    discardHeld() { held.current = Promise.resolve(null); },
     async resume() {
       const current = recorder.current;
       await pendingCapture.current?.catch(() => {});

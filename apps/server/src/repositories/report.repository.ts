@@ -37,8 +37,21 @@ export interface NewReport {
   consequence: FiledConsequence;
 }
 
+export interface OpenReport {
+  id: string;
+  sessionId: string;
+  reporterId: string;
+  subjectId: string;
+  createdAt: string;
+  consequence: FiledConsequence;
+}
+
 export interface ReportRepository {
   save(input: NewReport): Promise<StoredReport>;
+  open(input: OpenReport): Promise<StoredReport>;
+  attachClip(id: string, clip: ReportClip): Promise<StoredReport | null>;
+  hasSubjectReport(sessionId: string, subjectId: string): Promise<boolean>;
+  findFiling(sessionId: string, reporterId: string, subjectId: string): Promise<StoredReport | null>;
   find(id: string): Promise<StoredReport | null>;
   list(): Promise<StoredReport[]>;
   listByReporter(reporterId: string): Promise<StoredReport[]>;
@@ -83,6 +96,44 @@ export function createMemoryReportRepository(): ReportRepository {
       };
       reports.set(report.id, report);
       return copy(report);
+    },
+    async open(input) {
+      if ([...reports.values()].some((row) => row.id === input.id || (
+        row.session_id === input.sessionId && row.reporter_id === input.reporterId && row.subject_id === input.subjectId
+      ))) {
+        throw new ApplicationError("CONFLICT", "A report for this person on this call already exists.");
+      }
+      const report: StoredReport = {
+        id: input.id,
+        session_id: input.sessionId,
+        reporter_id: input.reporterId,
+        subject_id: input.subjectId,
+        created_at: input.createdAt,
+        decision: "open",
+        consequence: { ...input.consequence },
+        clip: null,
+        transcript_status: "pending",
+        transcript_text: null,
+      };
+      reports.set(report.id, report);
+      return copy(report);
+    },
+    async attachClip(id, clip) {
+      const report = reports.get(id);
+      if (!report) return null;
+      if (!report.clip) {
+        report.clip = { ...clip };
+        report.transcript_status = "pending";
+        report.transcript_text = null;
+      }
+      return copy(report);
+    },
+    async hasSubjectReport(sessionId, subjectId) {
+      return [...reports.values()].some((row) => row.session_id === sessionId && row.subject_id === subjectId);
+    },
+    async findFiling(sessionId, reporterId, subjectId) {
+      const report = [...reports.values()].find((row) => row.session_id === sessionId && row.reporter_id === reporterId && row.subject_id === subjectId);
+      return report ? copy(report) : null;
     },
     async find(id) {
       const report = reports.get(id);
@@ -184,6 +235,70 @@ export function createPostgresReportRepository(pool: Pool): ReportRepository {
       } finally {
         client.release();
       }
+    },
+    async open(input) {
+      try {
+        await pool.query(
+          `INSERT INTO misconduct_reports (
+             id, session_id, reporter_id, subject_id, created_at,
+             decision, filed_weight, filed_misconduct_count, filed_outcome, filed_weight_delta, filed_banned_until,
+             prior_weight, prior_misconduct_count, prior_warning_gate_open, prior_banned_until,
+             prior_guidelines_version_accepted, prior_guidelines_accepted_at
+           ) VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+          [
+            input.id,
+            input.sessionId,
+            input.reporterId,
+            input.subjectId,
+            input.createdAt,
+            input.consequence.weight,
+            input.consequence.misconduct_count,
+            input.consequence.outcome,
+            input.consequence.weight_delta,
+            input.consequence.banned_until,
+            input.consequence.prior_weight,
+            input.consequence.prior_misconduct_count,
+            input.consequence.prior_warning_gate_open,
+            input.consequence.prior_banned_until,
+            input.consequence.prior_guidelines_version_accepted,
+            input.consequence.prior_guidelines_accepted_at,
+          ],
+        );
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          throw new ApplicationError("CONFLICT", "A report for this person on this call already exists.");
+        }
+        throw error;
+      }
+      const saved = await this.find(input.id);
+      if (!saved) throw new ApplicationError("NOT_FOUND", "Report not found.");
+      return saved;
+    },
+    async attachClip(id, clip) {
+      const current = await this.find(id);
+      if (!current) return null;
+      if (current.clip) return current;
+      await pool.query(
+        `INSERT INTO retained_media (
+           report_id, video_object_key, duration_seconds, size_bytes, expires_at, transcript_text, transcript_status
+         ) VALUES ($1, $2, $3, $4, $5, NULL, 'pending')`,
+        [id, clip.object_key, clip.duration_seconds, clip.size_bytes, clip.expires_at],
+      );
+      return this.find(id);
+    },
+    async hasSubjectReport(sessionId, subjectId) {
+      const result = await pool.query(
+        `SELECT 1 FROM misconduct_reports WHERE session_id = $1 AND subject_id = $2 LIMIT 1`,
+        [sessionId, subjectId],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+    async findFiling(sessionId, reporterId, subjectId) {
+      const result = await pool.query(
+        SELECT_REPORT + " WHERE r.session_id = $1 AND r.reporter_id = $2 AND r.subject_id = $3",
+        [sessionId, reporterId, subjectId],
+      );
+      return result.rows[0] ? mapRow(result.rows[0]) : null;
     },
     async find(id) {
       const result = await pool.query(SELECT_REPORT + " WHERE r.id = $1", [id]);

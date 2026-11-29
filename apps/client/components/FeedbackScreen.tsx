@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import DashboardIcon from "./DashboardIcon";
 import { EMPTY_FEEDBACK, FEEDBACK_TAGS, RATING_STEPS, TAG_LABELS, selectRating, toggleTag } from "../lib/feedbackDraft";
 import { feedbackForEndedCall, type EndedCall } from "../lib/feedbackScreen";
+import type { RecordingClip } from "../lib/recording/recorder";
 import { LANGUAGES } from "../lib/languages";
 
 function languageName(tag: string | null) {
@@ -16,11 +17,14 @@ function clock(seconds: number) {
   return `${Math.floor(safe / 60).toString().padStart(2, "0")}:${(safe % 60).toString().padStart(2, "0")}`;
 }
 
-export default function FeedbackScreen({ call, endReason, onDismiss, onQueueAgain, queuing, canQueueAgain, queueError }: {
+export default function FeedbackScreen({ call, endReason, clip, clipPending, onDismiss, onQueueAgain, onReported, queuing, canQueueAgain, queueError }: {
   call: EndedCall | null;
   endReason: string;
+  clip: RecordingClip | null;
+  clipPending: boolean;
   onDismiss: () => void;
   onQueueAgain: () => void;
+  onReported: () => void;
   queuing: boolean;
   canQueueAgain: boolean;
   queueError: string;
@@ -29,6 +33,10 @@ export default function FeedbackScreen({ call, endReason, onDismiss, onQueueAgai
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [reporting, setReporting] = useState(false);
+  const [reported, setReported] = useState(false);
+  const [reportId, setReportId] = useState<string | null>(null);
+  const [reportError, setReportError] = useState("");
   const ended = feedbackForEndedCall(call) ? call : null;
   if (!ended) return null;
   const partner = ended.partner;
@@ -66,6 +74,55 @@ export default function FeedbackScreen({ call, endReason, onDismiss, onQueueAgai
     }
   }
 
+  async function reportCall() {
+    if (!clip || !subjectId || reporting || reported) return;
+    setReporting(true);
+    setReportError("");
+    try {
+      let id = reportId;
+      if (!id) {
+        const response = await fetch(`/api/calls/${encodeURIComponent(sessionId)}/report`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subject_id: subjectId }),
+        });
+        const filed = await response.json().catch(() => null) as { id?: string; message?: string } | null;
+        if (!response.ok || !filed?.id) {
+          setReportError(response.status === 409
+            ? "You already reported this conversation."
+            : filed?.message || "The report could not be filed.");
+          if (response.status === 409) {
+            setReported(true);
+            onReported();
+          }
+          return;
+        }
+        id = filed.id;
+        setReportId(id);
+      }
+      const upload = await fetch(`/api/calls/${encodeURIComponent(sessionId)}/recordings?purpose=report&report_id=${encodeURIComponent(id)}`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": clip.blob.type || "video/webm",
+          "X-Recording-Captured-At": clip.capturedAt,
+        },
+        body: clip.blob,
+      });
+      if (!upload.ok) {
+        setReportError("The report was filed, but the recording could not be saved.");
+        return;
+      }
+      setReported(true);
+      onReported();
+    } catch {
+      setReportError("The report could not be filed.");
+    } finally {
+      setReporting(false);
+    }
+  }
+
   return (
     <main className="call-ended call-feedback" aria-labelledby="call-title">
       <span className="call-eyebrow">A MOMENT FOR FEEDBACK</span>
@@ -75,7 +132,7 @@ export default function FeedbackScreen({ call, endReason, onDismiss, onQueueAgai
         <span>Native language · {languageName(partner.native_language)}</span>
       </p>
       <p>{endReason}</p>
-      <p>Leaving now saves nothing.</p>
+      <p>Leaving without a report deletes the last minute of this call.</p>
       <span className="call-final-duration">Conversation duration · {clock(ended.duration_seconds)}</span>
       <form className="call-feedback-form" aria-label={`Feedback for ${name}`} onSubmit={event => { void submit(event); }}>
         <fieldset disabled={submitted}>
@@ -103,6 +160,13 @@ export default function FeedbackScreen({ call, endReason, onDismiss, onQueueAgai
         <button type="submit" className="call-return" disabled={draft.rating === null || !subjectId || submitting || submitted}>{submitted ? "Feedback sent" : submitting ? "Sending…" : "Submit feedback"}</button>
         {submitError && <p className="call-requeue-error" role="alert">{submitError}</p>}
       </form>
+      <div className="call-ended-actions">
+        <button type="button" className="call-return" disabled={!clip || clipPending || reporting || reported || !subjectId} onClick={() => { void reportCall(); }}>
+          {reported ? "Report sent" : reporting ? "Reporting…" : clipPending ? "Preparing the last minute…" : "Report this call"}
+        </button>
+      </div>
+      {!clipPending && !clip && <p>No recording is available, so this call cannot be reported.</p>}
+      {reportError && <p className="call-requeue-error" role="alert">{reportError}</p>}
       <div className="call-ended-actions">
         <button type="button" className="call-return is-secondary" disabled={queuing} onClick={onDismiss}>Back to dashboard <DashboardIcon name="arrow" size={17} /></button>
         <button type="button" className="call-return" disabled={queuing || !canQueueAgain} onClick={onQueueAgain}>{queuing ? "Queuing…" : "Queue again"}<DashboardIcon name="language" size={17} /></button>

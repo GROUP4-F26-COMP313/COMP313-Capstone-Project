@@ -57,6 +57,16 @@ export function createReportController(reports: ReturnType<typeof createReportSe
         next(error);
       }
     },
+    async file(req: Request, res: Response, next: NextFunction) {
+      try {
+        const record = res.locals.account as AccountRecord | undefined;
+        if (!record) throw new ApplicationError("UNAUTHENTICATED", "Sign in required.");
+        const report = await reports.file(record.user.id, paramSessionId(req), req.body);
+        res.set("Cache-Control", "no-store").status(201).json(report);
+      } catch (error) {
+        next(error);
+      }
+    },
     async dismiss(req: Request, res: Response, next: NextFunction) {
       try {
         requireAdmin(res);
@@ -74,6 +84,14 @@ function requireAdmin(res: Response) {
   if (record?.user.role !== "admin") {
     throw new ApplicationError("NOT_ADMIN", "Administrator access required.");
   }
+}
+
+function paramSessionId(req: Request) {
+  const id = req.params.sessionId;
+  if (typeof id !== "string" || id.length === 0) {
+    throw new ApplicationError("NOT_FOUND", "Call session not found.");
+  }
+  return id;
 }
 
 function paramId(req: Request) {
