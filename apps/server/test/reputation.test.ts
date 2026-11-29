@@ -67,3 +67,13 @@ test("a failed refresh after a committed adjustment does not turn it into a retr
   assert.equal(saved.profile.weight, 50);
   assert.equal((await accounts.getByUserId(user.id))?.profile.weight, 50);
 });
+
+test("the existing report writer opens the reputation warning when its adjustment crosses 50", async () => {
+  const accounts = createMemoryRepository();
+  const user = accounts.seedUser({ email: "report-crossing@example.com", role: "learner" });
+  await accounts.applyWeightDelta(user.id, -23);
+  const filed = await accounts.recordMisconductReport(user.id, Date.now(), true);
+  assert.equal(filed?.weight, 48);
+  assert.equal(filed?.warning_gate_open, true);
+  assert.equal((await accounts.getByUserId(user.id))?.profile.warning_gate_open, true);
+});

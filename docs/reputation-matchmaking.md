@@ -10,6 +10,8 @@ The existing `warning_gate_open`, `guidelines_version_accepted` and `guidelines_
 
 There are no new tables. Pool membership is derived, not stored. No automatic bans, ban expiry resets or misconduct counters are implemented here. Existing suspension flags remain enforced.
 
+The warning trigger preserves an explicit ban action's warning state. The report repository returns the resulting warning flag after an atomic update; its existing punishment thresholds and rating arithmetic are unchanged.
+
 ## Queue rules
 
 The queue remains in the single API process's memory. Leaving, disconnecting or restarting the server loses that queue entry and its waiting time; the persistent reputation remains in PostgreSQL.
@@ -38,4 +40,4 @@ Backend tests cover pool boundaries, score clamping, warning transitions, score 
 
 Set `REPUTATION_TEST_DATABASE_URL` in the root `.env` to a local development database, then run `node --env-file=.env scripts/test-server.mjs`. The PostgreSQL test creates and removes its own isolated schema; without that variable it is skipped. Browser tests use `node --env-file=.env node_modules/@playwright/test/cli.js test e2e/reputation.spec.ts --workers=1` with the local API/client already running against that database. They create their own accounts and use real time for the 30-second fallback.
 
-Verified locally on 2026-11-26: all 145 backend tests (including PostgreSQL), all 4 existing client component tests and the 3 reputation browser scenarios passed. Server/client type checks and lint on the changed client files passed. The production build passed; the installed Next.js version separately prints its existing security-upgrade reminder.
+Verified locally on 2026-11-28 after rebasing onto current main: 207 backend tests passed (including PostgreSQL), with 24 existing opt-in integration tests skipped. All 5 client component tests and the 3 reputation browser scenarios passed. Server/client type checks, lint on the changed client files and the production build passed with main's Next.js 16.4.6 update.

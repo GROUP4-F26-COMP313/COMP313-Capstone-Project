@@ -222,7 +222,7 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
           guidelines_version_accepted: row.guidelines_version_accepted,
           guidelines_accepted_at: row.guidelines_accepted_at ? new Date(row.guidelines_accepted_at).toISOString() : null,
         }, at, reverseGoodSession);
-        await client.query(
+        const updated = await client.query<{ warning_gate_open: boolean }>(
           `UPDATE profiles
            SET weight = $2,
                consecutive_misconduct_reports = $3,
@@ -230,7 +230,8 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
                banned_until = $5,
                guidelines_version_accepted = $6,
                guidelines_accepted_at = $7
-           WHERE user_id = $1`,
+           WHERE user_id = $1
+           RETURNING warning_gate_open`,
           [
             userId,
             next.state.weight,
@@ -241,6 +242,7 @@ export function createPostgresRepository(pool: Pool): AccountRepository {
             next.state.guidelines_accepted_at,
           ],
         );
+        next.consequence.warning_gate_open = updated.rows[0].warning_gate_open;
         await client.query("COMMIT");
         return next.consequence;
       } catch (error) {

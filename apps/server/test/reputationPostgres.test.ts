@@ -62,6 +62,15 @@ test("PostgreSQL preserves existing scores, applies defaults and atomically gate
     await accounts.applyWeightDelta(subject.user.id, -1000);
     assert.equal((await accounts.getByUserId(subject.user.id))?.profile.weight, 0);
     assert.equal((await accounts.getQueueEligibility([subject.user.id]))[0].warning_gate_open, true);
+    const reported = await account("Reported");
+    await accounts.applyWeightDelta(reported.user.id, -23);
+    const filed = await accounts.recordMisconductReport(reported.user.id, Date.now(), true);
+    assert.equal(filed?.weight, 48);
+    assert.equal(filed?.warning_gate_open, true);
+    assert.equal((await accounts.getByUserId(reported.user.id))?.profile.warning_gate_open, true);
+    const banned = await account("Banned");
+    await pool.query("UPDATE profiles SET weight = 20, warning_gate_open = FALSE, banned_until = now() + interval '1 day' WHERE user_id = $1", [banned.user.id]);
+    assert.equal((await accounts.getByUserId(banned.user.id))?.profile.warning_gate_open, false, "The reputation trigger preserves an explicit ban action's warning state.");
   } finally {
     await pool.end();
     await admin.query(`DROP SCHEMA ${schema} CASCADE`);

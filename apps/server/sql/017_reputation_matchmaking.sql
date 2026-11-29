@@ -5,7 +5,8 @@ ALTER TABLE profiles ALTER COLUMN weight SET DEFAULT 75;
 -- Accepting the guidelines clears it; staying below 50 does not reopen it.
 CREATE OR REPLACE FUNCTION open_reputation_warning() RETURNS trigger AS $$
 BEGIN
-  IF OLD.weight > 50 AND NEW.weight <= 50 THEN
+  IF OLD.weight > 50 AND NEW.weight <= 50
+     AND NEW.banned_until IS NOT DISTINCT FROM OLD.banned_until THEN
     NEW.warning_gate_open := TRUE;
   END IF;
   RETURN NEW;

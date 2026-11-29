@@ -93,13 +93,13 @@ test("a report from the ended call changes weight once, and a later review does 
   const body = await filed.json() as { id: string };
   const subject = await accounts.getByUserId(ben.id);
   assert.equal(filed.status, 201);
-  assert.equal(subject?.profile.weight, 70);
+  assert.equal(subject?.profile.weight, 75);
   assert.equal(subject?.profile.consecutive_misconduct_reports, 1);
   assert.equal((await reports.find(body.id))?.clip, null);
 
   const again = await request(ada.cookie, "POST", `/calls/${session.id}/report`, { subject_id: ben.id });
   assert.equal(again.status, 409);
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 70);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 75);
   assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, 1);
 
   assert.equal((await request(outsider.cookie, "POST", `/calls/${session.id}/report`, { subject_id: ben.id })).status, 403);
@@ -107,7 +107,7 @@ test("a report from the ended call changes weight once, and a later review does 
 
   const review = await request(ada.cookie, "POST", `/calls/${session.id}/reviews`, { subject_id: ben.id, rating: 5, tags: ["mvp"] });
   assert.equal(review.status, 201);
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 85);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 90);
   assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, 1);
 });
 
@@ -120,13 +120,13 @@ test("a report after a good review reverses that bonus, and the post-call clip s
   const session = await endedCall(ada.id, ben.id, 8, startedAt);
   const reviewed = await request(ada.cookie, "POST", `/calls/${session.id}/reviews`, { subject_id: ben.id, rating: 5, tags: ["mvp"] });
   assert.equal(reviewed.status, 201);
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 89);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 94);
 
   const capturedAt = new Date(startedAt + 8_000).toISOString();
   const filed = await request(ada.cookie, "POST", `/calls/${session.id}/report`, { subject_id: ben.id });
   const body = await filed.json() as { id: string };
   assert.equal(filed.status, 201);
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 85);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 90);
   assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, 1);
 
   const upload = await fetch(`${baseUrl}/calls/${session.id}/recordings?purpose=report&report_id=${body.id}`, {
@@ -166,7 +166,7 @@ test("reporting the current call stores both people, and a later session id stil
   const filed = await request(ada.cookie, "POST", `/calls/${open.id}/report`, { subject_id: ben.id });
   const body = await filed.json() as { id: string };
   assert.equal(filed.status, 201);
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 70);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 75);
   assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, 1);
   assert.equal((await request(ada.cookie, "POST", `/calls/${open.id}/report`, { subject_id: ben.id })).status, 409);
   assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, 1);

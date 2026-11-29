@@ -216,6 +216,10 @@ export function createMemoryRepository(): MemoryRepository {
       const current = profiles.get(userId);
       if (!user || !current) return null;
       const next = applyFiledReport(moderationState(current), at, reverseGoodSession);
+      if (current.weight > WARNING_WEIGHT && next.state.weight <= WARNING_WEIGHT && next.consequence.outcome !== "ban") {
+        next.state.warning_gate_open = true;
+        next.consequence.warning_gate_open = true;
+      }
       profiles.set(userId, { ...current, ...storedModeration(next.state) });
       return next.consequence;
     },

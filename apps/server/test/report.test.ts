@@ -70,13 +70,13 @@ async function fixture(t: TestContext, transcribe?: (reportId: string) => Promis
     subjectId: string,
     transcript: { status: "pending" | "ready" | "failed"; text: string | null },
     consequence: FiledConsequence = {
-      weight: 70,
+      weight: 75,
       misconduct_count: 0,
       outcome: "weight",
       banned_until: null,
       warning_gate_open: false,
       weight_delta: 0,
-      prior_weight: 70,
+      prior_weight: 75,
       prior_misconduct_count: 0,
       prior_warning_gate_open: false,
       prior_banned_until: null,
@@ -223,9 +223,9 @@ test("Confirming the report leaves the weight and count unchanged from the value
   assert.equal(confirmed.status, 200);
   assert.equal(body.report.decision, "confirmed");
   assert.equal(body.report.consequence.outcome, "weight");
-  assert.equal(body.report.consequence.weight, 66);
+  assert.equal(body.report.consequence.weight, 71);
   assert.equal(body.report.consequence.misconduct_count, 1);
-  assert.equal(subject?.profile.weight, 66);
+  assert.equal(subject?.profile.weight, 71);
   assert.equal(subject?.profile.consecutive_misconduct_reports, 1);
   assert.equal(subject?.profile.warning_gate_open, false);
   assert.equal(subject?.profile.banned_until, null);
@@ -233,10 +233,10 @@ test("Confirming the report leaves the weight and count unchanged from the value
 
   await request(admin.cookie, "POST", `/admin/reports/${report.id}/confirm`);
   const repeated = await accounts.getByUserId(ben.id);
-  assert.equal(repeated?.profile.weight, 66);
+  assert.equal(repeated?.profile.weight, 71);
   assert.equal(repeated?.profile.consecutive_misconduct_reports, 1);
 
-  await accounts.applyWeightDelta(cara.id, -52);
+  await accounts.applyWeightDelta(cara.id, -57);
   const warned = await accounts.recordMisconductReport(cara.id, filedAt, false);
   assert.equal(warned?.outcome, "warning");
   const warningReport = await receive(ada.id, cara.id, { status: "pending", text: null }, warned ?? undefined);
@@ -252,14 +252,14 @@ test("Confirming the report leaves the weight and count unchanged from the value
   assert.equal(caraAfter?.profile.warning_gate_open, true);
 
   await accounts.applyWeightDelta(reporter.id, 10);
-  await accounts.applyWeightDelta(low.id, -58);
+  await accounts.applyWeightDelta(low.id, -63);
   const abusiveReport = await receive(reporter.id, ben.id, { status: "ready", text: "A clip." }, filed);
   const abusive = await request(admin.cookie, "POST", `/admin/reports/${abusiveReport.id}/abusive`);
   assert.equal(abusive.status, 200);
   assert.equal((await accounts.getByUserId(reporter.id))?.profile.weight, 20);
   assert.equal((await accounts.getByUserId(reporter.id))?.profile.warning_gate_open, true);
   assert.equal((await accounts.getByUserId(reporter.id))?.profile.guidelines_version_accepted, null);
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 66);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 71);
   assert.equal((await accounts.getByUserId(ben.id))?.profile.consecutive_misconduct_reports, 1);
 
   const lowReport = await receive(low.id, cara.id, { status: "ready", text: "Another clip." }, warned ?? undefined);
@@ -289,13 +289,13 @@ test("After dismiss, the subject's weight and count match their pre-report value
   assert.equal(body.report.decision, "dismissed");
   assert.equal(subject?.profile.weight, before.profile.weight);
   assert.equal(subject?.profile.consecutive_misconduct_reports, before.profile.consecutive_misconduct_reports);
-  assert.equal(subject?.profile.weight, 70);
+  assert.equal(subject?.profile.weight, 75);
   assert.equal(subject?.profile.consecutive_misconduct_reports, 0);
   assert.equal(subject?.profile.banned_until, null);
 
   await request(admin.cookie, "POST", `/admin/reports/${report.id}/dismiss`);
   const repeated = await accounts.getByUserId(ben.id);
-  assert.equal(repeated?.profile.weight, 70);
+  assert.equal(repeated?.profile.weight, 75);
   assert.equal(repeated?.profile.consecutive_misconduct_reports, 0);
   const clip = await request(admin.cookie, "GET", `/admin/reports/${report.id}/video`);
   assert.equal(clip.status, 200);
@@ -312,7 +312,7 @@ test("After dismiss, the subject's weight and count match their pre-report value
   const warningReport = await receive(ada.id, cara.id, { status: "pending", text: null }, warned ?? undefined);
   assert.equal((await request(admin.cookie, "POST", `/admin/reports/${warningReport.id}/dismiss`)).status, 200);
   const caraAfter = await accounts.getByUserId(cara.id);
-  assert.equal(caraAfter?.profile.weight, 70);
+  assert.equal(caraAfter?.profile.weight, 75);
   assert.equal(caraAfter?.profile.consecutive_misconduct_reports, 1);
   assert.equal(caraAfter?.profile.warning_gate_open, false);
   assert.equal(caraAfter?.profile.guidelines_version_accepted, 1);
