@@ -113,8 +113,11 @@ async function openReport(page: Page) {
 type Upload = { body: Buffer; capturedAt: string; savedId?: string };
 async function interceptEvidence(page: Page, realS3 = false, failFirst = false) {
   const uploads: Upload[] = [];
-  if (!realS3) await page.route('**/api/matches/*/recording-context', route => route.fulfill({ status: 200, json: { session_id: '00000000-0000-4000-8000-000000000001', development_uploads: true } }));
-  await page.route('**/api/calls/*/recordings?purpose=development', async route => {
+  if (!realS3) {
+    await page.route('**/api/matches/*/recording-context', route => route.fulfill({ status: 200, json: { session_id: '00000000-0000-4000-8000-000000000001', development_uploads: true } }));
+    await page.route('**/api/calls/*/report', route => route.fulfill({ status: 201, json: { id: '00000000-0000-4000-8000-000000000003' } }));
+  }
+  await page.route('**/api/calls/*/recordings?purpose=report*', async route => {
     const request = route.request();
     const body = request.postDataBuffer();
     expect(body).not.toBeNull();
@@ -174,7 +177,7 @@ test('report freezes the pre-click clip for 30 seconds, retries it unchanged, to
     await expect(dialog.getByRole('alert')).toHaveText(/could not be saved/);
     await expect(f.pages[0].locator('.call-toast')).toHaveCount(0);
     expect(await f.pages[0].evaluate(() => window.recordingEncodes)).toEqual(frozen);
-    const savedResponse = f.pages[0].waitForResponse(response => response.url().includes('/recordings?purpose=development') && response.status() === 201);
+    const savedResponse = f.pages[0].waitForResponse(response => response.url().includes('/recordings?') && response.url().includes('purpose=report') && response.status() === 201);
     await dialog.getByRole('button', { name: 'Report user', exact: true }).click();
     await savedResponse;
     await expect(dialog).toHaveCount(0);

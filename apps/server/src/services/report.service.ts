@@ -211,7 +211,6 @@ export function createReportService(
       const subjectId = parseSubjectId(body);
       const session = await options.calls?.find(sessionId);
       if (!session) throw new ApplicationError("NOT_FOUND", "Call session not found.");
-      if (!session.ended_at) throw new ApplicationError("VALIDATION_ERROR", "That call has not ended.");
       const people = new Set(session.participants.map((row) => row.user_id));
       if (!people.has(reporterId) || subjectId === reporterId || !people.has(subjectId)) {
         throw new ApplicationError("NOT_A_MATCH", "That person was not in this call.");
