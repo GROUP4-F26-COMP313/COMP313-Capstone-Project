@@ -3,6 +3,7 @@ import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import FeedbackScreen from "./FeedbackScreen";
+import { blockConfirmation } from "../lib/blockConfirmation";
 import { selectRating, selectTag } from "../lib/feedbackDraft";
 import type { EndedCall } from "../lib/feedbackScreen";
 
@@ -66,6 +67,17 @@ test("a half-step rating and a tag can be selected, and a note field is absent",
   assert.doesNotMatch(screen, /<textarea/i);
   assert.doesNotMatch(screen, /name="note"/i);
   assert.doesNotMatch(screen, /type="text"/i);
+});
+
+test("the report screen offers a separate block, and the confirmation names that block", () => {
+  const withPartner = markup({
+    ...ended,
+    partner: { ...ended.partner!, id: "00000000-0000-4000-8000-000000000002" },
+  });
+  assert.match(withPartner, /name="block"/);
+  assert.match(withPartner, /Block Ben/);
+  assert.equal(blockConfirmation("Ben"), "Ben is blocked. You will not be matched with them again.");
+  assert.doesNotMatch(markup(ended), /name="block"/);
 });
 
 test("the report control waits until the last minute is ready", () => {

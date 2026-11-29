@@ -6,7 +6,11 @@ function practiceLanguage(learner: QueueCandidate, partner: QueueCandidate): str
   return learner.target_languages.find(language => offered.has(language));
 }
 
-export function createMatchmakingService(queue: QueueRepository, matches: MatchRepository) {
+export function createMatchmakingService(
+  queue: QueueRepository,
+  matches: MatchRepository,
+  isBlocked: (first: string, second: string) => boolean = () => false,
+) {
   return {
     match(): MatchRecord[] {
       const created: MatchRecord[] = [];
@@ -16,6 +20,7 @@ export function createMatchmakingService(queue: QueueRepository, matches: MatchR
         if (!queue.get(first.user_id)) continue;
         for (const second of candidates.slice(firstIndex + 1)) {
           if (!queue.get(second.user_id)) continue;
+          if (isBlocked(first.user_id, second.user_id)) continue;
           const firstLanguage = practiceLanguage(first, second);
           const secondLanguage = practiceLanguage(second, first);
           if (!firstLanguage || !secondLanguage) continue;

@@ -205,7 +205,7 @@ test('report freezes the pre-click clip for 30 seconds, retries it unchanged, to
     expect(fresh.duration).toBeGreaterThan(1); expect(fresh.duration).toBeLessThan(10);
     const cancel = await openReport(f.pages[0]);
     const stopped = await f.pages[0].evaluate(() => window.recordingEncodes.video);
-    await cancel.dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await cancel.dialog.getByRole('button', { name: 'Back', exact: true }).click();
     await expect(cancel.dialog).toHaveCount(0);
     await expect.poll(() => f.pages[0].evaluate(() => window.recordingEncodes.video)).toBeGreaterThan(stopped);
     expect(f.errors).toEqual([]);

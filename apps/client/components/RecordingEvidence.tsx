@@ -1,14 +1,18 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { blockConfirmation } from '@/lib/blockConfirmation';
 import type { RecordingClip } from '@/lib/recording/recorder';
 
-export default function RecordingEvidence({ matchId, capture, onClose, onSubmitted }: {
-  matchId: string; capture: Promise<RecordingClip>; onClose: () => void; onSubmitted: () => void;
+export default function RecordingEvidence({ matchId, capture, onClose, onSubmitted, subjectId, subjectName }: {
+  matchId: string; capture: Promise<RecordingClip>; onClose: () => void; onSubmitted: (blocked: boolean) => void;
+  subjectId?: string; subjectName?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [clip, setClip] = useState<RecordingClip | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [blockUser, setBlockUser] = useState(false);
+  const [blockedNotice, setBlockedNotice] = useState('');
   useEffect(() => {
     const element = dialog.current; element?.showModal();
     let disposed = false;
@@ -20,7 +24,18 @@ export default function RecordingEvidence({ matchId, capture, onClose, onSubmitt
   async function submit() {
     if (!clip || saving) return;
     setSaving(true); setError('');
+    let didBlock = false;
     try {
+      if (blockUser && subjectId) {
+        const blockResponse = await fetch('/api/blocks', {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ user_id: subjectId }),
+        });
+        const blocked = await blockResponse.json().catch(() => null) as { message?: string } | null;
+        if (!blockResponse.ok) throw new Error(blocked?.message || 'This person could not be blocked.');
+        didBlock = true;
+        setBlockedNotice(blockConfirmation(subjectName || 'This person'));
+      }
       const contextResponse = await fetch(`/api/matches/${encodeURIComponent(matchId)}/recording-context`, { credentials: 'include', cache: 'no-store' });
       const context = await contextResponse.json();
       if (!contextResponse.ok) throw new Error(context.message || 'This call is no longer available.');
@@ -32,7 +47,7 @@ export default function RecordingEvidence({ matchId, capture, onClose, onSubmitt
         }, body: clip.blob,
       });
       if (!response.ok) throw new Error('The report recording could not be saved. Please try again.');
-      onSubmitted();
+      onSubmitted(didBlock);
     } catch (error) { setError(error instanceof Error ? error.message : 'The report recording could not be saved. Please try again.'); }
     finally { setSaving(false); }
   }
@@ -40,7 +55,9 @@ export default function RecordingEvidence({ matchId, capture, onClose, onSubmitt
     <header><h2 id="recording-title">Report user</h2><button type="button" aria-label="Close report" disabled={saving} onClick={onClose}>×</button></header>
     <p className="recording-disclosure">Up to the last 60 seconds before you pressed Report have been recorded and will be included with your report.</p>
     {!clip && !error && <p role="status">Preparing report recording…</p>}
+    {subjectId && <label className="recording-block"><input type="checkbox" name="block" checked={blockUser} disabled={saving} onChange={event => setBlockUser(event.target.checked)} />Block {subjectName || 'this user'}</label>}
+    {blockedNotice && <p role="status">{blockedNotice}</p>}
     {error && <p role="alert">{error}</p>}
-    <footer><button type="button" disabled={saving} onClick={onClose}>Cancel</button><button type="button" onClick={() => { void submit(); }} disabled={!clip || saving}>{saving ? 'Submitting…' : 'Report user'}</button></footer>
+    <footer><button type="button" disabled={saving} onClick={onClose}>Back</button><button type="button" onClick={() => { void submit(); }} disabled={!clip || saving}>{saving ? 'Submitting…' : 'Report user'}</button></footer>
   </dialog>;
 }

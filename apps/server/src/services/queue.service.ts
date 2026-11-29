@@ -19,11 +19,15 @@ export type QueueState =
   | { status: "waiting"; entry: QueueEntry }
   | { status: "matched"; entry: null; match: MatchDetails };
 
-export function createQueueService(repository: QueueRepository, matches: MatchRepository) {
+export function createQueueService(
+  repository: QueueRepository,
+  matches: MatchRepository,
+  isBlocked: (first: string, second: string) => boolean = () => false,
+) {
   const connections = new Map<string, { userId: string; token: string }>();
   const disconnected = new Set<string>();
   const events = new EventEmitter();
-  const matchmaking = createMatchmakingService(repository, matches);
+  const matchmaking = createMatchmakingService(repository, matches, isBlocked);
 
   function getState(userId: string): QueueState {
     const match = matches.get(userId);

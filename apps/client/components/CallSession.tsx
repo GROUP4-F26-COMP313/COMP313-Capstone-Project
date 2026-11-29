@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
+import { blockConfirmation } from "@/lib/blockConfirmation";
 import { feedbackForEndedCall, type EndedCall } from "@/lib/feedbackScreen";
 import { usePeerCall, type ShareSource } from "@/lib/usePeerCall";
 import DashboardIcon from "./DashboardIcon";
@@ -293,8 +294,8 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
         {sharePickerOpen && <SharePicker onClose={() => setSharePickerOpen(false)} onSelect={source => { setSharePickerOpen(false); call.shareScreen(source); }} />}
         {audioSettingsOpen && <AudioSettings devices={call.audioDevices} microphoneId={call.microphoneId} speakerId={speakerId} microphoneBusy={call.audioBusy} speakerBusy={speakerBusy} outputSupported={outputSupported} canRequestOutput={outputSupported && canRequestOutput} notice={speakerNotice || call.audioNotice} onMicrophone={call.selectMicrophone} onSpeaker={deviceId => { void selectSpeaker(deviceId); }} onClose={() => setAudioSettingsOpen(false)} />}
         {recording.message && <p className="recording-warning" role="status">{recording.message}</p>}
-        {evidenceCapture && <RecordingEvidence matchId={match.id} capture={evidenceCapture} onClose={closeReport} onSubmitted={() => {
-          setReportToast({ message: "Report evidence saved.", id: Date.now() });
+        {evidenceCapture && <RecordingEvidence matchId={match.id} capture={evidenceCapture} subjectId={match.partner.user_id} subjectName={partner} onClose={closeReport} onSubmitted={(blocked) => {
+          setReportToast({ message: blocked ? `${blockConfirmation(partner)} Report evidence saved.` : "Report evidence saved.", id: Date.now() });
           closeReport();
         }} />}
         <PartnerCard username={match.partner.username} open={profileOpen} onClose={() => setProfileOpen(false)} />
