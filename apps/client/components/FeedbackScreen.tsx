@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import DashboardIcon from "./DashboardIcon";
 import { blockConfirmation } from "../lib/blockConfirmation";
 import { EMPTY_FEEDBACK, FEEDBACK_TAGS, RATING_STEPS, TAG_LABELS, selectRating, toggleTag } from "../lib/feedbackDraft";
+import { EMPTY_FEEDBACK, FEEDBACK_TAGS, RATING_STEPS, TAG_LABELS, normalizeReason, reasonRequired, selectRating, tagsForSubmit, toggleFeedbackTag, validateReason, type FeedbackDraft } from "../lib/feedbackDraft";
 import { feedbackForEndedCall, type EndedCall } from "../lib/feedbackScreen";
 import type { RecordingClip } from "../lib/recording/recorder";
 import { LANGUAGES } from "../lib/languages";
@@ -18,7 +19,7 @@ function clock(seconds: number) {
   return `${Math.floor(safe / 60).toString().padStart(2, "0")}:${(safe % 60).toString().padStart(2, "0")}`;
 }
 
-export default function FeedbackScreen({ call, endReason, clip, clipPending, onDismiss, onQueueAgain, onReported, queuing, canQueueAgain, queueError }: {
+export default function FeedbackScreen({ call, endReason, clip, clipPending, onDismiss, onQueueAgain, onReported, queuing, canQueueAgain, queueError, initialDraft }: {
   call: EndedCall | null;
   endReason: string;
   clip: RecordingClip | null;
@@ -29,8 +30,9 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
   queuing: boolean;
   canQueueAgain: boolean;
   queueError: string;
+  initialDraft?: FeedbackDraft;
 }) {
-  const [draft, setDraft] = useState(EMPTY_FEEDBACK);
+  const [draft, setDraft] = useState(initialDraft ?? EMPTY_FEEDBACK);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -51,6 +53,11 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (draft.rating === null || !subjectId || submitting || submitted) return;
+    const reasonError = validateReason(draft.rating, draft.reason);
+    if (reasonError) {
+      setSubmitError(reasonError);
+      return;
+    }
     setSubmitting(true);
     setSubmitError("");
     try {
@@ -58,7 +65,12 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ subject_id: subjectId, rating: draft.rating, tags: draft.tags }),
+        body: JSON.stringify({
+          subject_id: subjectId,
+          rating: draft.rating,
+          tags: tagsForSubmit(draft),
+          ...(reasonRequired(draft.rating) ? { reason: normalizeReason(draft.reason) } : {}),
+        }),
       });
       if (response.status === 409) {
         setSubmitted(true);
@@ -177,12 +189,26 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
           <div className="call-tag-options">
             {FEEDBACK_TAGS.map(tag => (
               <label className="call-tag-option" key={tag}>
-                <input type="checkbox" name="tags" value={tag} checked={draft.tags.includes(tag)} onChange={() => setDraft(current => toggleTag(current, tag))} />
+                <input type="checkbox" name="tags" value={tag} checked={draft.tags.includes(tag)} onChange={() => setDraft(current => toggleFeedbackTag(current, tag))} />
                 <span>{TAG_LABELS[tag]}</span>
               </label>
             ))}
           </div>
         </fieldset>
+        {reasonRequired(draft.rating) && (
+          <label className="call-reason">
+            <span>Reason</span>
+            <textarea
+              name="reason"
+              value={draft.reason}
+              required
+              disabled={submitted}
+              aria-invalid={submitError === "A reason is required for a rating under 3."}
+              onChange={event => setDraft(current => ({ ...current, reason: event.target.value }))}
+            />
+            <p>Required for a rating under 3. Choosing No-show or Inappropriate behavior fills this in.</p>
+          </label>
+        )}
         <button type="submit" className="call-return" disabled={draft.rating === null || !subjectId || submitting || submitted}>{submitted ? "Feedback sent" : submitting ? "Sending…" : "Submit feedback"}</button>
         {submitError && <p className="call-requeue-error" role="alert">{submitError}</p>}
       </form>

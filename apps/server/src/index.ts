@@ -6,6 +6,7 @@ import { verifyGoogleIdToken } from "./utils/googleVerify";
 import { createPostgresRepository } from "./repositories/postgres";
 import { createPostgresCallSessionRepository } from "./repositories/callSession.repository";
 import { createPostgresReportRepository } from "./repositories/report.repository";
+import { createPostgresReportNoticeRepository } from "./repositories/reportNotice.repository";
 import { createPostgresReviewRepository } from "./repositories/review.repository";
 import { createPostgresFriendshipRepository } from "./repositories/friendship.repository";
 import { createPostgresChatRepository } from "./repositories/chat.repository";
@@ -13,6 +14,7 @@ import {
   createBlockDirectory,
   createPostgresBlockRepository,
 } from "./repositories/block.repository";
+import { createTurboScribeTranscriber } from "./services/transcription.service";
 
 const sessionSecret = process.env.SESSION_SECRET;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -33,6 +35,11 @@ const pool = createPool(databaseUrl);
 const recordingBucket = process.env.RECORDING_S3_BUCKET;
 const recordingRegion =
   process.env.RECORDING_AWS_REGION || "us-east-1";
+const recordingStorage = recordingBucket
+  ? createS3RecordingStorage(recordingBucket, recordingRegion)
+  : undefined;
+const turboEndpoint = process.env.TURBOSCRIBE_API_URL;
+const turboKey = process.env.TURBOSCRIBE_API_KEY;
 
 const blocks = createPostgresBlockRepository(pool);
 const blockDirectory = createBlockDirectory();
@@ -47,6 +54,12 @@ async function main() {
 
     verifyIdToken: (credential) =>
       verifyGoogleIdToken(credential, resolvedGoogleClientId),
+  callSessions: createPostgresCallSessionRepository(pool),
+  reviews: createPostgresReviewRepository(pool),
+  reports: createPostgresReportRepository(pool),
+  notices: createPostgresReportNoticeRepository(pool),
+  friendships: createPostgresFriendshipRepository(pool),
+  chats: createPostgresChatRepository(pool),
 
     sessionSecret: resolvedSessionSecret,
 
@@ -74,6 +87,21 @@ async function main() {
         process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
     },
   });
+  recording: {
+    repository: createPostgresRecordingRepository(pool),
+    storage: recordingStorage,
+    allowDevelopmentUploads:
+      process.env.NODE_ENV !== "production" &&
+      process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
+  },
+  transcribeReport: recordingStorage && turboEndpoint && turboKey
+    ? createTurboScribeTranscriber({
+        endpoint: turboEndpoint,
+        apiKey: turboKey,
+        read: (key) => recordingStorage.get(key),
+      })
+    : undefined,
+});
 
   server.listen(port, () => {
     console.log(`HolaThere server listening on ${port}`);

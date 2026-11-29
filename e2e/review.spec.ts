@@ -116,7 +116,7 @@ test("a review rejects another person, a bad rating, or a bad tag, and clamps we
   const ben = await user("Ben");
   const cara = await user("Cara");
   const session = await endedCall(ada.id, ben.id, 3);
-  const body = { subject_id: ben.id, rating: 0, tags: ["no-show"] };
+  const body = { subject_id: ben.id, rating: 0, tags: ["no-show"], reason: "Left the call" };
 
   assert.equal((await submit(ada.cookie, session.id, { ...body, rating: 0.2 })).status, 422);
   assert.equal((await submit(ada.cookie, session.id, { ...body, tags: ["mvp", "mvp"] })).status, 422);

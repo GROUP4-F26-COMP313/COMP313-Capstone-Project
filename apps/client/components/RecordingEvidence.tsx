@@ -6,8 +6,11 @@ import type { RecordingClip } from '@/lib/recording/recorder';
 export default function RecordingEvidence({ matchId, capture, onClose, onSubmitted, subjectId, subjectName }: {
   matchId: string; capture: Promise<RecordingClip>; onClose: () => void; onSubmitted: (blocked: boolean) => void;
   subjectId?: string; subjectName?: string;
+export default function RecordingEvidence({ matchId, subjectId, capture, onClose, onSubmitted }: {
+  matchId: string; subjectId: string; capture: Promise<RecordingClip>; onClose: () => void; onSubmitted: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const reportId = useRef<string | null>(null);
   const [clip, setClip] = useState<RecordingClip | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -37,17 +40,30 @@ export default function RecordingEvidence({ matchId, capture, onClose, onSubmitt
         setBlockedNotice(blockConfirmation(subjectName || 'This person'));
       }
       const contextResponse = await fetch(`/api/matches/${encodeURIComponent(matchId)}/recording-context`, { credentials: 'include', cache: 'no-store' });
-      const context = await contextResponse.json();
-      if (!contextResponse.ok) throw new Error(context.message || 'This call is no longer available.');
-      if (!context.development_uploads) throw new Error('Reporting is not available right now. Please try again later.');
-      const response = await fetch(`/api/calls/${context.session_id}/recordings?purpose=development`, {
+      const context = await contextResponse.json() as { session_id?: string; message?: string };
+      if (!contextResponse.ok || !context.session_id) throw new Error(context.message || 'This call is no longer available.');
+      let id = reportId.current;
+      if (!id) {
+        const filed = await fetch(`/api/calls/${encodeURIComponent(context.session_id)}/report`, {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ subject_id: subjectId }),
+        });
+        const report = await filed.json().catch(() => null) as { id?: string; message?: string } | null;
+        if (filed.status === 409) throw new Error('You already reported this person.');
+        if (!filed.ok || !report?.id) throw new Error(report?.message || 'The report could not be filed.');
+        id = report.id;
+        reportId.current = id;
+      }
+      const response = await fetch(`/api/calls/${encodeURIComponent(context.session_id)}/recordings?purpose=report&report_id=${encodeURIComponent(id)}`, {
         method: 'POST', credentials: 'include', headers: {
-          'Content-Type': clip.blob.type,
+          'Content-Type': clip.blob.type || 'video/webm',
           'X-Recording-Captured-At': clip.capturedAt,
         }, body: clip.blob,
       });
       if (!response.ok) throw new Error('The report recording could not be saved. Please try again.');
       onSubmitted(didBlock);
+      if (!response.ok) throw new Error('The report was filed, but the recording could not be saved. Please try again.');
+      onSubmitted();
     } catch (error) { setError(error instanceof Error ? error.message : 'The report recording could not be saved. Please try again.'); }
     finally { setSaving(false); }
   }
