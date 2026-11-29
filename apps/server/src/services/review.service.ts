@@ -40,6 +40,7 @@ export interface StoredReview {
   subject_id: string;
   rating: number;
   tags: string[];
+  reason: string | null;
 }
 
 export function createReviewService(calls: CallSessionService, reviews: ReviewRepository, reports?: ReportRepository) {
@@ -58,13 +59,15 @@ export function createReviewService(calls: CallSessionService, reviews: ReviewRe
         throw new ApplicationError("NOT_A_MATCH", "That person was not in this call.");
       }
       const reported = (await reports?.hasSubjectReport(sessionId, input.subjectId)) ?? false;
-      const change = weightChange(session, input.rating, input.tags, reported);
+      const tags = tagsWithReason(input.rating, input.tags, input.reason);
+      const change = weightChange(session, input.rating, tags, reported);
       const saved = await reviews.save({
         sessionId,
         reviewerId,
         subjectId: input.subjectId,
         rating: input.rating,
-        tags: input.tags,
+        tags,
+        reason: input.reason,
         delta: change.delta,
         goodSessionBonus: change.goodSessionBonus,
       });
@@ -89,7 +92,21 @@ function publicReview(review: ReviewRecord): StoredReview {
     subject_id: review.subject_id,
     rating: review.rating,
     tags: [...review.tags],
+    reason: review.reason,
   };
+}
+
+function tagsWithReason(rating: number, tags: string[], reason: string | null) {
+  const mapped = rating < 3 ? reasonTag(reason) : null;
+  if (!mapped || tags.includes(mapped)) return tags;
+  return [...tags, mapped];
+}
+
+function reasonTag(reason: string | null) {
+  const text = reason?.trim().toLowerCase() ?? "";
+  if (text === "no-show") return "no-show";
+  if (text === "inappropriate behavior") return "inappropriate-behavior";
+  return null;
 }
 
 function parseReview(body: unknown) {
@@ -120,5 +137,21 @@ function parseReview(body: unknown) {
     }
     seen.add(tag);
   }
-  return { subjectId: record.subject_id, rating: record.rating, tags: [...tags] as string[] };
+  return { subjectId: record.subject_id, rating: record.rating, tags: [...tags] as string[], reason: parseReason(record.rating, record.reason) };
+}
+
+function parseReason(rating: number, value: unknown) {
+  if (rating >= 3) {
+    if (typeof value === "string" && value.trim().length > 0) {
+      throw new ApplicationError("VALIDATION_ERROR", "A reason is only for a rating under 3.");
+    }
+    if (value != null && typeof value !== "string") {
+      throw new ApplicationError("VALIDATION_ERROR", "A reason is only for a rating under 3.");
+    }
+    return null;
+  }
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new ApplicationError("VALIDATION_ERROR", "A reason is required for a rating under 3.");
+  }
+  return value.trim();
 }

@@ -120,3 +120,11 @@ Each entry records the date, what the proposal said, what the build does instead
 **Build instead.** Filing already applied the weight change and the misconduct count. Dismiss closes the report and reverses those changes, so the reported person's weight and misconduct count match the pre-report values when nothing else has changed them since. Tag removals chosen with that dismiss still reverse those tag deltas. The video stays available to admins.
 
 **Decided by.** Recorded 2026-11-26 while implementing story 16.3.
+
+## 2026-11-28 — A rating under 3 stores a written reason
+
+**Plan.** A review has tags and a rating, and no note. The misconduct report also has no written reason.
+
+**Build instead.** On the post-call feedback screen, a rating under 3 shows a reason box. Empty or whitespace-only text is rejected. Choosing No-show or Inappropriate behavior writes that label into the box, and the person can edit it. The reason is stored on the review. If the text is exactly one of those two labels, that existing tag is selected as well, so its current weight deduction applies. A rating of 3 or higher does not ask for or store a reason. Review tags and the misconduct report stay separate.
+
+**Decided by.** Recorded 2026-11-28 while implementing story 17.4.
