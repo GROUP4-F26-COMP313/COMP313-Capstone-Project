@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import BlockButton from "@/components/BlockButton";
 import VerifiedBadge from "@/components/VerifiedBadge";
+import type { BlockTarget } from "@/lib/blocks";
 import { LANGUAGES } from "@/lib/languages";
 
 export interface PartnerProficient {
@@ -21,6 +23,8 @@ export interface PartnerCardProps {
   username: string;
   open: boolean;
   onClose: () => void;
+  // When set, the card offers a Block button for this person.
+  blockTarget?: BlockTarget;
 }
 
 function languageLabel(tag: string): string {
@@ -28,7 +32,7 @@ function languageLabel(tag: string): string {
   return known ? known.label : tag;
 }
 
-export default function PartnerCard({ username, open, onClose }: PartnerCardProps) {
+export default function PartnerCard({ username, open, onClose, blockTarget }: PartnerCardProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [profile, setProfile] = useState<PartnerProfile | null>(null);
@@ -136,7 +140,10 @@ export default function PartnerCard({ username, open, onClose }: PartnerCardProp
           </div>
         </div>
       ) : null}
-      <div className="mt-6">
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        {blockTarget ? (
+          <BlockButton target={blockTarget} name={visible?.display_name || username} />
+        ) : null}
         <button
           className="rounded-full border border-[#e3d7c6] bg-transparent px-4 py-2"
           type="button"

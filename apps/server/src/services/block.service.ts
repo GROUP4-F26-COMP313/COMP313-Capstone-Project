@@ -15,11 +15,22 @@ const UUID =
 
 export function createBlockService(
   blocks: BlockRepository,
-  calls: Pick<CallSessionRepository, "haveSharedConnectedCall">,
+  calls: Pick<CallSessionRepository, "haveSharedConnectedCall" | "find">,
   directory: BlockDirectory,
   accounts: Pick<AccountRepository, "getByUserId">,
   friendships: Pick<FriendshipRepository, "removeBetween">,
 ) {
+  // The one other person in a connected call the caller took part in.
+  async function partnerInCall(callerId: string, sessionId: string): Promise<string> {
+    const session = await calls.find(sessionId);
+    const inCall = session?.participants.some((row) => row.user_id.toLowerCase() === callerId);
+    const others = session?.participants.filter((row) => row.user_id.toLowerCase() !== callerId) ?? [];
+    if (!session || !inCall || !session.connected || others.length !== 1) {
+      throw new ApplicationError("UNAVAILABLE", "That person is not available.");
+    }
+    return others[0].user_id.toLowerCase();
+  }
+
   return {
     // Only the caller's own blocks. Who blocked the caller is never shown.
     async list(callerId: string): Promise<BlockedUser[]> {
@@ -38,9 +49,18 @@ export function createBlockService(
     },
 
     // Stores a block for the caller. The misconduct report is a different row.
-    async block(callerId: string, body: unknown): Promise<{ user_id: string }> {
+    // The body names either the person (user_id) or a past one-to-one call
+    // (session_id). Call history has no partner ids, so it blocks by call, and
+    // the reply then names the call, not the person.
+    async block(
+      callerId: string,
+      body: unknown,
+    ): Promise<{ user_id: string } | { session_id: string }> {
       const blockerId = callerId.toLowerCase();
-      const blockedId = parseUserId(body);
+      const target = parseTarget(body);
+      const blockedId = "user_id" in target
+        ? target.user_id
+        : await partnerInCall(blockerId, target.session_id);
       if (blockerId === blockedId) {
         throw new ApplicationError("VALIDATION_ERROR", "You cannot choose yourself.");
       }
@@ -52,7 +72,9 @@ export function createBlockService(
       directory.remember(saved.blocker_id, saved.blocked_id);
       // A block ends the friendship, and any pending request, for both people.
       await friendships.removeBetween(saved.blocker_id, saved.blocked_id);
-      return { user_id: saved.blocked_id };
+      return "user_id" in target
+        ? { user_id: saved.blocked_id }
+        : { session_id: target.session_id };
     },
 
     // Removes the caller's own block only. Someone else's block reads as missing.
@@ -71,11 +93,21 @@ export function createBlockService(
   };
 }
 
-function parseUserId(body: unknown): string {
+function parseTarget(body: unknown): { user_id: string } | { session_id: string } {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw new ApplicationError("VALIDATION_ERROR", "A valid user_id is required.");
+    throw new ApplicationError("VALIDATION_ERROR", "A valid user_id or session_id is required.");
   }
-  return parseId((body as Record<string, unknown>).user_id);
+  const { user_id: userId, session_id: sessionId } = body as Record<string, unknown>;
+  if (userId !== undefined && sessionId !== undefined) {
+    throw new ApplicationError("VALIDATION_ERROR", "Send user_id or session_id, not both.");
+  }
+  if (sessionId !== undefined) {
+    if (typeof sessionId !== "string" || !UUID.test(sessionId)) {
+      throw new ApplicationError("VALIDATION_ERROR", "A valid session_id is required.");
+    }
+    return { session_id: sessionId.toLowerCase() };
+  }
+  return { user_id: parseId(userId) };
 }
 
 function parseId(userId: unknown): string {

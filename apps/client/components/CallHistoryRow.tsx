@@ -20,6 +20,10 @@ export default function CallHistoryRow({ entry }: { entry: CallHistoryEntry }) {
   const color = avatarColors[entry.partners[0]?.native_language ?? ""] ?? "mint";
   // A partner's display name is their username, which the partner card looks up.
   const [profileFor, setProfileFor] = useState<string | null>(null);
+  // Only a connected one-to-one call can be used to block (the server checks too).
+  const blockTarget = entry.connected && entry.partners.length === 1
+    ? { session_id: entry.id }
+    : undefined;
   return (
     <li className="history-row" aria-label={`Call with ${partnerNames(entry)}, ${formatWhen(entry.started_at)}`}>
       <span className={`language-symbol conversation-avatar ${color}`} aria-hidden="true">{partnerInitials(entry)}</span>
@@ -53,7 +57,7 @@ export default function CallHistoryRow({ entry }: { entry: CallHistoryEntry }) {
           </button>
         ) : null)}
       </span>
-      <PartnerCard username={profileFor ?? ""} open={profileFor !== null} onClose={() => setProfileFor(null)} />
+      <PartnerCard username={profileFor ?? ""} open={profileFor !== null} onClose={() => setProfileFor(null)} blockTarget={blockTarget} />
     </li>
   );
 }

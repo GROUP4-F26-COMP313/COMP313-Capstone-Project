@@ -65,13 +65,17 @@ async function fixture(t: TestContext) {
   }
 
   function block(cookie: string | undefined, userId: string) {
+    return blockWith(cookie, { user_id: userId });
+  }
+
+  function blockWith(cookie: string | undefined, body: unknown) {
     return fetch(`${baseUrl}/blocks`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         ...(cookie ? { Cookie: `${COOKIE_NAME}=${cookie}` } : {}),
       },
-      body: JSON.stringify({ user_id: userId }),
+      body: JSON.stringify(body),
     });
   }
 
@@ -100,7 +104,7 @@ async function fixture(t: TestContext) {
   }
 
   return {
-    user, connectedCall, block, listBlocked, unblock, blocks, reports, directory,
+    user, connectedCall, block, blockWith, listBlocked, unblock, blocks, reports, directory,
     friendships, befriend, listFriends,
   };
 }
@@ -308,4 +312,49 @@ test("a block also clears a pending friend request in either direction", async (
   // Blocking with no friendship at all still succeeds.
   assert.equal((await block(ada.cookie, cora.id)).status, 201);
   assert.equal(await friendships.findBetween(ada.id, cora.id), null);
+});
+
+test("call history can block by call, without the reply naming the person", async (t) => {
+  const { user, connectedCall, blockWith, blocks, directory, befriend, friendships } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  const call = await connectedCall(ada.id, ben.id);
+  await befriend(ada.id, ben.id);
+
+  const unsigned = await blockWith(undefined, { session_id: call.id });
+  assert.equal(unsigned.status, 401);
+
+  const saved = await blockWith(ada.cookie, { session_id: call.id });
+  assert.equal(saved.status, 201);
+  const text = await saved.text();
+  assert.deepEqual(JSON.parse(text), { session_id: call.id });
+  assert.ok(!text.includes(ben.id));
+  assert.equal(await blocks.exists(ada.id, ben.id), true);
+  assert.equal(directory.isBlocked(ada.id, ben.id), true);
+  assert.equal(await friendships.findBetween(ada.id, ben.id), null);
+
+  // Blocking again by the same call keeps one row.
+  assert.equal((await blockWith(ada.cookie, { session_id: call.id })).status, 201);
+  assert.equal((await blocks.listForBlocker(ada.id)).length, 1);
+});
+
+test("blocking by call refuses calls the caller was not in, or that never connected", async (t) => {
+  const { user, connectedCall, blockWith, blocks } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  const cora = await user("Cora");
+  const theirs = await connectedCall(ben.id, cora.id);
+  const dropped = await connectedCall(ada.id, cora.id, false);
+
+  for (const sessionId of [theirs.id, dropped.id, "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b"]) {
+    const refused = await blockWith(ada.cookie, { session_id: sessionId });
+    assert.equal(refused.status, 403);
+    const body = await refused.json() as { error_code: string; message: string };
+    assert.equal(body.error_code, "UNAVAILABLE");
+    assert.doesNotMatch(body.message, /block/i);
+  }
+
+  assert.equal((await blockWith(ada.cookie, { session_id: "not-a-call" })).status, 422);
+  assert.equal((await blockWith(ada.cookie, { session_id: theirs.id, user_id: ben.id })).status, 422);
+  assert.equal((await blocks.listPairs()).length, 0);
 });
