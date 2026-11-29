@@ -82,7 +82,7 @@ export function selectRating(draft: FeedbackDraft, rating: number): FeedbackDraf
   if (!RATING_STEPS.some(step => step === rating)) {
     throw new Error("Rating must be from 0 to 5 in steps of 0.5.");
   }
-  return { reason: "", ...draft, rating };
+  return { ...draft, rating };
 }
 
 export function selectTag(draft: FeedbackDraft, tag: string): FeedbackDraft {
@@ -92,7 +92,7 @@ export function selectTag(draft: FeedbackDraft, tag: string): FeedbackDraft {
   if (draft.tags.includes(tag)) {
     throw new Error("Repeated tag.");
   }
-  return { reason: "", ...draft, tags: [...draft.tags, tag] };
+  return { ...draft, tags: [...draft.tags, tag] };
 }
 
 export function toggleTag(draft: FeedbackDraft, tag: string): FeedbackDraft {
@@ -100,17 +100,18 @@ export function toggleTag(draft: FeedbackDraft, tag: string): FeedbackDraft {
     throw new Error("Unknown tag.");
   }
   if (draft.tags.includes(tag)) {
-    return { reason: "", ...draft, tags: draft.tags.filter(item => item !== tag) };
+    return { ...draft, tags: draft.tags.filter(item => item !== tag) };
   }
   return selectTag(draft, tag);
 }
 
 export function toggleFeedbackTag(draft: FeedbackDraft, tag: string): FeedbackDraft {
   const next = toggleTag(draft, tag);
-  const label = isFeedbackTag(tag) ? REASON_LABELS[tag] : undefined;
+  if (!isFeedbackTag(tag)) return next;
+  const label = REASON_LABELS[tag];
   if (!label) return next;
   const turningOn = next.tags.includes(tag);
-  return { ...next, reason: turningOn ? fillReason(draft.reason ?? "", label) : clearReasonLabel(draft.reason ?? "", label) };
+  return { ...next, reason: turningOn ? fillReason(draft.reason, label) : clearReasonLabel(draft.reason, label) };
 }
 
 function isFeedbackTag(tag: string): tag is FeedbackTag {
