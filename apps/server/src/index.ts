@@ -9,6 +9,7 @@ import { createPostgresReportRepository } from "./repositories/report.repository
 import { createPostgresReviewRepository } from "./repositories/review.repository";
 import { createPostgresFriendshipRepository } from "./repositories/friendship.repository";
 import { createPostgresChatRepository } from "./repositories/chat.repository";
+import { createTurboScribeTranscriber } from "./services/transcription.service";
 
 const sessionSecret = process.env.SESSION_SECRET;
 const googleClientId = process.env.GOOGLE_CLIENT_ID;
@@ -26,6 +27,11 @@ const pool = createPool(databaseUrl);
 const recordingBucket = process.env.RECORDING_S3_BUCKET;
 const recordingRegion =
   process.env.RECORDING_AWS_REGION || "us-east-1";
+const recordingStorage = recordingBucket
+  ? createS3RecordingStorage(recordingBucket, recordingRegion)
+  : undefined;
+const turboEndpoint = process.env.TURBOSCRIBE_API_URL;
+const turboKey = process.env.TURBOSCRIBE_API_KEY;
 
 const server = createServer({
   repository: createPostgresRepository(pool),
@@ -48,18 +54,18 @@ const server = createServer({
 
   recording: {
     repository: createPostgresRecordingRepository(pool),
-
-    storage: recordingBucket
-      ? createS3RecordingStorage(
-          recordingBucket,
-          recordingRegion,
-        )
-      : undefined,
-
+    storage: recordingStorage,
     allowDevelopmentUploads:
       process.env.NODE_ENV !== "production" &&
       process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
   },
+  transcribeReport: recordingStorage && turboEndpoint && turboKey
+    ? createTurboScribeTranscriber({
+        endpoint: turboEndpoint,
+        apiKey: turboKey,
+        read: (key) => recordingStorage.get(key),
+      })
+    : undefined,
 });
 
 server.listen(port, () => {

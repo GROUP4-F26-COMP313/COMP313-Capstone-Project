@@ -40,7 +40,7 @@ export interface ReportClipAccess {
 
 interface ReportServiceOptions {
   storage?: RecordingStorage;
-  transcribe?: (reportId: string) => Promise<string>;
+  transcribe?: (reportId: string, objectKey: string) => Promise<string>;
   now?: () => number;
   reviews?: ReviewRepository;
   calls?: CallSessionService;
@@ -158,7 +158,7 @@ export function createReportService(
       }
       const objectKey = report.clip.object_key;
       try {
-        const text = (await options.transcribe?.(id))?.trim() ?? "";
+        const text = (await options.transcribe?.(id, objectKey))?.trim() ?? "";
         if (!text) {
           throw new ApplicationError("TRANSCRIPT_FAILED", "Transcription failed. The video was kept.");
         }
@@ -237,15 +237,8 @@ export function createReportService(
       const report = await reports.find(reportId);
       if (!report || report.reporter_id !== reporterId || report.session_id !== sessionId) return null;
       const saved = report.clip ? report : await reports.attachClip(reportId, clip);
-      if (!saved?.clip || !options.transcribe || saved.transcript_status === "ready") return saved;
-      try {
-        const text = (await options.transcribe(reportId))?.trim() ?? "";
-        if (!text) throw new Error("empty");
-        return reports.setTranscript(reportId, "ready", text);
-      } catch {
-        const failed = await reports.setTranscript(reportId, "failed", null);
-        return failed ?? saved;
-      }
+      if (!saved?.clip) return saved;
+      return submitTranscript(saved);
     },
     async dismiss(id: string, body: unknown): Promise<PublicReport> {
       requireId(id);
@@ -275,7 +268,45 @@ export function createReportService(
       }
       return present(saved, await reports.listByReporter(saved.reporter_id));
     },
+    async listNotices(reporterId: string) {
+      const rows = await notices.listUnread(reporterId);
+      return rows.map((row) => ({
+        id: row.id,
+        report_id: row.report_id,
+        outcome: row.outcome,
+        created_at: row.created_at,
+      }));
+    },
+    async acknowledgeNotice(reporterId: string, id: string) {
+      if (!UUID.test(id)) throw new ApplicationError("NOT_FOUND", "That update was not found.");
+      const saved = await notices.acknowledge(id, reporterId, new Date(now()).toISOString());
+      if (!saved) throw new ApplicationError("NOT_FOUND", "That update was not found.");
+    },
   };
+
+  async function submitTranscript(report: StoredReport): Promise<StoredReport> {
+    if (!report.clip || report.transcript_status === "ready" || !options.transcribe) return report;
+    const objectKey = report.clip.object_key;
+    try {
+      const text = (await options.transcribe(report.id, objectKey))?.trim() ?? "";
+      if (!text) throw new Error("empty");
+      return (await reports.setTranscript(report.id, "ready", text)) ?? report;
+    } catch {
+      return (await reports.setTranscript(report.id, "failed", null)) ?? report;
+    }
+  }
+
+  async function queueReporterNotice(report: StoredReport) {
+    const outcome = reporterOutcome(report);
+    if (!outcome) return;
+    await notices.enqueue({
+      id: randomUUID(),
+      reportId: report.id,
+      reporterId: report.reporter_id,
+      outcome,
+      createdAt: new Date(now()).toISOString(),
+    });
+  }
 
   async function chosenTags(report: StoredReport, ids: string[]) {
     const available = new Map((await removableTags(report)).map((tag) => [tag.id, tag]));
