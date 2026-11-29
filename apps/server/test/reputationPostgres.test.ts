@@ -20,7 +20,7 @@ test("PostgreSQL preserves existing scores, applies defaults and atomically gate
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
   try {
     const sql = path.resolve("apps/server/sql");
-    for (const file of readdirSync(sql).filter(name => /^\d+.*\.sql$/.test(name) && !name.startsWith("017")).sort()) {
+    for (const file of readdirSync(sql).filter(name => /^\d+.*\.sql$/.test(name) && name !== "017_reputation_matchmaking.sql").sort()) {
       await pool.query(readFileSync(path.join(sql, file), "utf8"));
     }
     const accounts = createPostgresRepository(pool);

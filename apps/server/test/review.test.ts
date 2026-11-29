@@ -163,7 +163,8 @@ test("a rating under 3 requires a reason, and an exact known reason selects that
   assert.deepEqual(exactBody.tags, ["no-show"]);
   assert.equal(exactBody.reason, "No-show");
   assert.equal((await reviews.find(exactSession.id, ada.id, ben.id))?.reason, "No-show");
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 58);
+  // 75 initial - 2 for the rating - 10 for the mapped no-show tag.
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 63);
 
   const customSession = await endedCall(ada.id, cara.id);
   const custom = await submit(ada.cookie, customSession.id, { subject_id: cara.id, rating: 2, tags: [], reason: "They left early" });
@@ -171,7 +172,8 @@ test("a rating under 3 requires a reason, and an exact known reason selects that
   assert.equal(custom.status, 201);
   assert.deepEqual(customBody.tags, []);
   assert.equal(customBody.reason, "They left early");
-  assert.equal((await accounts.getByUserId(cara.id))?.profile.weight, 72);
+  // A custom reason adds no negative tag: 75 - 2 + 4 completion bonus.
+  assert.equal((await accounts.getByUserId(cara.id))?.profile.weight, 77);
 
   const neutral = await endedCall(ben.id, cara.id);
   const held = await submit(ben.cookie, neutral.id, { subject_id: cara.id, rating: 3, tags: [] });
