@@ -149,7 +149,7 @@ test("a report after a good review reverses that bonus, and the post-call clip s
   assert.equal((await request(ben.cookie, "GET", `/admin/reports/${body.id}/video`)).status, 403);
 });
 
-test("reporting the current call stores both people, and a later session id still refers to them", async (t) => {
+test("reporting the current call stores both people, and the report remains after the reporter leaves", async (t) => {
   const { accounts, calls, reports, uploaded, user, request, baseUrl } = await fixture(t);
   const ada = user("Ada");
   const ben = user("Ben");
@@ -202,6 +202,12 @@ test("reporting the current call stores both people, and a later session id stil
   assert.equal(stored.subject.id, ben.id);
   assert.equal(stored.session_id, open.id);
   assert.notEqual(later.id, open.id);
+
+  await calls.end(open.id, new Date());
+  const afterLeave = await reports.find(body.id);
+  assert.equal(afterLeave?.reporter_id, ada.id);
+  assert.equal(afterLeave?.subject_id, ben.id);
+  assert.equal(afterLeave?.session_id, open.id);
 });
 
 test("a report during the call keeps the latest minute and sends that file on; a rating keeps nothing", async (t) => {
