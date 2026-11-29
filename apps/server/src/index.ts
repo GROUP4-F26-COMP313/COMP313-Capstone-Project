@@ -6,6 +6,7 @@ import { verifyGoogleIdToken } from "./utils/googleVerify";
 import { createPostgresRepository } from "./repositories/postgres";
 import { createPostgresCallSessionRepository } from "./repositories/callSession.repository";
 import { createPostgresReportRepository } from "./repositories/report.repository";
+import { createPostgresReportNoticeRepository } from "./repositories/reportNotice.repository";
 import { createPostgresReviewRepository } from "./repositories/review.repository";
 import { createPostgresFriendshipRepository } from "./repositories/friendship.repository";
 import { createPostgresChatRepository } from "./repositories/chat.repository";
@@ -44,6 +45,7 @@ const server = createServer({
   callSessions: createPostgresCallSessionRepository(pool),
   reviews: createPostgresReviewRepository(pool),
   reports: createPostgresReportRepository(pool),
+  notices: createPostgresReportNoticeRepository(pool),
   friendships: createPostgresFriendshipRepository(pool),
   chats: createPostgresChatRepository(pool),
 

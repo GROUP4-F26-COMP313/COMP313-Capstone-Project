@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { ApplicationError } from "../errors";
 import type { ReportClip, ReportRepository, StoredReport, TranscriptStatus } from "../repositories/report.repository";
+import {
+  createMemoryReportNoticeRepository,
+  type ReportNoticeRepository,
+  type ReportOutcome,
+} from "../repositories/reportNotice.repository";
 import type { ReviewRepository } from "../repositories/review.repository";
 import type { FiledConsequence } from "../utils/misconductRules";
 import type { AccountRepository } from "../types";
@@ -44,6 +49,7 @@ interface ReportServiceOptions {
   now?: () => number;
   reviews?: ReviewRepository;
   calls?: CallSessionService;
+  notices?: ReportNoticeRepository;
 }
 
 export function createReportService(
@@ -52,6 +58,7 @@ export function createReportService(
   options: ReportServiceOptions = {},
 ) {
   const now = options.now ?? Date.now;
+  const notices = options.notices ?? createMemoryReportNoticeRepository();
 
   async function present(report: StoredReport, history: StoredReport[]): Promise<PublicReport> {
     const names = new Map<string, string>();
@@ -187,6 +194,7 @@ export function createReportService(
       const saved = report.decision === "confirmed" ? report : await reports.decide(id, "confirmed");
       if (!saved) throw new ApplicationError("NOT_FOUND", "Report not found.");
       await assertSubjectUnchanged(before, saved.subject_id);
+      await queueReporterNotice(saved);
       return present(saved, await reports.listByReporter(saved.reporter_id));
     },
     async markAbusive(id: string): Promise<PublicReport> {
@@ -211,7 +219,6 @@ export function createReportService(
       const subjectId = parseSubjectId(body);
       const session = await options.calls?.find(sessionId);
       if (!session) throw new ApplicationError("NOT_FOUND", "Call session not found.");
-      if (!session.ended_at) throw new ApplicationError("VALIDATION_ERROR", "That call has not ended.");
       const people = new Set(session.participants.map((row) => row.user_id));
       if (!people.has(reporterId) || subjectId === reporterId || !people.has(subjectId)) {
         throw new ApplicationError("NOT_A_MATCH", "That person was not in this call.");
@@ -249,6 +256,7 @@ export function createReportService(
         throw new ApplicationError("CONFLICT", "This report already has a decision.");
       }
       if (report.decision === "dismissed") {
+        await queueReporterNotice(report);
         return present(report, await reports.listByReporter(report.reporter_id));
       }
       const chosen = await chosenTags(report, removeIds);
@@ -266,6 +274,7 @@ export function createReportService(
       if (clipKey && saved.clip?.object_key !== clipKey) {
         throw new Error("Dismissing a report must keep the retained clip.");
       }
+      await queueReporterNotice(saved);
       return present(saved, await reports.listByReporter(saved.reporter_id));
     },
     async listNotices(reporterId: string) {
@@ -325,6 +334,13 @@ export function createReportService(
       throw new Error("Confirming or marking a report abusive must not change the reported person's weight or misconduct count.");
     }
   }
+}
+
+function reporterOutcome(report: StoredReport): ReportOutcome | null {
+  if (report.decision === "dismissed") return "dismissed";
+  if (report.decision === "confirmed" && report.consequence.outcome === "warning") return "warned";
+  if (report.decision === "confirmed" && report.consequence.outcome === "ban") return "banned";
+  return null;
 }
 
 function parseSubjectId(body: unknown): string {
