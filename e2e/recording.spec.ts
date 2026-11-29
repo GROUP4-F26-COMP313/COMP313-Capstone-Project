@@ -110,6 +110,15 @@ async function openReport(page: Page) {
   return { dialog, clickedAt };
 }
 
+// After a report is saved, the panel asks what to do next (18.2). These tests stay in the call.
+async function keepTalking(page: Page) {
+  const next = page.getByRole('dialog', { name: 'Report sent', exact: true });
+  await expect(next.getByRole('button', { name: 'Block and Leave', exact: true })).toBeVisible();
+  await expect(next.getByRole('button', { name: 'Leave', exact: true })).toBeVisible();
+  await next.getByRole('button', { name: 'Keep talking', exact: true }).click();
+  await expect(next).toHaveCount(0);
+}
+
 type Upload = { body: Buffer; capturedAt: string; savedId?: string };
 async function interceptEvidence(page: Page, realS3 = false, failFirst = false) {
   const uploads: Upload[] = [];
@@ -174,12 +183,16 @@ test('report freezes the pre-click clip for 30 seconds, retries it unchanged, to
     expect(await f.pages[0].evaluate(() => window.recordingEncodes)).toEqual(frozen);
     expect(await f.pages[1].evaluate(() => window.recordingEncodes.video)).toBeGreaterThan(partnerBefore);
     await dialog.getByRole('button', { name: 'Report user', exact: true }).click();
-    await expect(dialog.getByRole('alert')).toHaveText(/could not be saved/);
+    // The report is sent even though the clip failed; the panel offers a retry.
+    const sent = f.pages[0].getByRole('dialog', { name: 'Report sent', exact: true });
+    await expect(sent.getByRole('status')).toHaveText(/recording couldn.t be saved/);
     await expect(f.pages[0].locator('.call-toast')).toHaveCount(0);
     expect(await f.pages[0].evaluate(() => window.recordingEncodes)).toEqual(frozen);
     const savedResponse = f.pages[0].waitForResponse(response => response.url().includes('/recordings?') && response.url().includes('purpose=report') && response.status() === 201);
-    await dialog.getByRole('button', { name: 'Report user', exact: true }).click();
+    await sent.getByRole('button', { name: 'Try again', exact: true }).click();
     await savedResponse;
+    await expect(sent.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
+    await keepTalking(f.pages[0]);
     await expect(dialog).toHaveCount(0);
     await expect(f.pages[0].locator('.call-toast')).toHaveText('Report evidence saved.');
     await f.pages[0].screenshot({ path: info.outputPath('report-toast.png') });
@@ -202,6 +215,7 @@ test('report freezes the pre-click clip for 30 seconds, retries it unchanged, to
     await f.pages[0].waitForTimeout(2500);
     const again = await openReport(f.pages[0]);
     await again.dialog.getByRole('button', { name: 'Report user', exact: true }).click();
+    await keepTalking(f.pages[0]);
     await expect(again.dialog).toHaveCount(0);
     await expect.poll(() => uploads.length).toBe(3);
     const fresh = await test.step('Decode fresh recording', () => decodeClip(f.pages[0], uploads[2].body, []), { timeout: 20_000 });
@@ -237,6 +251,7 @@ test('a report captures the last minute of shared screen and both cameras withou
     await f.pages[0].waitForTimeout(65_000);
     const { dialog } = await openReport(f.pages[0]);
     await dialog.getByRole('button', { name: 'Report user', exact: true }).click();
+    await keepTalking(f.pages[0]);
     await expect(dialog).toHaveCount(0);
     await expect.poll(() => uploads.length).toBe(1);
     const clip = await decodeClip(f.pages[0], uploads[0].body, [[100,350],[900,110],[900,400]]);

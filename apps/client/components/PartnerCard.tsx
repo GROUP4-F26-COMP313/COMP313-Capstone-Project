@@ -25,6 +25,9 @@ export interface PartnerCardProps {
   onClose: () => void;
   // When set, the card offers a Block button for this person.
   blockTarget?: BlockTarget;
+  // In a live call, blocking also leaves it.
+  blockEndsCall?: boolean;
+  onBlocked?: () => void;
 }
 
 function languageLabel(tag: string): string {
@@ -32,7 +35,7 @@ function languageLabel(tag: string): string {
   return known ? known.label : tag;
 }
 
-export default function PartnerCard({ username, open, onClose, blockTarget }: PartnerCardProps) {
+export default function PartnerCard({ username, open, onClose, blockTarget, blockEndsCall, onBlocked }: PartnerCardProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [profile, setProfile] = useState<PartnerProfile | null>(null);
@@ -142,7 +145,12 @@ export default function PartnerCard({ username, open, onClose, blockTarget }: Pa
       ) : null}
       <div className="mt-6 flex flex-wrap items-center gap-3">
         {blockTarget ? (
-          <BlockButton target={blockTarget} name={visible?.display_name || username} />
+          <BlockButton
+            target={blockTarget}
+            name={visible?.display_name || username}
+            endsCall={blockEndsCall}
+            onBlocked={onBlocked}
+          />
         ) : null}
         <button
           className="rounded-full border border-[#e3d7c6] bg-transparent px-4 py-2"

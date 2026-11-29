@@ -10,10 +10,12 @@ export default function BlockButton({
   target,
   name,
   onBlocked,
+  endsCall = false,
 }: {
   target: BlockTarget;
   name: string;
   onBlocked?: () => void;
+  endsCall?: boolean;
 }) {
   const [step, setStep] = useState<"idle" | "confirm" | "saving" | "done">("idle");
   const [error, setError] = useState("");
@@ -61,7 +63,7 @@ export default function BlockButton({
   return (
     <div className="block-button-confirm flex flex-wrap items-center gap-2 text-sm" role="group" aria-label={`Block ${name}`}>
       <span className="text-[#1c1915]">
-        Block {name}? You won&apos;t be matched again, and you&apos;ll stop being friends.
+        Block {name}?{endsCall ? " This ends the call." : ""} You won&apos;t be matched again, and you&apos;ll stop being friends.
       </span>
       <button
         type="button"
@@ -71,7 +73,7 @@ export default function BlockButton({
         disabled={step === "saving"}
         onClick={() => void confirm()}
       >
-        {step === "saving" ? "Blocking…" : "Block"}
+        {step === "saving" ? "Blocking…" : endsCall ? "Block and Leave" : "Block"}
       </button>
       <button
         type="button"

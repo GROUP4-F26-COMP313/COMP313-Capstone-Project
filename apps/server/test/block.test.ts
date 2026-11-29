@@ -11,6 +11,11 @@ import { createMemoryRepository } from "../src/repositories/memory";
 import { createQueueRepository } from "../src/repositories/queue.repository";
 import { createMemoryReportRepository } from "../src/repositories/report.repository";
 import { createMatchmakingService } from "../src/services/matchmaking.service";
+import { randomUUID } from "node:crypto";
+import type { MatchParticipant } from "../src/repositories/match.repository";
+import { createBlockService } from "../src/services/block.service";
+import { createCallService } from "../src/services/call.service";
+import { createQueueService } from "../src/services/queue.service";
 import { COOKIE_NAME, signSession } from "../src/utils/sessionCookie";
 
 const SECRET = "block-test-secret";
@@ -357,4 +362,79 @@ test("blocking by call refuses calls the caller was not in, or that never connec
   assert.equal((await blockWith(ada.cookie, { session_id: "not-a-call" })).status, 422);
   assert.equal((await blockWith(ada.cookie, { session_id: theirs.id, user_id: ben.id })).status, 422);
   assert.equal((await blocks.listPairs()).length, 0);
+});
+
+// A live one-to-one call, wired the way app.ts wires a block to the queue.
+function liveCall(t: TestContext) {
+  const matches = createMatchRepository();
+  const queue = createQueueService(createQueueRepository(), matches);
+  const calls = createCallService(matches, queue);
+  const callSessions = createMemoryCallSessionRepository();
+  const blocks = createMemoryBlockRepository();
+  const directory = createBlockDirectory();
+  const service = createBlockService(
+    blocks,
+    callSessions,
+    directory,
+    createMemoryRepository(),
+    createMemoryFriendshipRepository(),
+    (blockerId, blockedId) => queue.endMatchBetween(blockerId, blockedId),
+  );
+  const sent: Array<{ to: string; name: string; data: Record<string, unknown> }> = [];
+  calls.events.on("send", (to, name, data) => sent.push({ to, name, data }));
+  t.after(() => calls.close());
+
+  const person = (id: string): MatchParticipant => ({
+    id, user_id: id, connection_id: `${id}-tab`, target_languages: ["fr"], target_language: "fr",
+    joined_at: new Date().toISOString(),
+    profile: { display_name: id, username: id, native_language: "en", proficient: [], targets: ["fr"] },
+  });
+
+  async function pair() {
+    const [first, second] = [randomUUID(), randomUUID()];
+    const match = matches.add(person(first), person(second));
+    queue.connect(`${first}-tab`, first, `${first}-token`);
+    queue.connect(`${second}-tab`, second, `${second}-token`);
+    for (const id of [first, second]) calls.ready(id, `${id}-tab`, { match_id: match.id });
+    const session = await callSessions.create({
+      kind: "queue",
+      participants: [{ userId: first, queuedAt: null }, { userId: second, queuedAt: null }],
+    });
+    await callSessions.markConnected(session.id, "direct");
+    return { first, second, match };
+  }
+
+  return { matches, queue, calls, service, sent, pair };
+}
+
+test("blocking during a live call ends it for both as an ordinary leave", async (t) => {
+  const f = liveCall(t);
+  const { first: ada, second: ben, match } = await f.pair();
+  f.sent.length = 0;
+
+  await f.service.block(ada, { user_id: ben });
+
+  const ended = f.sent.filter((event) => event.name === "call.ended");
+  assert.deepEqual(ended.map((event) => event.to).sort(), [`${ada}-tab`, `${ben}-tab`].sort());
+  for (const event of ended) {
+    // Ben sees the same thing he would if Ada had pressed Leave.
+    assert.deepEqual(event.data, { match_id: match.id, reason: "left", ended_by: ada });
+  }
+  assert.equal(f.matches.get(ada), null);
+  assert.equal(f.matches.get(ben), null);
+  assert.throws(() => f.calls.signal(ben, `${ben}-tab`, { match_id: match.id, description: { type: "offer", sdp: "late" } }));
+});
+
+test("a block outside a live call leaves everyone else's calls alone", async (t) => {
+  const f = liveCall(t);
+  const { first: ada, second: ben } = await f.pair();
+  const { first: cora, second: dan } = await f.pair();
+  // End Ada and Ben's call first, then block afterwards.
+  f.calls.hangup(ada, `${ada}-tab`, { match_id: f.matches.get(ada)!.id });
+  f.sent.length = 0;
+
+  await f.service.block(ada, { user_id: ben });
+
+  assert.equal(f.sent.filter((event) => event.name === "call.ended").length, 0);
+  assert.ok(f.matches.hasActiveMatch(cora, dan));
 });

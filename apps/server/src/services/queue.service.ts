@@ -169,6 +169,11 @@ export function createQueueService(
       }
       endMatch(userId, reason);
     },
+    // Ends a live match between these two people, if there is one, as an
+    // ordinary leave by userId. Used when a block is saved mid-call.
+    endMatchBetween(userId: string, partnerId: string, reason = "left") {
+      if (matches.hasActiveMatch(userId, partnerId)) endMatch(userId, reason);
+    },
     logout(token: string) {
       events.emit("logout", token);
       for (const [connectionId, connection] of connections) {

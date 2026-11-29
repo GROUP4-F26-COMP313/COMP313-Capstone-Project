@@ -19,6 +19,8 @@ export function createBlockService(
   directory: BlockDirectory,
   accounts: Pick<AccountRepository, "getByUserId">,
   friendships: Pick<FriendshipRepository, "removeBetween">,
+  // Ends a live call between the pair. The other person sees a normal leave.
+  endLiveCall: (blockerId: string, blockedId: string) => void = () => {},
 ) {
   // The one other person in a connected call the caller took part in.
   async function partnerInCall(callerId: string, sessionId: string): Promise<string> {
@@ -72,6 +74,8 @@ export function createBlockService(
       directory.remember(saved.blocker_id, saved.blocked_id);
       // A block ends the friendship, and any pending request, for both people.
       await friendships.removeBetween(saved.blocker_id, saved.blocked_id);
+      // Blocking mid-call leaves the call, even if the blocker's tab never hangs up.
+      endLiveCall(saved.blocker_id, saved.blocked_id);
       return "user_id" in target
         ? { user_id: saved.blocked_id }
         : { session_id: target.session_id };

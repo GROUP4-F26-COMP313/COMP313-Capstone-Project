@@ -21,7 +21,9 @@ function supportsScreenSharing() {
   return isDesktop() && typeof navigator.mediaDevices?.getDisplayMedia === "function";
 }
 
-export function usePeerCall(matchId: string, socket: Socket) {
+// partnerId lets the hook tell "my partner left" from "the server ended the
+// call on my behalf" (for example, after I block them mid-call).
+export function usePeerCall(matchId: string, socket: Socket, partnerId?: string) {
   const [phase, setPhase] = useState<Phase>("preparing");
   const [remaining, setRemaining] = useState(6);
   const [localMedia, setLocalMedia] = useState<Media>({ audio: true, video: true });
@@ -401,8 +403,10 @@ export function usePeerCall(matchId: string, socket: Socket) {
       if (data.match_id === matchId && !ended) setRemoteMedia({ audio: data.audio, video: data.video, sharing: data.sharing });
     }
     function reconnecting(data: { match_id: string }) { if (data.match_id === matchId) recover(); }
-    function callEnded(data: { match_id: string; reason: string }) {
-      if (data.match_id === matchId) finish(data.reason === "connection-lost" ? "Connection lost. Please try again." : "Your partner left the call.", false);
+    function callEnded(data: { match_id: string; reason: string; ended_by?: string }) {
+      if (data.match_id !== matchId) return;
+      const endedByMe = Boolean(partnerId && data.ended_by && data.ended_by !== partnerId);
+      finish(data.reason === "connection-lost" ? "Connection lost. Please try again." : endedByMe ? "You left the call." : "Your partner left the call.", false);
     }
     function connected() {
       if (ended) { send("call.hangup"); return; }
@@ -502,7 +506,7 @@ export function usePeerCall(matchId: string, socket: Socket) {
       window.removeEventListener("pagehide", pageLeave);
       navigator.mediaDevices?.removeEventListener("devicechange", refreshDevices);
     };
-  }, [matchId, socket]);
+  }, [matchId, socket, partnerId]);
 
   return {
     phase, remaining, localMedia, remoteMedia, localStream, remoteStream, notice, endReason, duration,
