@@ -1,6 +1,7 @@
 import { ApplicationError } from "../errors";
 import type { BlockDirectory, BlockRepository } from "../repositories/block.repository";
 import type { CallSessionRepository } from "../repositories/callSession.repository";
+import type { FriendshipRepository } from "../repositories/friendship.repository";
 import type { AccountRepository } from "../types";
 
 export interface BlockedUser {
@@ -17,6 +18,7 @@ export function createBlockService(
   calls: Pick<CallSessionRepository, "haveSharedConnectedCall">,
   directory: BlockDirectory,
   accounts: Pick<AccountRepository, "getByUserId">,
+  friendships: Pick<FriendshipRepository, "removeBetween">,
 ) {
   return {
     // Only the caller's own blocks. Who blocked the caller is never shown.
@@ -48,6 +50,8 @@ export function createBlockService(
       }
       const saved = await blocks.create(blockerId, blockedId);
       directory.remember(saved.blocker_id, saved.blocked_id);
+      // A block ends the friendship, and any pending request, for both people.
+      await friendships.removeBetween(saved.blocker_id, saved.blocked_id);
       return { user_id: saved.blocked_id };
     },
 

@@ -189,7 +189,7 @@ function createApplication({
   const matches = createMatchRepository();
   const profileService = createProfileService(repository, matches, callSessions);
   const queueService = createQueueService(createQueueRepository(), matches, blockDirectory.isBlocked);
-  const block = createBlockController(createBlockService(blocks, callSessions, blockDirectory, repository));
+  const block = createBlockController(createBlockService(blocks, callSessions, blockDirectory, repository, friendships));
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);
   const certificate = createCertificateController(createCertificateService(repository));

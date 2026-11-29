@@ -1280,3 +1280,37 @@ test(
     assert.equal(calls, 2);
   },
 );
+test(
+  "neither side of a block can send or read direct messages, and the error never names a block",
+  async () => {
+    const f = fixture();
+
+    await f.acceptFriendship();
+
+    for (const [blocker, blocked] of [
+      [f.ada, f.bea],
+      [f.bea, f.ada],
+    ]) {
+      f.blocked.add(`${blocker}:${blocked}`);
+
+      for (const sender of [f.ada, f.bea]) {
+        for (const attempt of [
+          () => f.service.sendDirectMessage(sender, f.conversationId, "Hello?"),
+          () => f.service.sendMessage(sender, f.conversationId, "Hello?"),
+          () => f.service.listDirectMessages(sender, f.conversationId),
+          () => f.service.listMessages(sender, f.conversationId),
+        ]) {
+          await assert.rejects(attempt(), (error: unknown) =>
+            error instanceof ApplicationError &&
+            error.code === "UNAVAILABLE" &&
+            !/block/i.test(error.message),
+          );
+        }
+      }
+
+      f.blocked.delete(`${blocker}:${blocked}`);
+    }
+
+    assert.equal(f.messages.length, 0);
+  },
+);

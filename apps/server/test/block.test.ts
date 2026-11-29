@@ -5,6 +5,7 @@ import test, { type TestContext } from "node:test";
 import { createApp } from "../src/app";
 import { createBlockDirectory, createMemoryBlockRepository } from "../src/repositories/block.repository";
 import { createMemoryCallSessionRepository } from "../src/repositories/callSession.repository";
+import { createMemoryFriendshipRepository } from "../src/repositories/friendship.repository";
 import { createMatchRepository } from "../src/repositories/match.repository";
 import { createMemoryRepository } from "../src/repositories/memory";
 import { createQueueRepository } from "../src/repositories/queue.repository";
@@ -20,11 +21,14 @@ async function fixture(t: TestContext) {
   const blocks = createMemoryBlockRepository();
   const reports = createMemoryReportRepository();
   const directory = createBlockDirectory();
+  const friendships = createMemoryFriendshipRepository();
   const app = createApp({
     repository: accounts,
     callSessions,
     blocks,
     blockDirectory: directory,
+    friendships,
+    isBlockedBetween: async (first, second) => directory.isBlocked(first, second),
     reports,
     sessionSecret: SECRET,
     verifyIdToken: async () => {
@@ -84,7 +88,21 @@ async function fixture(t: TestContext) {
     });
   }
 
-  return { user, connectedCall, block, listBlocked, unblock, blocks, reports, directory };
+  async function befriend(requester: string, addressee: string) {
+    const request = await friendships.createPending(requester, addressee);
+    await friendships.acceptPending(request.id, addressee);
+  }
+
+  function listFriends(cookie: string) {
+    return fetch(`${baseUrl}/friends`, {
+      headers: { Cookie: `${COOKIE_NAME}=${cookie}` },
+    });
+  }
+
+  return {
+    user, connectedCall, block, listBlocked, unblock, blocks, reports, directory,
+    friendships, befriend, listFriends,
+  };
 }
 
 test("a block is stored apart from a report, and a second block in the same direction does not add a row", async (t) => {
@@ -248,4 +266,46 @@ test("with blocks in both directions, one unblock keeps the pair unmatched", asy
 
   assert.equal((await unblock(ben.cookie, ada.id)).status, 204);
   assert.equal(wouldMatch(directory.isBlocked, ada.id, ben.id), true);
+});
+
+test("a block removes the friendship for both people, and unblocking does not bring it back", async (t) => {
+  const { user, connectedCall, block, unblock, friendships, befriend, listFriends } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  const cora = await user("Cora");
+  await connectedCall(ada.id, ben.id);
+  await connectedCall(ada.id, cora.id);
+  await befriend(ben.id, ada.id);
+  await befriend(ada.id, cora.id);
+
+  assert.equal((await block(ada.cookie, ben.id)).status, 201);
+  assert.equal(await friendships.findBetween(ada.id, ben.id), null);
+  // Only the blocked pair loses the friendship.
+  assert.equal((await friendships.findBetween(ada.id, cora.id))?.status, "accepted");
+
+  for (const cookie of [ada.cookie, ben.cookie]) {
+    const body = await (await listFriends(cookie)).json() as { friends: Array<{ requester_id: string; addressee_id: string }> };
+    assert.equal(body.friends.some((row) => [row.requester_id, row.addressee_id].includes(ada.id) && [row.requester_id, row.addressee_id].includes(ben.id)), false);
+  }
+
+  assert.equal((await unblock(ada.cookie, ben.id)).status, 204);
+  assert.equal(await friendships.findBetween(ada.id, ben.id), null);
+});
+
+test("a block also clears a pending friend request in either direction", async (t) => {
+  const { user, connectedCall, block, friendships } = await fixture(t);
+  const ada = await user("Ada");
+  const ben = await user("Ben");
+  const cora = await user("Cora");
+  await connectedCall(ada.id, ben.id);
+  await connectedCall(ada.id, cora.id);
+  await friendships.createPending(ben.id, ada.id);
+  await friendships.createPending(ada.id, cora.id);
+
+  assert.equal((await block(ada.cookie, ben.id)).status, 201);
+  assert.equal(await friendships.findBetween(ada.id, ben.id), null);
+
+  // Blocking with no friendship at all still succeeds.
+  assert.equal((await block(ada.cookie, cora.id)).status, 201);
+  assert.equal(await friendships.findBetween(ada.id, cora.id), null);
 });
