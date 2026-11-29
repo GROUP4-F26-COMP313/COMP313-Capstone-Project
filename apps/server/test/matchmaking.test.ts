@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createBlockDirectory } from "../src/repositories/block.repository";
 import { createMatchRepository } from "../src/repositories/match.repository";
 import { createQueueRepository, type QueueCandidate } from "../src/repositories/queue.repository";
 import { createMatchmakingService } from "../src/services/matchmaking.service";
@@ -50,4 +51,23 @@ test("FIFO skips incompatible people and reserves the oldest compatible pair onl
   assert.equal(matches.hasActiveMatch("Ada", "Cora"), true);
   assert.equal(matches.hasActiveMatch("Ada", "Bea"), false);
   assert.deepEqual(matchmaking.match(), []);
+});
+
+test("either direction of a block keeps that pair unmatched and leaves everyone else eligible", () => {
+  for (const [blocker, blockedId] of [["Ada", "Bea"], ["Bea", "Ada"]] as const) {
+    const queue = createQueueRepository();
+    const matches = createMatchRepository();
+    const directory = createBlockDirectory();
+    directory.remember(blocker, blockedId);
+    const matchmaking = createMatchmakingService(queue, matches, directory.isBlocked);
+    const ada = candidate("Ada", "en", ["fr"], 4);
+    const bea = candidate("Bea", "fr", ["en"], 3);
+    const cora = candidate("Cora", "fr", ["en"], 0);
+    for (const person of [ada, bea, cora]) assert.equal(queue.add(person), true);
+    const created = matchmaking.match();
+    assert.equal(created.length, 1);
+    assert.deepEqual(created[0].participants.map(person => person.user_id).sort(), ["Ada", "Cora"]);
+    assert.deepEqual(queue.list().map(person => person.user_id), ["Bea"]);
+    assert.equal(matches.get("Ada")?.participants.some(person => person.user_id === "Bea"), false);
+  }
 });

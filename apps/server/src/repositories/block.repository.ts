@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import type { Pool } from "pg";
+
+export interface BlockRecord {
+  id: string;
+  blocker_id: string;
+  blocked_id: string;
+  created_at: string;
+}
+
+export interface BlockRepository {
+  // A second block in the same direction returns the existing row.
+  create(blockerId: string, blockedId: string): Promise<BlockRecord>;
+  listPairs(): Promise<Array<[string, string]>>;
+}
+
+// The queue matcher is synchronous. This set is the list it reads.
+// Either direction is the same pair.
+export interface BlockDirectory {
+  remember(blockerId: string, blockedId: string): void;
+  isBlocked(first: string, second: string): boolean;
+}
+
+export function createBlockDirectory(): BlockDirectory {
+  const pairs = new Set<string>();
+  return {
+    remember(blockerId, blockedId) {
+      pairs.add(pairKey(blockerId, blockedId));
+    },
+    isBlocked(first, second) {
+      return pairs.has(pairKey(first, second));
+    },
+  };
+}
+
+function pairKey(first: string, second: string) {
+  const [left, right] = [first.toLowerCase(), second.toLowerCase()].sort();
+  return `${left}:${right}`;
+}
+
+export function createMemoryBlockRepository(): BlockRepository {
+  const rows = new Map<string, BlockRecord>();
+
+  return {
+    async create(blockerId, blockedId) {
+      blockerId = blockerId.toLowerCase();
+      blockedId = blockedId.toLowerCase();
+      const key = `${blockerId}:${blockedId}`;
+      const existing = rows.get(key);
+      if (existing) return { ...existing };
+      const row: BlockRecord = {
+        id: randomUUID(),
+        blocker_id: blockerId,
+        blocked_id: blockedId,
+        created_at: new Date().toISOString(),
+      };
+      rows.set(key, row);
+      return { ...row };
+    },
+    async listPairs() {
+      return [...rows.values()].map((row) => [row.blocker_id, row.blocked_id]);
+    },
+  };
+}
+
+interface BlockRow {
+  id: string;
+  blocker_id: string;
+  blocked_id: string;
+  created_at: Date | string;
+}
+
+function record(row: BlockRow): BlockRecord {
+  return {
+    id: row.id,
+    blocker_id: row.blocker_id,
+    blocked_id: row.blocked_id,
+    created_at: new Date(row.created_at).toISOString(),
+  };
+}
+
+export function createPostgresBlockRepository(pool: Pool): BlockRepository {
+  return {
+    async create(blockerId, blockedId) {
+      blockerId = blockerId.toLowerCase();
+      blockedId = blockedId.toLowerCase();
+      const inserted = await pool.query<BlockRow>(
+        `INSERT INTO blocks (id, blocker_id, blocked_id)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (blocker_id, blocked_id) DO NOTHING
+         RETURNING id, blocker_id, blocked_id, created_at`,
+        [randomUUID(), blockerId, blockedId],
+      );
+      if (inserted.rows[0]) return record(inserted.rows[0]);
+      const existing = await pool.query<BlockRow>(
+        `SELECT id, blocker_id, blocked_id, created_at
+         FROM blocks
+         WHERE blocker_id = $1 AND blocked_id = $2`,
+        [blockerId, blockedId],
+      );
+      return record(existing.rows[0]);
+    },
+    async listPairs() {
+      const result = await pool.query<{ blocker_id: string; blocked_id: string }>(
+        `SELECT blocker_id, blocked_id FROM blocks`,
+      );
+      return result.rows.map((row) => [row.blocker_id, row.blocked_id]);
+    },
+  };
+}
