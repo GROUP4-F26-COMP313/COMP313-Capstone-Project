@@ -9,7 +9,7 @@ export default function RecordingEvidence({ matchId, subjectId, subjectName, cap
   subjectName: string;
   capture: Promise<RecordingClip>;
   onClose: () => void;
-  onSubmitted: (blocked: boolean) => void;
+  onSubmitted: (blocked: boolean, leaveCall: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const reportId = useRef<string | null>(null);
@@ -18,6 +18,7 @@ export default function RecordingEvidence({ matchId, subjectId, subjectName, cap
   const [saving, setSaving] = useState(false);
   const [blockUser, setBlockUser] = useState(false);
   const [blockedNotice, setBlockedNotice] = useState('');
+  const [leaveCall, setLeaveCall] = useState(false);
   useEffect(() => {
     const element = dialog.current; element?.showModal();
     let disposed = false;
@@ -63,7 +64,7 @@ export default function RecordingEvidence({ matchId, subjectId, subjectName, cap
         }, body: clip.blob,
       });
       if (!response.ok) throw new Error('The report was filed, but the recording could not be saved. Please try again.');
-      onSubmitted(didBlock);
+      onSubmitted(didBlock, leaveCall);
     } catch (error) { setError(error instanceof Error ? error.message : 'The report recording could not be saved. Please try again.'); }
     finally { setSaving(false); }
   }
@@ -72,6 +73,7 @@ export default function RecordingEvidence({ matchId, subjectId, subjectName, cap
     <p className="recording-disclosure">Up to the last 60 seconds before you pressed Report have been recorded and will be included with your report.</p>
     {!clip && !error && <p role="status">Preparing report recording…</p>}
     <label className="recording-block"><input type="checkbox" name="block" checked={blockUser} disabled={saving} onChange={event => setBlockUser(event.target.checked)} />Block {subjectName}</label>
+    <label className="recording-leave"><input type="checkbox" name="leave" checked={leaveCall} disabled={saving} onChange={event => setLeaveCall(event.target.checked)} />Leave this call</label>
     {blockedNotice && <p role="status">{blockedNotice}</p>}
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" disabled={saving} onClick={onClose}>Back</button><button type="button" onClick={() => { void submit(); }} disabled={!clip || saving}>{saving ? 'Submitting…' : 'Report user'}</button></footer>

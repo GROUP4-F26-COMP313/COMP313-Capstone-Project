@@ -229,7 +229,7 @@
 .call-header .call-report:hover { background:#ffffff1c; }
 .call-header .call-report:disabled { opacity:.45; cursor:default; }
 .call-header .call-report:focus-visible { outline:3px solid #c2dd97; outline-offset:3px; }
-.recording-evidence .recording-block { display:flex; align-items:center; gap:8px; margin-top:8px; font:600 14px system-ui,sans-serif; }
+.recording-evidence .recording-block, .recording-evidence .recording-leave { display:flex; align-items:center; gap:8px; margin-top:8px; font:600 14px system-ui,sans-serif; }
 .recording-evidence footer { justify-content:flex-end; margin-top:24px; }
 .recording-evidence footer button:first-child { background:transparent; }
 .recording-disclosure { padding:14px; border:1px solid #d3c8ab; border-radius:10px; background:#eee9d9; }
