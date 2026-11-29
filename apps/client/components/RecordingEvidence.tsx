@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { blockConfirmation } from '@/lib/blockConfirmation';
 import type { RecordingClip } from '@/lib/recording/recorder';
 
-export default function RecordingEvidence({ matchId, capture, onClose, onSubmitted, subjectId, subjectName }: {
-  matchId: string; capture: Promise<RecordingClip>; onClose: () => void; onSubmitted: (blocked: boolean) => void;
-  subjectId?: string; subjectName?: string;
-export default function RecordingEvidence({ matchId, subjectId, capture, onClose, onSubmitted }: {
-  matchId: string; subjectId: string; capture: Promise<RecordingClip>; onClose: () => void; onSubmitted: () => void;
+export default function RecordingEvidence({ matchId, subjectId, subjectName, capture, onClose, onSubmitted }: {
+  matchId: string;
+  subjectId: string;
+  subjectName: string;
+  capture: Promise<RecordingClip>;
+  onClose: () => void;
+  onSubmitted: (blocked: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const reportId = useRef<string | null>(null);
@@ -29,7 +31,7 @@ export default function RecordingEvidence({ matchId, subjectId, capture, onClose
     setSaving(true); setError('');
     let didBlock = false;
     try {
-      if (blockUser && subjectId) {
+      if (blockUser) {
         const blockResponse = await fetch('/api/blocks', {
           method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ user_id: subjectId }),
@@ -37,7 +39,7 @@ export default function RecordingEvidence({ matchId, subjectId, capture, onClose
         const blocked = await blockResponse.json().catch(() => null) as { message?: string } | null;
         if (!blockResponse.ok) throw new Error(blocked?.message || 'This person could not be blocked.');
         didBlock = true;
-        setBlockedNotice(blockConfirmation(subjectName || 'This person'));
+        setBlockedNotice(blockConfirmation(subjectName));
       }
       const contextResponse = await fetch(`/api/matches/${encodeURIComponent(matchId)}/recording-context`, { credentials: 'include', cache: 'no-store' });
       const context = await contextResponse.json() as { session_id?: string; message?: string };
@@ -60,10 +62,8 @@ export default function RecordingEvidence({ matchId, subjectId, capture, onClose
           'X-Recording-Captured-At': clip.capturedAt,
         }, body: clip.blob,
       });
-      if (!response.ok) throw new Error('The report recording could not be saved. Please try again.');
-      onSubmitted(didBlock);
       if (!response.ok) throw new Error('The report was filed, but the recording could not be saved. Please try again.');
-      onSubmitted();
+      onSubmitted(didBlock);
     } catch (error) { setError(error instanceof Error ? error.message : 'The report recording could not be saved. Please try again.'); }
     finally { setSaving(false); }
   }
@@ -71,7 +71,7 @@ export default function RecordingEvidence({ matchId, subjectId, capture, onClose
     <header><h2 id="recording-title">Report user</h2><button type="button" aria-label="Close report" disabled={saving} onClick={onClose}>×</button></header>
     <p className="recording-disclosure">Up to the last 60 seconds before you pressed Report have been recorded and will be included with your report.</p>
     {!clip && !error && <p role="status">Preparing report recording…</p>}
-    {subjectId && <label className="recording-block"><input type="checkbox" name="block" checked={blockUser} disabled={saving} onChange={event => setBlockUser(event.target.checked)} />Block {subjectName || 'this user'}</label>}
+    <label className="recording-block"><input type="checkbox" name="block" checked={blockUser} disabled={saving} onChange={event => setBlockUser(event.target.checked)} />Block {subjectName}</label>
     {blockedNotice && <p role="status">{blockedNotice}</p>}
     {error && <p role="alert">{error}</p>}
     <footer><button type="button" disabled={saving} onClick={onClose}>Back</button><button type="button" onClick={() => { void submit(); }} disabled={!clip || saving}>{saving ? 'Submitting…' : 'Report user'}</button></footer>

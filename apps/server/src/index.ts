@@ -54,18 +54,13 @@ async function main() {
 
     verifyIdToken: (credential) =>
       verifyGoogleIdToken(credential, resolvedGoogleClientId),
-  callSessions: createPostgresCallSessionRepository(pool),
-  reviews: createPostgresReviewRepository(pool),
-  reports: createPostgresReportRepository(pool),
-  notices: createPostgresReportNoticeRepository(pool),
-  friendships: createPostgresFriendshipRepository(pool),
-  chats: createPostgresChatRepository(pool),
 
     sessionSecret: resolvedSessionSecret,
 
     callSessions: createPostgresCallSessionRepository(pool),
     reviews: createPostgresReviewRepository(pool),
     reports: createPostgresReportRepository(pool),
+    notices: createPostgresReportNoticeRepository(pool),
     blocks,
     blockDirectory,
     friendships: createPostgresFriendshipRepository(pool),
@@ -74,34 +69,19 @@ async function main() {
 
     recording: {
       repository: createPostgresRecordingRepository(pool),
-
-      storage: recordingBucket
-        ? createS3RecordingStorage(
-            recordingBucket,
-            recordingRegion,
-          )
-        : undefined,
-
+      storage: recordingStorage,
       allowDevelopmentUploads:
         process.env.NODE_ENV !== "production" &&
         process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
     },
+    transcribeReport: recordingStorage && turboEndpoint && turboKey
+      ? createTurboScribeTranscriber({
+          endpoint: turboEndpoint,
+          apiKey: turboKey,
+          read: (key) => recordingStorage.get(key),
+        })
+      : undefined,
   });
-  recording: {
-    repository: createPostgresRecordingRepository(pool),
-    storage: recordingStorage,
-    allowDevelopmentUploads:
-      process.env.NODE_ENV !== "production" &&
-      process.env.RECORDING_ALLOW_DEV_UPLOADS === "true",
-  },
-  transcribeReport: recordingStorage && turboEndpoint && turboKey
-    ? createTurboScribeTranscriber({
-        endpoint: turboEndpoint,
-        apiKey: turboKey,
-        read: (key) => recordingStorage.get(key),
-      })
-    : undefined,
-});
 
   server.listen(port, () => {
     console.log(`HolaThere server listening on ${port}`);

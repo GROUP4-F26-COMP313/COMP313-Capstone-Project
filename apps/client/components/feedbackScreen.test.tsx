@@ -4,7 +4,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import FeedbackScreen from "./FeedbackScreen";
 import { blockConfirmation } from "../lib/blockConfirmation";
-import { selectRating, selectTag } from "../lib/feedbackDraft";
 import { selectRating, selectTag, tagsForSubmit, toggleFeedbackTag, validateReason, type FeedbackDraft } from "../lib/feedbackDraft";
 import type { EndedCall } from "../lib/feedbackScreen";
 

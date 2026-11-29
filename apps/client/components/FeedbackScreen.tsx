@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import DashboardIcon from "./DashboardIcon";
 import { blockConfirmation } from "../lib/blockConfirmation";
-import { EMPTY_FEEDBACK, FEEDBACK_TAGS, RATING_STEPS, TAG_LABELS, selectRating, toggleTag } from "../lib/feedbackDraft";
 import { EMPTY_FEEDBACK, FEEDBACK_TAGS, RATING_STEPS, TAG_LABELS, normalizeReason, reasonRequired, selectRating, tagsForSubmit, toggleFeedbackTag, validateReason, type FeedbackDraft } from "../lib/feedbackDraft";
 import { feedbackForEndedCall, type EndedCall } from "../lib/feedbackScreen";
 import type { RecordingClip } from "../lib/recording/recorder";
