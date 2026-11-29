@@ -20,14 +20,14 @@ test("PostgreSQL preserves existing scores, applies defaults and atomically gate
   const pool = new Pool({ connectionString: databaseUrl, options: `-c search_path=${schema}` });
   try {
     const sql = path.resolve("apps/server/sql");
-    for (const file of readdirSync(sql).filter(name => /^\d+.*\.sql$/.test(name) && name !== "017_reputation_matchmaking.sql").sort()) {
+    for (const file of readdirSync(sql).filter(name => /^\d+.*\.sql$/.test(name) && name !== "019_reputation_matchmaking.sql").sort()) {
       await pool.query(readFileSync(path.join(sql, file), "utf8"));
     }
     const accounts = createPostgresRepository(pool);
     const account = (name: string) => accounts.createUserWithShell({ email: `${name}@example.test`, username: name, passwordHash: null, googleSubject: null, displayName: name });
     const existing = await account("Existing");
     await pool.query("UPDATE profiles SET weight = 70 WHERE user_id = $1", [existing.user.id]);
-    const migration = readFileSync(path.join(sql, "017_reputation_matchmaking.sql"), "utf8");
+    const migration = readFileSync(path.join(sql, "019_reputation_matchmaking.sql"), "utf8");
     await pool.query(migration);
     await pool.query(migration);
     assert.equal((await accounts.getByUserId(existing.user.id))?.profile.weight, 70);

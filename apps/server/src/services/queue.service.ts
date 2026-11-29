@@ -21,6 +21,7 @@ export type QueueState =
   | { status: "matched"; entry: null; match: MatchDetails };
 
 export interface QueueOptions {
+  isBlocked?: (first: string, second: string) => boolean;
   accounts?: AccountRepository;
   now?: () => number;
   schedule?: (callback: () => void, delay: number) => () => void;
@@ -31,7 +32,7 @@ export function createQueueService(repository: QueueRepository, matches: MatchRe
   const disconnected = new Set<string>();
   const events = new EventEmitter();
   const now = options.now ?? Date.now;
-  const matchmaking = createMatchmakingService(repository, matches, now);
+  const matchmaking = createMatchmakingService(repository, matches, options.isBlocked, now);
   const schedule = options.schedule ?? ((callback, delay) => {
     const timer = setTimeout(callback, delay);
     timer.unref();

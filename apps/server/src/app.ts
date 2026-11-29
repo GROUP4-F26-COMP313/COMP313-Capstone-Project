@@ -15,6 +15,7 @@ import { createCertificateController } from "./controllers/certificate.controlle
 import { createGuidelinesController } from "./controllers/guidelines.controller";
 import { createProfileController } from "./controllers/profile.controller";
 import { createQueueController } from "./controllers/queue.controller";
+import { createBlockController } from "./controllers/block.controller";
 import { createReportController } from "./controllers/report.controller";
 import { createReviewController } from "./controllers/review.controller";
 import { attachQueueSocket } from "./controllers/queue.socket";
@@ -31,6 +32,7 @@ import { createGuidelinesService } from "./services/guidelines.service";
 import { createProfileService } from "./services/profile.service";
 import { createSessionService } from "./services/session.service";
 import { createQueueService } from "./services/queue.service";
+import { createBlockService } from "./services/block.service";
 import { createReportService } from "./services/report.service";
 import { createReviewService } from "./services/review.service";
 import { createQueueRepository } from "./repositories/queue.repository";
@@ -38,6 +40,12 @@ import {
   createMemoryCallSessionRepository,
   type CallSessionRepository,
 } from "./repositories/callSession.repository";
+import {
+  createBlockDirectory,
+  createMemoryBlockRepository,
+  type BlockDirectory,
+  type BlockRepository,
+} from "./repositories/block.repository";
 import { createMatchRepository } from "./repositories/match.repository";
 import {
   createMemoryReportRepository,
@@ -80,11 +88,13 @@ interface CreateAppOptions {
   reviews?: ReviewRepository;
   recording?: RecordingOptions;
   reports?: ReportRepository;
+  blocks?: BlockRepository;
+  blockDirectory?: BlockDirectory;
   notices?: ReportNoticeRepository;
   friendships?: FriendshipRepository;
   chats?: ChatRepository;
   isBlockedBetween?: BlockCheck;
-  transcribeReport?: (reportId: string) => Promise<string>;
+  transcribeReport?: (reportId: string, objectKey: string) => Promise<string>;
   now?: () => number;
 }
 
@@ -163,6 +173,8 @@ function createApplication({
   reviews = createMemoryReviewRepository(repository),
   recording = { repository: createMemoryRecordingRepository() },
   reports = createMemoryReportRepository(),
+  blocks = createMemoryBlockRepository(),
+  blockDirectory = createBlockDirectory(),
   notices = createMemoryReportNoticeRepository(),
   friendships = createMemoryFriendshipRepository(),
   chats,
@@ -176,7 +188,10 @@ function createApplication({
   const sessionService = createSessionService(repository, sessionSecret);
   const matches = createMatchRepository();
   const profileService = createProfileService(repository, matches, callSessions);
-  const queueService = createQueueService(createQueueRepository(), matches, { accounts: repository, now });
+  const queueService = createQueueService(createQueueRepository(), matches, {
+    accounts: repository, now, isBlocked: blockDirectory.isBlocked,
+  });
+  const block = createBlockController(createBlockService(blocks, callSessions, blockDirectory));
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);
   const certificate = createCertificateController(createCertificateService(repository));
@@ -286,6 +301,7 @@ function createApplication({
   app.get("/sessions/:id", requireSession, callSession.feedback);
   app.post("/calls/:sessionId/reviews", requireSession, review.submit);
   app.post("/calls/:sessionId/report", requireSession, report.file);
+  app.post("/blocks", requireSession, block.block);
   app.get("/report-notices", requireSession, report.listNotices);
   app.post("/report-notices/:id/read", requireSession, report.acknowledgeNotice);
   app.delete("/match", requireSession, queue.endMatch);

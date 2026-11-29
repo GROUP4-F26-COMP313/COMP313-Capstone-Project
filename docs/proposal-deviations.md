@@ -121,6 +121,14 @@ Each entry records the date, what the proposal said, what the build does instead
 
 **Decided by.** Recorded 2026-11-26 while implementing story 16.3.
 
+## 2026-11-28 — The person who blocks is told
+
+**Spec.** Blocks are not labeled as blocks on the client. A blocked person cannot tell a block from someone who is offline, and an error does not use the word block.
+
+**Build instead.** The report screen offers a block. That block is stored in its own table, not on the misconduct report. After it is saved, the person who blocked sees that the other person is blocked and that they will not be matched again. The other person is not told. A refused block request does not use the word block. Either direction still keeps the pair out of a later queue match.
+
+**Decided by.** Recorded 2026-11-28 while implementing story 17.7.
+
 ## 2026-11-28 — A rating under 3 stores a written reason
 
 **Plan.** A review has tags and a rating, and no note. The misconduct report also has no written reason.

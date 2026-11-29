@@ -8,6 +8,7 @@ DROP TABLE IF EXISTS
   report_outcome_notices,
   misconduct_reports,
   friendships,
+  blocks,
   reviews,
   recording_clips,
   certificate_submissions,

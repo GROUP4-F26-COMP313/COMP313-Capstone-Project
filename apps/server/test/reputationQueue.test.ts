@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { createMemoryRepository } from "../src/repositories/memory";
+import { createBlockDirectory } from "../src/repositories/block.repository";
 import { createMatchRepository } from "../src/repositories/match.repository";
 import { createQueueRepository } from "../src/repositories/queue.repository";
 import { createQueueService } from "../src/services/queue.service";
@@ -28,12 +29,12 @@ class Clock {
   }
 }
 
-function fixture(t: TestContext) {
+function fixture(t: TestContext, isBlocked?: (first: string, second: string) => boolean) {
   const clock = new Clock();
   const accounts = createMemoryRepository();
   const entries = createQueueRepository();
   const matches = createMatchRepository();
-  const queue = createQueueService(entries, matches, { accounts, now: clock.now, schedule: clock.schedule });
+  const queue = createQueueService(entries, matches, { accounts, now: clock.now, schedule: clock.schedule, isBlocked });
   t.after(() => queue.close());
   async function person(name: string, weight: number, native: "en" | "fr" = "en") {
     const user = accounts.seedUser({ email: `${name}@example.com`, username: name, role: "learner" });
@@ -78,6 +79,21 @@ test("bad and good never mix even after a day", async t => {
   await f.queue.refresh();
   assert.equal(f.queue.getState(good).status, "waiting");
   assert.equal(f.queue.getState(bad).status, "waiting");
+});
+
+test("adjacent-pool fallback skips a blocked partner and matches an eligible alternative", async t => {
+  const blocks = createBlockDirectory();
+  const f = fixture(t, blocks.isBlocked);
+  const good = await f.person("Good", 90);
+  const blocked = await f.person("Blocked", 75, "fr");
+  const alternative = await f.person("Alternative", 75, "fr");
+  blocks.remember(blocked, good);
+  await f.join(good);
+  await f.join(blocked);
+  await f.join(alternative);
+  await f.clock.advance(30_000);
+  assert.equal(f.matches.get(good)?.participants.some(person => person.user_id === alternative), true);
+  assert.equal(f.queue.getState(blocked).status, "waiting");
 });
 
 test("neutral and bad match after 30 seconds and leaving resets the waiting period", async t => {

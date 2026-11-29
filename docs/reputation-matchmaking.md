@@ -4,7 +4,7 @@ The agreed rules for this implementation replace the older two-pool/70-point rul
 
 ## Persistent state
 
-PostgreSQL `profiles.weight` is the authoritative integer from 0–100. New accounts start at 75; migration `017_reputation_matchmaking.sql` preserves existing scores and changes the default only. The signup repository, in-memory repository and demo seed use the same initial value.
+PostgreSQL `profiles.weight` is the authoritative integer from 0–100. New accounts start at 75; migration `019_reputation_matchmaking.sql` preserves existing scores and changes the default only. The signup repository, in-memory repository and demo seed use the same initial value.
 
 The existing `warning_gate_open`, `guidelines_version_accepted` and `guidelines_accepted_at` fields hold the warning and acceptance state. An atomic database trigger opens the gate when an update crosses from above 50 to 50 or below. This also covers the existing review repository's transactional updates. Accepting the guidelines clears the gate. Further reductions while still below 50 do not reopen an accepted warning; recovering above 50 and crossing down again does.
 
@@ -22,7 +22,7 @@ The queue remains in the single API process's memory. Leaving, disconnecting or 
 | Neutral | 65–79 | Prefer good, then bad |
 | Bad | 0–64 | May match neutral |
 
-Every matching pass reserves compatible same-pool pairs first, then good/neutral pairs, then neutral/bad pairs. Each stage keeps FIFO order among compatible candidates. Reciprocal language compatibility is always required. Good and bad never match, regardless of elapsed time; fallback does not move a person into a new pool or widen again after another 30 seconds.
+Every matching pass reserves compatible same-pool pairs first, then good/neutral pairs, then neutral/bad pairs. Each stage keeps FIFO order among compatible candidates. Reciprocal language compatibility is always required. Existing bidirectional blocks are honored in every stage. Good and bad never match, regardless of elapsed time; fallback does not move a person into a new pool or widen again after another 30 seconds.
 
 A server timer runs while users are waiting, checks the next 30-second deadline and refreshes eligibility at most once a second between deadlines. One batched database query reloads scores, pending warnings and existing suspensions before pairing. Matching passes are serialized; departures during a database read are checked before reservation. Timers are cancelled when the queue becomes empty or the server closes. A database read failure does not authorize a match; the timer retries.
 
@@ -40,4 +40,4 @@ Backend tests cover pool boundaries, score clamping, warning transitions, score 
 
 Set `REPUTATION_TEST_DATABASE_URL` in the root `.env` to a local development database, then run `node --env-file=.env scripts/test-server.mjs`. The PostgreSQL test creates and removes its own isolated schema; without that variable it is skipped. Browser tests use `node --env-file=.env node_modules/@playwright/test/cli.js test e2e/reputation.spec.ts --workers=1` with the local API/client already running against that database. They create their own accounts and use real time for the 30-second fallback.
 
-Verified locally on 2026-11-28 after rebasing onto current main: 207 backend tests passed (including PostgreSQL), with 24 existing opt-in integration tests skipped. All 5 client component tests and the 3 reputation browser scenarios passed. Server/client type checks, lint on the changed client files and the production build passed with main's Next.js 16.4.6 update.
+Verified locally on 2026-11-28 after merging current main: 214 backend tests passed (including PostgreSQL), with 24 existing opt-in integration tests skipped. All 7 client component tests and the 3 reputation browser scenarios passed. Server/client type checks, lint on the changed client files and the production build passed with main's Next.js 16.4.6 update.
