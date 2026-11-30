@@ -26,7 +26,7 @@ async function fixture(t: TestContext) {
   const callSessions = createMemoryCallSessionRepository();
   const matches = createMatchRepository();
   const directory = createBlockDirectory();
-  const queue = createQueueService(createQueueRepository(), matches, directory.isBlocked);
+  const queue = createQueueService(createQueueRepository(), matches, { isBlocked: directory.isBlocked });
   const invites = createInviteService(callSessions, accounts, queue, directory.isBlocked);
   t.after(() => invites.close());
 
@@ -156,8 +156,8 @@ test("a blocked, offline or busy receiver looks exactly like one who does not an
   f.directory.remember(ada.id, ben.id); // Ada blocked Ben.
   f.directory.remember(cora.id, ada.id); // Cora blocked Ada.
   f.queue.disconnect(dan.tab); // Dan is offline.
-  f.queue.join(await eve.account(), eve.tab, ["en"]); // Eve is waiting in the queue.
-  f.queue.join(await fay.account(), fay.tab, ["en"]);
+  await f.queue.join(await eve.account(), eve.tab, ["en"]); // Eve is waiting in the queue.
+  await f.queue.join(await fay.account(), fay.tab, ["en"]);
   const busy = f.matches.get(eve.id) ? eve : fay;
 
   const ignored = await f.user("Gus", "fr", ["en"]);
@@ -289,11 +289,11 @@ test("a partner in a call is reported right away, unless there is a block (19.4)
   const toDan = { session_id: await f.pastCall(ada.id, dan.id), connection_id: ada.tab };
 
   // Ben and Cora are matched and talking; so are Dan and Eve.
-  f.queue.join(await ben.account(), ben.tab, ["en"]);
-  f.queue.join(await cora.account(), cora.tab, ["fr"]);
+  await f.queue.join(await ben.account(), ben.tab, ["en"]);
+  await f.queue.join(await cora.account(), cora.tab, ["fr"]);
   assert.ok(f.matches.get(ben.id));
-  f.queue.join(await dan.account(), dan.tab, ["en"]);
-  f.queue.join(await eve.account(), eve.tab, ["fr"]);
+  await f.queue.join(await dan.account(), dan.tab, ["en"]);
+  await f.queue.join(await eve.account(), eve.tab, ["fr"]);
   assert.ok(f.matches.get(dan.id));
 
   // Ada is told straight away, by name, and nothing reaches Ben.

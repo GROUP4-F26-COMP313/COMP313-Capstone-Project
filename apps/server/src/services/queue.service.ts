@@ -21,10 +21,18 @@ export type QueueState =
   | { status: "waiting"; entry: QueueEntry }
   | { status: "matched"; entry: null; match: MatchDetails };
 
+export interface QueueOptions {
+  isBlocked?: (first: string, second: string) => boolean;
+  accounts?: AccountRepository;
+  now?: () => number;
+  schedule?: (callback: () => void, delay: number) => () => void;
+}
+
 // The public profile a partner sees, built the same way for queue and invite calls.
 export function partnerProfile(account: AccountRecord): PartnerProfile {
   return {
     user_id: account.user.id,
+    reputation: displayedReputation(account.profile.weight),
     display_name: account.user.display_name,
     username: account.user.username ?? "",
     native_language: account.profile.native_language ?? "",
@@ -42,17 +50,8 @@ export function partnerProfile(account: AccountRecord): PartnerProfile {
 export function createQueueService(
   repository: QueueRepository,
   matches: MatchRepository,
-  isBlocked: (first: string, second: string) => boolean = () => false,
-  options: QueueOptions = {}
+  options: QueueOptions = {},
 ) {
-export interface QueueOptions {
-  isBlocked?: (first: string, second: string) => boolean;
-  accounts?: AccountRepository;
-  now?: () => number;
-  schedule?: (callback: () => void, delay: number) => () => void;
-}
-
-export function createQueueService(repository: QueueRepository, matches: MatchRepository, ) {
   const connections = new Map<string, { userId: string; token: string }>();
   const disconnected = new Set<string>();
   const events = new EventEmitter();
@@ -206,41 +205,6 @@ export function createQueueService(repository: QueueRepository, matches: MatchRe
     },
     disconnect,
     join(account: AccountRecord, connectionId: unknown, targetLanguages: unknown) {
-      const userId = account.user.id;
-      if (typeof connectionId !== "string" || disconnected.has(connectionId) || connections.get(connectionId)?.userId !== userId) {
-        throw new ApplicationError("SOCKET_REQUIRED", "Connect to the queue before joining.");
-      }
-      if (!account.user.username || !account.profile.native_language) {
-        throw new ApplicationError("PROFILE_REQUIRED", "Save a username and native language in your profile first.");
-      }
-      if (account.profile.banned_until && Date.parse(account.profile.banned_until) > Date.now()) {
-        throw new ApplicationError("BANNED", "You cannot join the queue while your account is suspended.");
-      }
-      if (
-        !Array.isArray(targetLanguages) ||
-        targetLanguages.length === 0 ||
-        targetLanguages.some(language => typeof language !== "string" || !account.profile.targets.includes(language)) ||
-        new Set(targetLanguages).size !== targetLanguages.length
-      ) {
-        throw new ApplicationError("VALIDATION_ERROR", "Choose one or more of your saved target languages without duplicates.");
-      }
-      if (matches.get(userId)) throw new ApplicationError("BUSY", "You are already matched with a partner.");
-      const added = repository.add({
-        id: randomUUID(),
-        user_id: userId,
-        target_languages: [...targetLanguages],
-        joined_at: new Date().toISOString(),
-        connection_id: connectionId,
-        profile: partnerProfile(account),
-      });
-      if (!added) throw new ApplicationError("BUSY", "You are already in the queue.");
-      const createdMatches = matchmaking.match();
-      for (const match of createdMatches) {
-        events.emit("matched", match);
-        for (const participant of match.participants) {
-          notify(participant.user_id);
-          const state = getState(participant.user_id);
-          if (state.status === "matched") events.emit("match", participant.connection_id, state.match);
       return serialize(async () => {
         if (closed) throw new ApplicationError("BUSY", "The matchmaking queue is closed.");
         const userId = account.user.id;
@@ -272,15 +236,7 @@ export function createQueueService(repository: QueueRepository, matches: MatchRe
           joined_at: new Date(now()).toISOString(),
           weight: account.profile.weight,
           connection_id: connectionId,
-          profile: {
-            user_id: account.user.id,
-            reputation: displayedReputation(account.profile.weight),
-            display_name: account.user.display_name,
-            username: account.user.username,
-            native_language: account.profile.native_language,
-            proficient: account.profile.proficient.map(({ language, claimed_cefr, verified }) => ({ language, claimed_cefr, verified })),
-            targets: [...account.profile.targets],
-          },
+          profile: partnerProfile(account),
         });
         if (!added) throw new ApplicationError("BUSY", "You are already in the queue.");
         try {
