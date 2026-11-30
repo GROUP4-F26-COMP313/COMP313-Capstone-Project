@@ -244,7 +244,7 @@ function createApplication({
   const authService = createAuthService({ repository, verifyIdToken });
   const sessionService = createSessionService(repository, sessionSecret);
   const matches = createMatchRepository();
-  const profileService = createProfileService(repository, matches, callSessions);
+  const profileService = createProfileService(repository, matches, callSessions, reviews);
   const block = createBlockController(createBlockService(
     blocks,
     callSessions,
@@ -404,6 +404,7 @@ function createApplication({
   app.post("/invites/:id/decline", requireSession, invite.decline);
   app.delete("/blocks/:userId", requireSession, block.unblock);
   app.get("/report-notices", requireSession, report.listNotices);
+  app.get("/profile/misconducts", requireSession, report.ownHistory);
   app.post("/report-notices/:id/read", requireSession, report.acknowledgeNotice);
   app.delete("/match", requireSession, queue.endMatch);
 

@@ -45,6 +45,7 @@ async function migrate(): Promise<void> {
     await applyFile(pool, "018_blocks.sql");
     await applyFile(pool, "019_call_kind_rerequest.sql");
     await applyFile(pool, "019_reputation_matchmaking.sql");
+    await applyFile(pool, "020_reputation_details.sql");
   } finally {
     await pool.end();
   }

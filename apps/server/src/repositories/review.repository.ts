@@ -30,6 +30,7 @@ export interface ReviewRepository {
   find(sessionId: string, reviewerId: string, subjectId: string): Promise<ReviewRecord | null>;
   listBySubjectSession(sessionId: string, subjectId: string): Promise<ReviewRecord[]>;
   removeTag(reviewId: string, tag: string): Promise<ReviewRecord | null>;
+  countTagsForSubject(subjectId: string): Promise<Array<{ tag: string; count: number }>>;
 }
 
 export function createMemoryReviewRepository(accounts: AccountRepository): ReviewRepository {
@@ -40,6 +41,14 @@ export function createMemoryReviewRepository(accounts: AccountRepository): Revie
   }
 
   return {
+    async countTagsForSubject(subjectId) {
+      const counts = new Map<string, number>();
+      for (const review of reviews.values()) {
+        if (review.subject_id !== subjectId) continue;
+        for (const tag of new Set(review.tags)) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+      }
+      return [...counts].map(([tag, count]) => ({ tag, count }));
+    },
     async save(input) {
       const id = key(input.sessionId, input.reviewerId, input.subjectId);
       if (reviews.has(id)) {
@@ -83,6 +92,15 @@ export function createMemoryReviewRepository(accounts: AccountRepository): Revie
 
 export function createPostgresReviewRepository(pool: Pool): ReviewRepository {
   return {
+    async countTagsForSubject(subjectId) {
+      const result = await pool.query<{ tag: string; count: number }>(
+        `SELECT tag, COUNT(DISTINCT r.id)::integer AS count
+         FROM reviews r CROSS JOIN LATERAL unnest(r.tags) AS tag
+         WHERE r.subject_id = $1 GROUP BY tag ORDER BY tag`,
+        [subjectId],
+      );
+      return result.rows;
+    },
     async save(input) {
       const id = randomUUID();
       const client = await pool.connect();

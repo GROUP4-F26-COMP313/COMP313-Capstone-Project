@@ -11,7 +11,7 @@ export function createTurboScribeTranscriber(options: {
   return async function transcribe(_reportId: string, objectKey: string) {
     const bytes = await options.read(objectKey);
     const body = new FormData();
-    body.append("file", new Blob([bytes], { type: "video/webm" }), "report.webm");
+    body.append("file", new Blob([new Uint8Array(bytes)], { type: "video/webm" }), "report.webm");
     const response = await fetchImpl(options.endpoint, {
       method: "POST",
       headers: { Authorization: `Bearer ${options.apiKey}` },

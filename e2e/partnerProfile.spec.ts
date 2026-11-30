@@ -122,6 +122,7 @@ test("a matched signed-in user gets only the public partner fields", async () =>
     };
     assert.deepEqual(Object.keys(body).sort(), [
       "display_name",
+      "feedback_tags",
       "native_language",
       "proficient",
       "reputation",
