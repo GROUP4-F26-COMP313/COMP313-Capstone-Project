@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { CallKind } from "./callSession.repository";
 import type { QueueCandidate } from "./queue.repository";
 
 export interface MatchParticipant extends QueueCandidate {
@@ -8,6 +9,8 @@ export interface MatchParticipant extends QueueCandidate {
 export interface MatchRecord {
   id: string;
   participants: [MatchParticipant, MatchParticipant];
+  // How the call started. Queue matches leave it unset.
+  kind?: CallKind;
 }
 
 export function createMatchRepository() {
@@ -20,8 +23,8 @@ export function createMatchRepository() {
     hasActiveMatch(userId: string, partnerId: string): boolean {
       return userId !== partnerId && matches.get(userId)?.participants.some(person => person.user_id === partnerId) === true;
     },
-    add(first: MatchParticipant, second: MatchParticipant): MatchRecord {
-      const match: MatchRecord = { id: randomUUID(), participants: [first, second] };
+    add(first: MatchParticipant, second: MatchParticipant, kind?: CallKind): MatchRecord {
+      const match: MatchRecord = { id: randomUUID(), participants: [first, second], ...(kind ? { kind } : {}) };
       matches.set(first.user_id, match);
       matches.set(second.user_id, match);
       return match;

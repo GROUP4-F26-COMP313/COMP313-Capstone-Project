@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import LeaveGroupsPrompt from "@/components/LeaveGroupsPrompt";
 import ReportNotices from "@/components/ReportNotices";
 import PresenceProvider from "@/components/PresenceProvider";
 import "./globals.css";
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <PresenceProvider />
         </Suspense>
         <ReportNotices />
+        <LeaveGroupsPrompt />
         {children}
       </body>
     </html>

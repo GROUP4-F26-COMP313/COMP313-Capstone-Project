@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import SelectMenu from "@/components/SelectMenu";
 import DashboardIcon from "@/components/DashboardIcon";
+import type { Socket } from "socket.io-client";
+import { CallInviteProvider } from "@/components/CallInvites";
 import QueuePanel from "@/components/QueuePanel";
 import RecentConversations from "@/components/RecentConversations";
 import AccountMenu from "@/components/AccountMenu";
@@ -31,6 +33,8 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const [historyVersion, setHistoryVersion] = useState(0);
+  // The queue panel's live socket, shared with re-request invites.
+  const [liveSocket, setLiveSocket] = useState<Socket | null>(null);
   const refreshHistory = useCallback(() => setHistoryVersion(version => version + 1), []);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const displayName = profile.display_name.trim() || profile.username || "Language explorer";
@@ -133,8 +137,9 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
           </div>
           {logoutError && <p className="dashboard-error" role="alert">{logoutError}</p>}
 
+          <CallInviteProvider socket={liveSocket}>
           <div className="dashboard-grid">
-            <QueuePanel profile={profile} options={targetOptions} onHistoryUpdated={refreshHistory} />
+            <QueuePanel profile={profile} options={targetOptions} onHistoryUpdated={refreshHistory} onSocket={setLiveSocket} />
 
             <section className="activity-card card" aria-labelledby="activity-title">
               <div className="card-heading">
@@ -175,6 +180,7 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
               <div className="prompt-decoration" aria-hidden="true">“</div>
             </section>
           </div>
+          </CallInviteProvider>
           <footer className="page-footer"><span>Made for the conversations that bring us closer.</span><span>HolaThere · Your space</span></footer>
         </main>
       </div>

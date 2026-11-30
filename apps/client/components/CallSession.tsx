@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
-import { blockConfirmation } from "@/lib/blockConfirmation";
 import { feedbackForEndedCall, type EndedCall } from "@/lib/feedbackScreen";
 import { usePeerCall, type ShareSource } from "@/lib/usePeerCall";
 import DashboardIcon from "./DashboardIcon";
@@ -112,7 +111,7 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
   canQueueAgain: boolean;
   queueError: string;
 }) {
-  const call = usePeerCall(match.id, socket);
+  const call = usePeerCall(match.id, socket, match.partner.user_id);
   const holdBuffer = useRef(false);
   holdBuffer.current = call.phase === "ended";
   const recording = useCallRecording(call.phase === "connected" || call.phase === "reconnecting", {
@@ -294,12 +293,20 @@ export default function CallSession({ match, socket, displayName, feedback, onDi
         {sharePickerOpen && <SharePicker onClose={() => setSharePickerOpen(false)} onSelect={source => { setSharePickerOpen(false); call.shareScreen(source); }} />}
         {audioSettingsOpen && <AudioSettings devices={call.audioDevices} microphoneId={call.microphoneId} speakerId={speakerId} microphoneBusy={call.audioBusy} speakerBusy={speakerBusy} outputSupported={outputSupported} canRequestOutput={outputSupported && canRequestOutput} notice={speakerNotice || call.audioNotice} onMicrophone={call.selectMicrophone} onSpeaker={deviceId => { void selectSpeaker(deviceId); }} onClose={() => setAudioSettingsOpen(false)} />}
         {recording.message && <p className="recording-warning" role="status">{recording.message}</p>}
-        {evidenceCapture && match.partner.user_id && <RecordingEvidence matchId={match.id} subjectId={match.partner.user_id} subjectName={partner} capture={evidenceCapture} onClose={closeReport} onSubmitted={(blocked, leave) => {
+        {evidenceCapture && match.partner.user_id && <RecordingEvidence matchId={match.id} subjectId={match.partner.user_id} subjectName={partner} capture={evidenceCapture} onClose={closeReport} onSubmitted={(_blocked, leave, clipSaved) => {
+          // Blocking always leaves, so staying means the report was sent without a block.
           if (leave) { setEvidenceCapture(null); call.hangup(); return; }
-          setReportToast({ message: blocked ? `${blockConfirmation(partner)} Report evidence saved.` : "Report evidence saved.", id: Date.now() });
+          setReportToast({ message: clipSaved ? "Report evidence saved." : "Report sent. The recording couldn’t be saved.", id: Date.now() });
           closeReport();
         }} />}
-        <PartnerCard username={match.partner.username} open={profileOpen} onClose={() => setProfileOpen(false)} />
+        <PartnerCard
+          username={match.partner.username}
+          open={profileOpen}
+          onClose={() => setProfileOpen(false)}
+          blockTarget={match.partner.user_id ? { user_id: match.partner.user_id } : undefined}
+          blockEndsCall
+          onBlocked={() => { setProfileOpen(false); call.hangup(); }}
+        />
       </>}
     </div>
   </dialog>, document.body);

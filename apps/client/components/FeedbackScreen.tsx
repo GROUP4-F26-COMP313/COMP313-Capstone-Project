@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import DashboardIcon from "./DashboardIcon";
 import { blockConfirmation } from "../lib/blockConfirmation";
+import { offerLeaveGroups } from "../lib/leaveGroupsOffer";
 import { EMPTY_FEEDBACK, FEEDBACK_TAGS, RATING_STEPS, TAG_LABELS, normalizeReason, reasonRequired, selectRating, tagsForSubmit, toggleFeedbackTag, validateReason, type FeedbackDraft } from "../lib/feedbackDraft";
 import { feedbackForEndedCall, type EndedCall } from "../lib/feedbackScreen";
 import type { RecordingClip } from "../lib/recording/recorder";
@@ -103,6 +104,7 @@ export default function FeedbackScreen({ call, endReason, clip, clipPending, onD
     }
     setBlockError("");
     setBlocked(true);
+    offerLeaveGroups(await response.json().catch(() => null));
   }
 
   async function reportCall() {

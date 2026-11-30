@@ -15,6 +15,8 @@ import { createCertificateController } from "./controllers/certificate.controlle
 import { createGuidelinesController } from "./controllers/guidelines.controller";
 import { createProfileController } from "./controllers/profile.controller";
 import { createQueueController } from "./controllers/queue.controller";
+import { createInviteController } from "./controllers/invite.controller";
+import { createInviteService } from "./services/invite.service";
 import { createBlockController } from "./controllers/block.controller";
 import { createReportController } from "./controllers/report.controller";
 import { createReviewController } from "./controllers/review.controller";
@@ -36,7 +38,7 @@ import { createGuidelinesService } from "./services/guidelines.service";
 import { createProfileService } from "./services/profile.service";
 import { createSessionService } from "./services/session.service";
 import { createQueueService } from "./services/queue.service";
-import { createBlockService } from "./services/block.service";
+import { createBlockService, createSharedGroupsLookup } from "./services/block.service";
 import { createReportService } from "./services/report.service";
 import { createReviewService } from "./services/review.service";
 import { createQueueRepository } from "./repositories/queue.repository";
@@ -111,6 +113,7 @@ export function createServer(options: CreateAppOptions) {
     app,
     sessionService,
     queueService,
+    inviteService,
     matches,
     callSessionService,
     recordingSessions,
@@ -141,6 +144,7 @@ export function createServer(options: CreateAppOptions) {
     sessionService,
     queueService,
     calls,
+    inviteService,
   );
 
 
@@ -241,15 +245,26 @@ function createApplication({
   const sessionService = createSessionService(repository, sessionSecret);
   const matches = createMatchRepository();
   const profileService = createProfileService(repository, matches, callSessions);
+  const block = createBlockController(createBlockService(
+    blocks,
+    callSessions,
+    blockDirectory,
+    repository,
+    friendships,
+    (blockerId, blockedId) => queueService.endMatchBetween(blockerId, blockedId),
+    createSharedGroupsLookup(chats),
+  ));
   const queueService = createQueueService(createQueueRepository(), matches, {
     accounts: repository, now, isBlocked: blockDirectory.isBlocked,
   });
-  const block = createBlockController(createBlockService(blocks, callSessions, blockDirectory));
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);
   const certificate = createCertificateController(createCertificateService(repository));
   const guidelines = createGuidelinesController(createGuidelinesService(repository));
   const queue = createQueueController(queueService);
+  // FR-016 re-request invites. Blocks in either direction look like no response.
+  const inviteService = createInviteService(callSessions, repository, queueService, blockDirectory.isBlocked);
+  const invite = createInviteController(inviteService);
   const callSessionService = createCallSessionService(callSessions, repository);
   const callSession = createCallSessionController(callSessionService);
   const reportService = createReportService(reports, repository, {
@@ -304,6 +319,16 @@ function createApplication({
         chats,
         friendshipService,
         chatNotifications.notify,
+        async (viewerId) => {
+          const [blockedByMe, blockedMe] = await Promise.all([
+            blocks.listForBlocker(viewerId),
+            blocks.listForBlocked(viewerId),
+          ]);
+          return new Set([
+            ...blockedByMe.map((row) => row.blocked_id),
+            ...blockedMe.map((row) => row.blocker_id),
+          ]);
+        },
       )
     : null;
 
@@ -372,7 +397,12 @@ function createApplication({
   app.get("/sessions/:id", requireSession, callSession.feedback);
   app.post("/calls/:sessionId/reviews", requireSession, review.submit);
   app.post("/calls/:sessionId/report", requireSession, report.file);
+  app.get("/blocks", requireSession, block.list);
   app.post("/blocks", requireSession, block.block);
+  app.post("/invites", requireSession, invite.send);
+  app.post("/invites/:id/accept", requireSession, invite.accept);
+  app.post("/invites/:id/decline", requireSession, invite.decline);
+  app.delete("/blocks/:userId", requireSession, block.unblock);
   app.get("/report-notices", requireSession, report.listNotices);
   app.post("/report-notices/:id/read", requireSession, report.acknowledgeNotice);
   app.delete("/match", requireSession, queue.endMatch);
@@ -476,6 +506,12 @@ function createApplication({
       chat.removeGroupMember,
     );
 
+    app.post(
+      "/chat/conversations/:conversationId/leave",
+      requireSession,
+      chat.leaveGroup,
+    );
+
     app.patch(
       "/chat/conversations/:conversationId/members/:memberId/promote",
       requireSession,
@@ -524,6 +560,7 @@ function createApplication({
     app,
     sessionService,
     queueService,
+    inviteService,
     matches,
     callSessionService,
     recordingSessions,

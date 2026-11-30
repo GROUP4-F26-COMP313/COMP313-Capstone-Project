@@ -44,13 +44,15 @@ interface QueuePanelProps {
   profile: EditableProfile;
   options: { value: string; label: string; code: string; color: string }[];
   onHistoryUpdated: () => void;
+  // Shares the live socket so re-request invites can use it.
+  onSocket?: (socket: Socket | null) => void;
 }
 
 function languageName(tag: string) {
   return LANGUAGES.find(item => item.tag === tag)?.label ?? tag;
 }
 
-export default function QueuePanel({ profile, options, onHistoryUpdated }: QueuePanelProps) {
+export default function QueuePanel({ profile, options, onHistoryUpdated, onSocket }: QueuePanelProps) {
   const router = useRouter();
   const socketRef = useRef<Socket | null>(null);
   const joinButtonRef = useRef<HTMLButtonElement>(null);
@@ -89,6 +91,7 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
   useEffect(() => {
     const socket = io({ path: "/api/socket.io", addTrailingSlash: false, withCredentials: true });
     socketRef.current = socket;
+    onSocket?.(socket);
     let active = true;
     let requestSequence = 0;
 
@@ -174,8 +177,9 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
       syncRef.current = async () => undefined;
       socket.disconnect();
       socketRef.current = null;
+      onSocket?.(null);
     };
-  }, [onHistoryUpdated, router]);
+  }, [onHistoryUpdated, router, onSocket]);
 
   useEffect(() => {
     if (!joinedAt) return;

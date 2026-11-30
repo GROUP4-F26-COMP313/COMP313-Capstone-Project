@@ -12,6 +12,14 @@ export interface BlockRepository {
   // A second block in the same direction returns the existing row.
   create(blockerId: string, blockedId: string): Promise<BlockRecord>;
   listPairs(): Promise<Array<[string, string]>>;
+  // Only the rows this user created, newest first.
+  listForBlocker(blockerId: string): Promise<BlockRecord[]>;
+  // The rows where this user is the one blocked. Server use only; never shown
+  // to that user.
+  listForBlocked(blockedId: string): Promise<BlockRecord[]>;
+  exists(blockerId: string, blockedId: string): Promise<boolean>;
+  // Removes only the row in this direction. False when there was none.
+  remove(blockerId: string, blockedId: string): Promise<boolean>;
 }
 
 // The queue matcher is synchronous. This set is the list it reads.
@@ -19,6 +27,7 @@ export interface BlockRepository {
 export interface BlockDirectory {
   remember(blockerId: string, blockedId: string): void;
   isBlocked(first: string, second: string): boolean;
+  forget(first: string, second: string): void;
 }
 
 export function createBlockDirectory(): BlockDirectory {
@@ -29,6 +38,9 @@ export function createBlockDirectory(): BlockDirectory {
     },
     isBlocked(first, second) {
       return pairs.has(pairKey(first, second));
+    },
+    forget(first, second) {
+      pairs.delete(pairKey(first, second));
     },
   };
 }
@@ -59,6 +71,25 @@ export function createMemoryBlockRepository(): BlockRepository {
     },
     async listPairs() {
       return [...rows.values()].map((row) => [row.blocker_id, row.blocked_id]);
+    },
+    async listForBlocker(blockerId) {
+      blockerId = blockerId.toLowerCase();
+      return [...rows.values()]
+        .filter((row) => row.blocker_id === blockerId)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .map((row) => ({ ...row }));
+    },
+    async listForBlocked(blockedId) {
+      blockedId = blockedId.toLowerCase();
+      return [...rows.values()]
+        .filter((row) => row.blocked_id === blockedId)
+        .map((row) => ({ ...row }));
+    },
+    async exists(blockerId, blockedId) {
+      return rows.has(`${blockerId.toLowerCase()}:${blockedId.toLowerCase()}`);
+    },
+    async remove(blockerId, blockedId) {
+      return rows.delete(`${blockerId.toLowerCase()}:${blockedId.toLowerCase()}`);
     },
   };
 }
@@ -105,6 +136,39 @@ export function createPostgresBlockRepository(pool: Pool): BlockRepository {
         `SELECT blocker_id, blocked_id FROM blocks`,
       );
       return result.rows.map((row) => [row.blocker_id, row.blocked_id]);
+    },
+    async listForBlocker(blockerId) {
+      const result = await pool.query<BlockRow>(
+        `SELECT id, blocker_id, blocked_id, created_at
+         FROM blocks
+         WHERE blocker_id = $1
+         ORDER BY created_at DESC`,
+        [blockerId.toLowerCase()],
+      );
+      return result.rows.map(record);
+    },
+    async listForBlocked(blockedId) {
+      const result = await pool.query<BlockRow>(
+        `SELECT id, blocker_id, blocked_id, created_at
+         FROM blocks
+         WHERE blocked_id = $1`,
+        [blockedId.toLowerCase()],
+      );
+      return result.rows.map(record);
+    },
+    async exists(blockerId, blockedId) {
+      const result = await pool.query(
+        `SELECT 1 FROM blocks WHERE blocker_id = $1 AND blocked_id = $2`,
+        [blockerId.toLowerCase(), blockedId.toLowerCase()],
+      );
+      return (result.rowCount ?? 0) > 0;
+    },
+    async remove(blockerId, blockedId) {
+      const result = await pool.query(
+        `DELETE FROM blocks WHERE blocker_id = $1 AND blocked_id = $2`,
+        [blockerId.toLowerCase(), blockedId.toLowerCase()],
+      );
+      return (result.rowCount ?? 0) > 0;
     },
   };
 }
