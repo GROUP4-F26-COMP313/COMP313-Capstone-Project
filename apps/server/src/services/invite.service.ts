@@ -94,6 +94,7 @@ export function createInviteService(
       target_languages: language ? [language] : [],
       target_language: language,
       joined_at: new Date().toISOString(),
+      weight: account.profile.weight,
       profile: partnerProfile(account),
     };
   }
