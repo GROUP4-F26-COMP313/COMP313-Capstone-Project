@@ -261,3 +261,68 @@ test("a report during the call keeps the latest minute and sends that file on; a
   assert.equal(uploaded.length, 1);
   assert.deepEqual(sent, [uploaded[0]]);
 });
+
+test("with no transcriber configured, an uploaded report clip stays pending and the upload succeeds", async (t) => {
+  const { calls, reports, uploaded, user, request, baseUrl } = await fixture(t);
+  const ada = user("Ada");
+  const ben = user("Ben");
+  const startedAt = Date.now() - 10_000;
+  const open = await calls.start({
+    kind: "queue",
+    participants: [
+      { userId: ada.id, queuedAt: new Date(startedAt - 40_000).toISOString() },
+      { userId: ben.id, queuedAt: new Date(startedAt - 10_000).toISOString() },
+    ],
+  }, new Date(startedAt));
+
+  const filed = await request(ada.cookie, "POST", `/calls/${open.id}/report`, { subject_id: ben.id });
+  const body = await filed.json() as { id: string };
+  const upload = await fetch(`${baseUrl}/calls/${open.id}/recordings?purpose=report&report_id=${body.id}`, {
+    method: "POST",
+    headers: {
+      Cookie: `${COOKIE_NAME}=${ada.cookie}`,
+      "Content-Type": "video/webm",
+      "X-Recording-Captured-At": new Date().toISOString(),
+    },
+    body: new Uint8Array(clipFile),
+  });
+
+  assert.equal(upload.status, 201);
+  const kept = await reports.find(body.id);
+  assert.equal(kept?.clip?.object_key, uploaded[0]);
+  assert.equal(kept?.transcript_status, "pending");
+  assert.equal(kept?.transcript_text, null);
+});
+
+test("when the clip upload fails after the report was filed, the report stays with no clip", async (t) => {
+  const { calls, reports, uploaded, user, request, baseUrl } = await fixture(t);
+  const ada = user("Ada");
+  const ben = user("Ben");
+  const startedAt = Date.now() - 10_000;
+  const open = await calls.start({
+    kind: "queue",
+    participants: [
+      { userId: ada.id, queuedAt: new Date(startedAt - 40_000).toISOString() },
+      { userId: ben.id, queuedAt: new Date(startedAt - 10_000).toISOString() },
+    ],
+  }, new Date(startedAt));
+
+  const filed = await request(ada.cookie, "POST", `/calls/${open.id}/report`, { subject_id: ben.id });
+  const body = await filed.json() as { id: string };
+  const upload = await fetch(`${baseUrl}/calls/${open.id}/recordings?purpose=report&report_id=${body.id}`, {
+    method: "POST",
+    headers: {
+      Cookie: `${COOKIE_NAME}=${ada.cookie}`,
+      "Content-Type": "video/webm",
+      "X-Recording-Captured-At": "not a date",
+    },
+    body: new Uint8Array(clipFile),
+  });
+
+  assert.equal(upload.status, 422);
+  assert.deepEqual(uploaded, []);
+  const kept = await reports.find(body.id);
+  assert.equal(kept?.id, body.id);
+  assert.equal(kept?.clip, null);
+  assert.equal(kept?.transcript_status, "pending");
+});

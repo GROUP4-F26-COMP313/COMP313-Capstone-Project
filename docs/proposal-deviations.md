@@ -31,7 +31,11 @@ Each entry records the date, what the proposal said, what the build does instead
 
 **Reason.** The spec gives two. The recording exists as evidence about a bad actor, and admins alone can open it. TurboScribe transcribes pre-recorded files.
 
-**Status.** Planned for Sprint 2 (iteration 2). Tracked in #93, #103, #125, #129 and #131.
+**Status.** Now on main. Tracked in #93, #103, #125, #129 and #131. The Report button, the report clip upload, the transcript service and the admin report review pages are built. This work added tests for empty or missing transcript text, no transcriber configured, a failed clip upload and an expired clip.
+
+**Production setup.** Transcripts need these environment variables: RECORDING_S3_BUCKET, TURBOSCRIBE_API_URL and TURBOSCRIBE_API_KEY. If they are not set, transcripts stay pending.
+
+**Open question.** The TurboScribe endpoint is not confirmed. The comment in `apps/server/src/services/transcription.service.ts` says TurboScribe has no public API.
 
 **Decided by.** Recorded at Peter's request. The rule comes from the 2026-10-17 intake answers in `specs/specs.md`.
 
