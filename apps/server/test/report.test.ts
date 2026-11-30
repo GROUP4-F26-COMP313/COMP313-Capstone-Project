@@ -83,6 +83,7 @@ async function fixture(t: TestContext, transcribe?: (reportId: string) => Promis
       prior_guidelines_version_accepted: null,
       prior_guidelines_accepted_at: null,
     },
+    clipExpiresAt = expiresAt,
   ) {
     const id = randomUUID();
     const sessionId = randomUUID();
@@ -93,7 +94,7 @@ async function fixture(t: TestContext, transcribe?: (reportId: string) => Promis
       reporterId,
       subjectId,
       createdAt: new Date().toISOString(),
-      clip: { object_key: objectKey, duration_seconds: 42, size_bytes: 1200, expires_at: expiresAt },
+      clip: { object_key: objectKey, duration_seconds: 42, size_bytes: 1200, expires_at: clipExpiresAt },
       transcriptStatus: transcript.status,
       transcriptText: transcript.text,
       consequence,
@@ -404,4 +405,20 @@ test("an offline reporter finds the admin outcome the next time they open the ap
   assert.equal((await request(admin.cookie, "POST", `/admin/reports/${abusive.id}/abusive`)).status, 200);
   const afterAbusive = await (await request(ada.cookie, "GET", "/report-notices")).json() as { notices: Array<{ outcome: string }> };
   assert.deepEqual(afterAbusive.notices.map((notice) => notice.outcome), ["warned"]);
+});
+
+test("an expired clip is refused by the admin video route", async (t) => {
+  const { signed, user, request, receive } = await fixture(t);
+  const ada = user("Ada");
+  const ben = user("Ben");
+  const admin = user("Admin", "admin");
+  const expired = await receive(ada.id, ben.id, { status: "ready", text: "Old clip." }, undefined, new Date(Date.now() - 1000).toISOString());
+
+  const response = await request(admin.cookie, "GET", `/admin/reports/${expired.id}/video`);
+  const text = await response.text();
+
+  assert.equal(response.status, 410);
+  assert.equal(JSON.parse(text).error_code, "RECORDING_EXPIRED");
+  assert.equal(text.includes("private.example.test"), false);
+  assert.equal(signed.length, 0);
 });

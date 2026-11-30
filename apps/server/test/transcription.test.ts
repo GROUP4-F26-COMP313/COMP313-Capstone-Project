@@ -42,3 +42,15 @@ test("a retained report file is posted once, and a failed response does not inve
   });
   await assert.rejects(() => failing("report-1", "report/session/clip.webm"), /did not accept/);
 });
+
+test("the transcriber rejects when the response text is empty or missing", async () => {
+  for (const payload of [{ text: "   " }, { text: "" }, {}, { text: 5 }]) {
+    const transcribe = createTurboScribeTranscriber({
+      endpoint: "https://transcripts.example.test/jobs",
+      apiKey: "secret",
+      read: async () => Buffer.from("webm-bytes"),
+      fetchImpl: async () => new Response(JSON.stringify(payload), { status: 200 }),
+    });
+    await assert.rejects(() => transcribe("report-1", "report/session/clip.webm"), /returned no transcript/);
+  }
+});
