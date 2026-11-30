@@ -104,14 +104,14 @@ test("the first submit is saved and changes the weight, and the second submit is
   assert.equal(JSON.stringify(saved).includes("video"), false);
   assert.ok(stored);
   assert.equal(stored.good_session_bonus, true);
-  assert.equal(partner?.profile.weight, 89);
+  assert.equal(partner?.profile.weight, 94);
   assert.equal(partner?.profile.consecutive_misconduct_reports, 0);
-  assert.equal(reviewer?.profile.weight, 70);
+  assert.equal(reviewer?.profile.weight, 75);
 
   const second = await submit(ada.cookie, session.id, review);
   assert.equal(second.status, 409);
   assert.equal((await second.json()).error_code, "CONFLICT");
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 89);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 94);
   assert.equal((await reviews.find(session.id, ada.id, ben.id))?.id, saved.id);
 });
 
@@ -132,7 +132,7 @@ test("a review rejects another person, a bad rating, or a bad tag, and clamps we
   assert.equal((await submit(ada.cookie, session.id, { ...body, subject_id: cara.id })).status, 403);
   assert.equal((await submit(ada.cookie, session.id, { ...body, subject_id: ada.id })).status, 403);
   assert.equal(await reviews.find(session.id, ada.id, ben.id), null);
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 70);
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 75);
 
   await accounts.applyWeightDelta(ben.id, -75);
   assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 0);
@@ -163,7 +163,8 @@ test("a rating under 3 requires a reason, and an exact known reason selects that
   assert.deepEqual(exactBody.tags, ["no-show"]);
   assert.equal(exactBody.reason, "No-show");
   assert.equal((await reviews.find(exactSession.id, ada.id, ben.id))?.reason, "No-show");
-  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 58);
+  // 75 initial - 2 for the rating - 10 for the mapped no-show tag.
+  assert.equal((await accounts.getByUserId(ben.id))?.profile.weight, 63);
 
   const customSession = await endedCall(ada.id, cara.id);
   const custom = await submit(ada.cookie, customSession.id, { subject_id: cara.id, rating: 2, tags: [], reason: "They left early" });
@@ -171,7 +172,8 @@ test("a rating under 3 requires a reason, and an exact known reason selects that
   assert.equal(custom.status, 201);
   assert.deepEqual(customBody.tags, []);
   assert.equal(customBody.reason, "They left early");
-  assert.equal((await accounts.getByUserId(cara.id))?.profile.weight, 72);
+  // A custom reason adds no negative tag: 75 - 2 + 4 completion bonus.
+  assert.equal((await accounts.getByUserId(cara.id))?.profile.weight, 77);
 
   const neutral = await endedCall(ben.id, cara.id);
   const held = await submit(ben.cookie, neutral.id, { subject_id: cara.id, rating: 3, tags: [] });

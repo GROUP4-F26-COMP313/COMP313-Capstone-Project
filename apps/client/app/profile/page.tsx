@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ProfileForm from "@/components/ProfileForm";
 import UsernameForm from "@/components/UsernameForm";
+import ReputationScore from "@/components/ReputationScore";
 import { clearGoogleClientCredential, forgetAccountEmail, forgetGoogleSignIn, knownAccountEmail } from "@/lib/googleSession";
 import type { EditableProfile } from "@/lib/languages";
 
@@ -78,6 +79,7 @@ export default function ProfilePage() {
         </p>
       ) : null}
       {profile && !profile.username ? <UsernameForm onSaved={setProfile} /> : null}
+      {profile?.username ? <div className="mb-6"><ReputationScore value={profile.reputation} /></div> : null}
       {profile?.username ? <ProfileForm initialProfile={profile} /> : null}
       {!profile && !loadError ? <p className="text-[#6e655c]">Loading your profile…</p> : null}
     </main>

@@ -56,12 +56,14 @@ export function attachQueueSocket(server: HttpServer, sessionService: SessionSer
   forwardCallEvents(io, calls);
 
   const sendState = (userId: string, state: QueueState) => io.to(`user:${userId}`).emit("queue.state", state);
+  const sendRestriction = (userId: string, reason: { error_code: string; message: string }) => io.to(`user:${userId}`).emit("queue.restricted", reason);
   const sendMatch = (connectionId: string, match: MatchDetails) => io.to(connectionId).emit("match.ready", match);
   const endSession = (token: string) => {
     for (const socket of io.sockets.sockets.values()) {
       if (socket.data.token === token) socket.disconnect(true);
     }
   };
+  queueService.events.on("restricted", sendRestriction);
   queueService.events.on("state", sendState);
   queueService.events.on("match", sendMatch);
   queueService.events.on("logout", endSession);
@@ -78,6 +80,7 @@ export function attachQueueSocket(server: HttpServer, sessionService: SessionSer
     invites?.events.off("closed", inviteClosed);
     invites?.events.off("result", inviteResult);
     invites?.close();
+    queueService.events.off("restricted", sendRestriction);
     queueService.events.off("state", sendState);
     queueService.events.off("match", sendMatch);
     queueService.events.off("logout", endSession);

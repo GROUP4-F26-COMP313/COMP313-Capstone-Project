@@ -292,6 +292,7 @@ The receiver of a blocked pair is not told. The sender receives `invite.no_respo
 
 ### GET /sessions
 
+
 **Auth:** session. The caller's session history: partner display name, languages, start, duration, path, connected flag. No media. **Implements:** FR-009, FR-016.
 
 Returns `{ "sessions": [...] }`: the caller's ended calls, newest first, at most 50. A call that never connected is included with `connected` false. A call still in progress is not listed. Another user's calls are never listed.
@@ -458,3 +459,67 @@ The user enters Listening, Reading, Writing, and Speaking. The module maps each 
 | 0–41 | unmapped |
 
 ETS does not publish an A2 total on the 0–120 comparison table used here, so those totals are unmapped.
+
+
+### GET /presence/:userId
+
+**Auth:** session. **Implements:** #205, #248.
+
+Returns the activity status of an accepted friend or previous partner.
+
+Response (200):
+
+```json
+{
+  "user_id": "<uuid>",
+  "status": "online"
+}
+```
+
+Activity states:
+
+- `online`: The user has an active presence connection.
+- `busy`: The user has an active presence connection and is in a connected call.
+- `offline`: The user has no active presence connection.
+
+Privacy and implementation rules:
+
+- Blocked users appear offline in either direction.
+- Unrelated users and self-lookups return offline.
+- Unauthenticated requests return 401.
+- Invalid user IDs return 422.
+- Responses must not be cached.
+- Activity indicators must not appear on invitation screens.
+- Multiple browser tabs are supported.
+- Presence is tracked through the authenticated `/presence` Socket.IO namespace.
+- The client refreshes visible activity indicators every 15 seconds.
+- Presence is currently stored in memory and assumes a single backend instance.
+
+### GET /presence/session/:sessionId
+
+**Auth:** session. **Implements:** #248.
+
+Returns the activity status of the other participant in an ended
+two-participant call belonging to the authenticated caller.
+
+Response (200):
+
+```json
+{
+  "session_id": "<uuid>",
+  "status": "online"
+}
+```
+
+Privacy and implementation rules:
+
+- Uses the same activity states and authorization rules as GET /presence/:userId.
+- Resolves the previous partner on the server without exposing their private user ID.
+- Blocked partners appear offline in either direction.
+- Unknown, unfinished, unauthorized, or ambiguous group sessions return offline.
+- Unauthenticated requests return 401.
+- Invalid session IDs return 422.
+- Responses use Cache-Control: no-store.
+- The original GET /sessions response contract remains unchanged.
+- Activity indicators are not displayed on invitation screens.
+- Call history activity indicators support one-to-one sessions.

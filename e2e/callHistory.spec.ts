@@ -270,6 +270,7 @@ test("a past call partner can open the partner card from history", async ({ t })
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
+    reputation: 4,
     display_name: "Ben",
     native_language: "en",
     proficient: [{ language: "es", claimed_cefr: "B2", verified: false }],

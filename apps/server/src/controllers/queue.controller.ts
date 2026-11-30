@@ -10,9 +10,9 @@ export function createQueueController(queueService: QueueService) {
       res.setHeader("Cache-Control", "no-store");
       res.json(queueService.getState(account.user.id));
     },
-    join(req: Request, res: Response, next: NextFunction) {
+    async join(req: Request, res: Response, next: NextFunction) {
       try {
-        queueService.join(res.locals.account as AccountRecord, req.body?.connection_id, req.body?.target_languages);
+        await queueService.join(res.locals.account as AccountRecord, req.body?.connection_id, req.body?.target_languages);
         res.status(204).end();
       } catch (error) {
         next(error);

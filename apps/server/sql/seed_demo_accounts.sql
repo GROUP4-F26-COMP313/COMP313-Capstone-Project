@@ -61,7 +61,7 @@ SELECT
   id,
   NULL,
   '',
-  70,
+  75,
   0,
   FALSE,
   NULL,

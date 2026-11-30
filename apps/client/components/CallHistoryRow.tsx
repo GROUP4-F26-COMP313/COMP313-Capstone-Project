@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useCallInvite } from "@/components/CallInvites";
 import DashboardIcon from "@/components/DashboardIcon";
 import PartnerCard from "@/components/PartnerCard";
+import ActivityStatus from "@/components/ActivityStatus";
 import {
   formatDuration,
   formatWhen,
@@ -35,6 +36,9 @@ export default function CallHistoryRow({ entry }: { entry: CallHistoryEntry }) {
       <span className={`language-symbol conversation-avatar ${color}`} aria-hidden="true">{partnerInitials(entry)}</span>
       <span className="conversation-copy">
         <strong>{partnerNames(entry)}</strong>
+        {entry.partners.length === 1 && (
+          <ActivityStatus sessionId={entry.id} />
+        )}
         <span className="conversation-topic">{partnerLanguages(entry)}</span>
         <span className="conversation-meta">
           <time dateTime={entry.started_at}>{formatWhen(entry.started_at)}</time>
