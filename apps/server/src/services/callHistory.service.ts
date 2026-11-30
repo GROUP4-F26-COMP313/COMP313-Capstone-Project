@@ -11,7 +11,7 @@ export function createCallHistoryService(queue: QueueService, calls: CallService
 
   function matched(match: MatchRecord) {
     const pending = sessions.start({
-      kind: "queue",
+      kind: match.kind ?? "queue",
       participants: match.participants.map(person => ({ userId: person.user_id, queuedAt: person.joined_at })),
     }).then(session => session.id);
     records.set(match.id, pending);

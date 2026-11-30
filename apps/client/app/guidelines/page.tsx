@@ -18,6 +18,7 @@ export default function GuidelinesPage() {
   const router = useRouter();
   const [version, setVersion] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
+  const [warning, setWarning] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export default function GuidelinesPage() {
           return;
         }
         setVersion(body.guidelines_version ?? null);
+        setWarning(body.warning_gate_open === true);
       })
       .catch(() => {
         if (!controller.signal.aborted) setError("Could not load the guidelines.");
@@ -80,6 +82,7 @@ export default function GuidelinesPage() {
   return (
     <main className="mx-auto grid w-full max-w-2xl gap-10 px-6 py-16 font-normal leading-relaxed">
       <header className="grid gap-4">
+        {warning ? <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">Your reputation has fallen. Please review and accept the community guidelines again before joining another call.</p> : null}
         <Link href="/" className="font-serif text-2xl font-normal">
           HolaThere
         </Link>

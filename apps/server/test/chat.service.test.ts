@@ -162,6 +162,7 @@ function fixture() {
     createGroupConversation: unexpected,
     addGroupMember: unexpected,
     removeGroupMember: unexpected,
+    leaveGroup: unexpected,
     promoteGroupMember: unexpected,
     updateGroupName: unexpected,
     updateGroupPicture: unexpected,
@@ -186,9 +187,20 @@ function fixture() {
       blocked.has(`${second}:${first}`),
   );
 
+  // "a:b" in `blocked` means a blocked b, as a blocks row would. A viewer's
+  // hidden senders are everyone in a block with them, either direction.
   const service = createChatService(
     chats,
     friendships,
+    undefined,
+    async (viewerId) => new Set(
+      [...blocked].flatMap((pair) => {
+        const [blocker, blockedId] = pair.split(":");
+        if (blocker === viewerId) return [blockedId];
+        if (blockedId === viewerId) return [blocker];
+        return [];
+      }),
+    ),
   );
 
   // Prepare an accepted friendship for testing.
@@ -1278,5 +1290,141 @@ test(
     );
 
     assert.equal(calls, 2);
+  },
+);
+test(
+  "neither side of a block can send or read direct messages, and the error never names a block",
+  async () => {
+    const f = fixture();
+
+    await f.acceptFriendship();
+
+    for (const [blocker, blocked] of [
+      [f.ada, f.bea],
+      [f.bea, f.ada],
+    ]) {
+      f.blocked.add(`${blocker}:${blocked}`);
+
+      for (const sender of [f.ada, f.bea]) {
+        for (const attempt of [
+          () => f.service.sendDirectMessage(sender, f.conversationId, "Hello?"),
+          () => f.service.sendMessage(sender, f.conversationId, "Hello?"),
+          () => f.service.listDirectMessages(sender, f.conversationId),
+          () => f.service.listMessages(sender, f.conversationId),
+        ]) {
+          await assert.rejects(attempt(), (error: unknown) =>
+            error instanceof ApplicationError &&
+            error.code === "UNAVAILABLE" &&
+            !/block/i.test(error.message),
+          );
+        }
+      }
+
+      f.blocked.delete(`${blocker}:${blocked}`);
+    }
+
+    assert.equal(f.messages.length, 0);
+  },
+);
+
+// ========================================
+// Blocked Senders In Groups (18.9 and 18.6)
+// ========================================
+
+test(
+  "in a group, neither side of a block sees the other's messages, and other members see everything",
+  async () => {
+    const f = await groupFixture();
+    const cora = randomUUID();
+
+    f.members.push({
+      conversation_id: f.conversationId,
+      user_id: cora,
+      role: "member",
+      retention_seconds: DEFAULT_RETENTION_SECONDS,
+      joined_at: new Date().toISOString(),
+    });
+
+    const beaBefore = await f.service.sendGroupMessage(f.bea, f.conversationId, "Bea, before the block");
+    const adaBefore = await f.service.sendGroupMessage(f.ada, f.conversationId, "Ada, before the block");
+    const coras = await f.service.sendGroupMessage(cora, f.conversationId, "Cora here");
+
+    // Ada blocks Bea.
+    f.blocked.add(`${f.ada}:${f.bea}`);
+
+    const beaAfter = await f.service.sendGroupMessage(f.bea, f.conversationId, "Bea, after the block");
+    const adaAfter = await f.service.sendGroupMessage(f.ada, f.conversationId, "Ada, after the block");
+
+    const ids = (messages: { id: string }[]) => messages.map((message) => message.id);
+    const everything = [beaBefore.id, adaBefore.id, coras.id, beaAfter.id, adaAfter.id];
+
+    // 18.9: Ada, the blocker, sees none of Bea's messages, old or new, on either route.
+    for (const history of [
+      await f.service.listGroupMessages(f.ada, f.conversationId),
+      await f.service.listMessages(f.ada, f.conversationId),
+    ]) {
+      assert.deepEqual(ids(history), [adaBefore.id, coras.id, adaAfter.id]);
+    }
+
+    // 18.6: Bea, the blocked person, sees none of Ada's messages, old or new.
+    for (const history of [
+      await f.service.listGroupMessages(f.bea, f.conversationId),
+      await f.service.listMessages(f.bea, f.conversationId),
+    ]) {
+      assert.deepEqual(ids(history), [beaBefore.id, coras.id, beaAfter.id]);
+    }
+
+    // Cora is not part of the block and sees everything.
+    assert.deepEqual(ids(await f.service.listGroupMessages(cora, f.conversationId)), everything);
+
+    // Unblocking brings every message back for both of them; nothing was deleted.
+    f.blocked.delete(`${f.ada}:${f.bea}`);
+
+    for (const viewer of [f.ada, f.bea]) {
+      assert.deepEqual(ids(await f.service.listGroupMessages(viewer, f.conversationId)), everything);
+    }
+  },
+);
+
+test(
+  "any member can leave a group and loses access; outsiders and direct chats can't use leave",
+  async () => {
+    const f = await groupFixture();
+    const left: string[] = [];
+
+    f.chats.leaveGroup = async (conversationId, userId) => {
+      assert.equal(conversationId, f.conversationId);
+      const index = f.members.findIndex((member) => member.user_id === userId);
+      if (index === -1) return null;
+      f.members.splice(index, 1);
+      left.push(userId);
+      return { deleted: false, promoted: null };
+    };
+
+    // Not a member, or not a valid id: no leave.
+    await assert.rejects(f.service.leaveGroup(f.outsider, f.conversationId), code("NOT_FOUND"));
+    await assert.rejects(f.service.leaveGroup(f.bea, "not-a-uuid"), code("VALIDATION_ERROR"));
+
+    // Bea is a plain member and can leave on her own.
+    assert.equal(await f.service.leaveGroup(f.bea, f.conversationId), true);
+    assert.deepEqual(left, [f.bea]);
+
+    await assert.rejects(
+      f.service.sendGroupMessage(f.bea, f.conversationId, "Still here?"),
+      code("NOT_FOUND"),
+    );
+    await assert.rejects(f.service.listGroupMessages(f.bea, f.conversationId), code("NOT_FOUND"));
+    assert.deepEqual(await f.service.listConversations(f.bea), []);
+
+    // Leaving twice is "not found", not a second leave.
+    await assert.rejects(f.service.leaveGroup(f.bea, f.conversationId), code("NOT_FOUND"));
+
+    // Ada is the admin and can leave too; the handover happens in the repository.
+    assert.equal(await f.service.leaveGroup(f.ada, f.conversationId), true);
+    assert.deepEqual(left, [f.bea, f.ada]);
+
+    // A direct conversation is not a group.
+    const direct = fixture();
+    await assert.rejects(direct.service.leaveGroup(direct.ada, direct.conversationId), code("NOT_FOUND"));
   },
 );

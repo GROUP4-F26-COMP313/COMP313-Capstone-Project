@@ -1,14 +1,16 @@
--- To cleanse the DB for testing purposes, run this script. It will delete all data from the database and reset the auto-increment counters for all tables. Use with caution!
+-- Drops every application table so a later migrate can rebuild the schema.
+-- Children are listed before the tables they reference.
+-- Numbered scripts are applied by src/db/migrate.ts in filename order.
 
 DROP TABLE IF EXISTS
   messages,
   conversation_members,
   conversations,
-  retained_media,
   report_outcome_notices,
+  retained_media,
   misconduct_reports,
-  friendships,
   blocks,
+  friendships,
   reviews,
   recording_clips,
   certificate_submissions,

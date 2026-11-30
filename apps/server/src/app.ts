@@ -15,10 +15,16 @@ import { createCertificateController } from "./controllers/certificate.controlle
 import { createGuidelinesController } from "./controllers/guidelines.controller";
 import { createProfileController } from "./controllers/profile.controller";
 import { createQueueController } from "./controllers/queue.controller";
+import { createInviteController } from "./controllers/invite.controller";
+import { createInviteService } from "./services/invite.service";
 import { createBlockController } from "./controllers/block.controller";
 import { createReportController } from "./controllers/report.controller";
 import { createReviewController } from "./controllers/review.controller";
 import { attachQueueSocket } from "./controllers/queue.socket";
+import { attachPresenceSocket } from "./controllers/presence.socket";
+import { createPresenceService } from "./services/presence.service";
+import { createPresenceAccessService } from "./services/presenceAccess.service";
+import { createPresenceController } from "./controllers/presence.controller";
 import {
   attachChatSocket,
   createChatNotifications,
@@ -32,7 +38,7 @@ import { createGuidelinesService } from "./services/guidelines.service";
 import { createProfileService } from "./services/profile.service";
 import { createSessionService } from "./services/session.service";
 import { createQueueService } from "./services/queue.service";
-import { createBlockService } from "./services/block.service";
+import { createBlockService, createSharedGroupsLookup } from "./services/block.service";
 import { createReportService } from "./services/report.service";
 import { createReviewService } from "./services/review.service";
 import { createQueueRepository } from "./repositories/queue.repository";
@@ -107,11 +113,13 @@ export function createServer(options: CreateAppOptions) {
     app,
     sessionService,
     queueService,
+    inviteService,
     matches,
     callSessionService,
     recordingSessions,
     chatService,
     chatNotifications,
+    presence,
   } = createApplication(options);
 
   const server = createHttpServer(app);
@@ -120,6 +128,8 @@ export function createServer(options: CreateAppOptions) {
     matches,
     queueService,
   );
+
+  //const presence = createPresenceService();
 
   const history = createCallHistoryService(
     queueService,
@@ -134,7 +144,53 @@ export function createServer(options: CreateAppOptions) {
     sessionService,
     queueService,
     calls,
+    inviteService,
   );
+
+
+  // Feature #205 — User online heartbeat.
+  const presenceSocket = attachPresenceSocket(
+    io,
+    sessionService,
+    presence,
+  );
+
+  function onCallConnected(match: {
+    id: string;
+    participants: readonly { user_id: string }[];
+  }) {
+    presence.startCall(
+      match.id,
+      match.participants.map(
+        (participant) => participant.user_id,
+      ),
+    );
+  }
+
+  function onCallEnded(match: {
+    id: string;
+    participants: readonly { user_id: string }[];
+  }) {
+    presence.endCall(
+      match.id,
+      match.participants.map(
+        (participant) => participant.user_id,
+      ),
+    );
+  }
+
+  calls.events.on("connected", onCallConnected);
+  queueService.events.on("ended", onCallEnded);
+  queueService.events.on("logout", presenceSocket.logout);
+
+  server.once("close", () => {
+    calls.events.off("connected", onCallConnected);
+    queueService.events.off("ended", onCallEnded);
+    queueService.events.off("logout", presenceSocket.logout);
+    presence.close();
+  });
+
+
 
   // Chat remains disabled without its required dependencies.
   if (chatService) {
@@ -160,7 +216,7 @@ export function createServer(options: CreateAppOptions) {
     });
   }
 
-  server.once("close", () => history.close());
+  server.once("close", () => { history.close(); queueService.close(); });
 
   return server;
 }
@@ -183,18 +239,32 @@ function createApplication({
   now,
 }: CreateAppOptions) {
   const app = express();
+  const presence = createPresenceService();
   const chatNotifications = createChatNotifications();
   const authService = createAuthService({ repository, verifyIdToken });
   const sessionService = createSessionService(repository, sessionSecret);
   const matches = createMatchRepository();
   const profileService = createProfileService(repository, matches, callSessions);
-  const queueService = createQueueService(createQueueRepository(), matches, blockDirectory.isBlocked);
-  const block = createBlockController(createBlockService(blocks, callSessions, blockDirectory));
+  const block = createBlockController(createBlockService(
+    blocks,
+    callSessions,
+    blockDirectory,
+    repository,
+    friendships,
+    (blockerId, blockedId) => queueService.endMatchBetween(blockerId, blockedId),
+    createSharedGroupsLookup(chats),
+  ));
+  const queueService = createQueueService(createQueueRepository(), matches, {
+    accounts: repository, now, isBlocked: blockDirectory.isBlocked,
+  });
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);
   const certificate = createCertificateController(createCertificateService(repository));
   const guidelines = createGuidelinesController(createGuidelinesService(repository));
   const queue = createQueueController(queueService);
+  // FR-016 re-request invites. Blocks in either direction look like no response.
+  const inviteService = createInviteService(callSessions, repository, queueService, blockDirectory.isBlocked);
+  const invite = createInviteController(inviteService);
   const callSessionService = createCallSessionService(callSessions, repository);
   const callSession = createCallSessionController(callSessionService);
   const reportService = createReportService(reports, repository, {
@@ -219,6 +289,24 @@ function createApplication({
       )
     : null;
 
+
+  const presenceController =
+    friendshipService && isBlockedBetween
+      ? createPresenceController(
+          createPresenceAccessService({
+            presence,
+            areFriends: (first, second) =>
+              friendshipService.areFriends(first, second),
+            haveSharedEndedCall: (first, second) =>
+              callSessions.haveSharedEndedCall(first, second),
+            isBlockedBetween,
+          }),
+          callSessionService,
+        )
+      : null;
+
+
+
   const friendship = friendshipService
     ? createFriendshipController(
         friendshipService,
@@ -231,6 +319,16 @@ function createApplication({
         chats,
         friendshipService,
         chatNotifications.notify,
+        async (viewerId) => {
+          const [blockedByMe, blockedMe] = await Promise.all([
+            blocks.listForBlocker(viewerId),
+            blocks.listForBlocked(viewerId),
+          ]);
+          return new Set([
+            ...blockedByMe.map((row) => row.blocked_id),
+            ...blockedMe.map((row) => row.blocker_id),
+          ]);
+        },
       )
     : null;
 
@@ -299,7 +397,12 @@ function createApplication({
   app.get("/sessions/:id", requireSession, callSession.feedback);
   app.post("/calls/:sessionId/reviews", requireSession, review.submit);
   app.post("/calls/:sessionId/report", requireSession, report.file);
+  app.get("/blocks", requireSession, block.list);
   app.post("/blocks", requireSession, block.block);
+  app.post("/invites", requireSession, invite.send);
+  app.post("/invites/:id/accept", requireSession, invite.accept);
+  app.post("/invites/:id/decline", requireSession, invite.decline);
+  app.delete("/blocks/:userId", requireSession, block.unblock);
   app.get("/report-notices", requireSession, report.listNotices);
   app.post("/report-notices/:id/read", requireSession, report.acknowledgeNotice);
   app.delete("/match", requireSession, queue.endMatch);
@@ -403,6 +506,12 @@ function createApplication({
       chat.removeGroupMember,
     );
 
+    app.post(
+      "/chat/conversations/:conversationId/leave",
+      requireSession,
+      chat.leaveGroup,
+    );
+
     app.patch(
       "/chat/conversations/:conversationId/members/:memberId/promote",
       requireSession,
@@ -427,17 +536,36 @@ function createApplication({
       chat.updateRetention,
     );
   }
-   
+
+
+  // Feature #205 / #248 — User activity status.
+  if (presenceController) {
+    app.get(
+      "/presence/:userId",
+      requireSession,
+      presenceController.getStatus,
+    );
+
+    app.get(
+      "/presence/session/:sessionId",
+      requireSession,
+      presenceController.getSessionStatus,
+    );
+  }
+
+
   app.use(handleError);
 
-    return {
+  return {
     app,
     sessionService,
     queueService,
+    inviteService,
     matches,
     callSessionService,
     recordingSessions,
     chatService,
     chatNotifications,
+    presence,
   };
 }

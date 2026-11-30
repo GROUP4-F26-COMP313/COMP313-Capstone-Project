@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import BlockButton from "@/components/BlockButton";
 import VerifiedBadge from "@/components/VerifiedBadge";
+import type { BlockTarget } from "@/lib/blocks";
+import ReputationScore from "@/components/ReputationScore";
 import { LANGUAGES } from "@/lib/languages";
 
 export interface PartnerProficient {
@@ -11,6 +14,7 @@ export interface PartnerProficient {
 }
 
 export interface PartnerProfile {
+  reputation: number;
   display_name: string;
   native_language: string | null;
   proficient: PartnerProficient[];
@@ -21,6 +25,13 @@ export interface PartnerCardProps {
   username: string;
   open: boolean;
   onClose: () => void;
+  // When set, the card offers a Block button for this person.
+  blockTarget?: BlockTarget;
+  // In a live call, blocking also leaves it.
+  blockEndsCall?: boolean;
+  onBlocked?: () => void;
+  // When set, the card offers to call this person again (FR-016).
+  onCallAgain?: () => void;
 }
 
 function languageLabel(tag: string): string {
@@ -28,17 +39,17 @@ function languageLabel(tag: string): string {
   return known ? known.label : tag;
 }
 
-export default function PartnerCard({ username, open, onClose }: PartnerCardProps) {
+export default function PartnerCard({ username, open, onClose, blockTarget, blockEndsCall, onBlocked, onCallAgain }: PartnerCardProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [profile, setProfile] = useState<PartnerProfile | null>(null);
   const [loadedUsername, setLoadedUsername] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ username: string; message: string } | null>(null);
 
-  if (!open && (profile !== null || loadedUsername !== null || error !== "")) {
+  if (!open && (profile !== null || loadedUsername !== null || error !== null)) {
     setProfile(null);
     setLoadedUsername(null);
-    setError("");
+    setError(null);
   }
 
   useLayoutEffect(() => {
@@ -58,9 +69,6 @@ export default function PartnerCard({ username, open, onClose }: PartnerCardProp
       return;
     }
     let ignore = false;
-    setProfile(null);
-    setLoadedUsername(null);
-    setError("");
     fetch(`/api/partners/${encodeURIComponent(username)}/profile`, {
       credentials: "include",
     })
@@ -74,11 +82,12 @@ export default function PartnerCard({ username, open, onClose }: PartnerCardProp
         if (!ignore) {
           setProfile(body);
           setLoadedUsername(username);
+          setError(null);
         }
       })
       .catch(() => {
         if (!ignore) {
-          setError("Partner profile is unavailable.");
+          setError({ username, message: "Partner profile is unavailable." });
         }
       });
     return () => {
@@ -87,6 +96,7 @@ export default function PartnerCard({ username, open, onClose }: PartnerCardProp
   }, [open, username]);
 
   const visible = loadedUsername === username ? profile : null;
+  const visibleError = error?.username === username ? error.message : "";
 
   return (
     <dialog
@@ -102,14 +112,15 @@ export default function PartnerCard({ username, open, onClose }: PartnerCardProp
       <h1 id={titleId} className="font-serif text-3xl font-medium tracking-tight">
         {visible?.display_name || "Partner profile"}
       </h1>
-      {error ? (
+      {visibleError ? (
         <p className="mt-4 rounded-xl bg-[#fdecec] px-3 py-3 text-[#8d2c2c]" role="alert">
-          {error}
+          {visibleError}
         </p>
       ) : null}
-      {!visible && !error ? <p className="mt-4 text-[#6e655c]">Loading partner profile…</p> : null}
+      {!visible && !visibleError ? <p className="mt-4 text-[#6e655c]">Loading partner profile…</p> : null}
       {visible ? (
         <div className="mt-4 grid gap-4">
+          <div><ReputationScore value={visible.reputation} /></div>
           <div>
             <h2 className="text-sm font-semibold">Native language</h2>
             <p>{visible.native_language ? languageLabel(visible.native_language) : ""}</p>
@@ -127,7 +138,7 @@ export default function PartnerCard({ username, open, onClose }: PartnerCardProp
             </ul>
           </div>
           <div>
-            <h2 className="text-sm font-semibold">Languages I'd like to practice:</h2>
+            <h2 className="text-sm font-semibold">Languages I&apos;d like to practice:</h2>
             <ul className="mt-1 grid gap-1">
               {visible.targets.map((tag) => (
                 <li key={tag}>{languageLabel(tag)}</li>
@@ -136,7 +147,29 @@ export default function PartnerCard({ username, open, onClose }: PartnerCardProp
           </div>
         </div>
       ) : null}
-      <div className="mt-6">
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        {onCallAgain ? (
+          <button
+            type="button"
+            className="rounded-full px-4 py-2 font-semibold"
+            // Dashboard button styles outrank Tailwind's colours, so set them here.
+            style={{ background: "#486e42", color: "#fff" }}
+            onClick={() => {
+              onCallAgain();
+              dialogRef.current?.close();
+            }}
+          >
+            Call again
+          </button>
+        ) : null}
+        {blockTarget ? (
+          <BlockButton
+            target={blockTarget}
+            name={visible?.display_name || username}
+            endsCall={blockEndsCall}
+            onBlocked={onBlocked}
+          />
+        ) : null}
         <button
           className="rounded-full border border-[#e3d7c6] bg-transparent px-4 py-2"
           type="button"

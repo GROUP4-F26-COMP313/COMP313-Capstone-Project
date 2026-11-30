@@ -27,6 +27,8 @@ const PARTICIPANT_LIMITS: Record<CallKind, { min: number; max: number }> = {
   queue: { min: 2, max: 2 },
   friend: { min: 2, max: 2 },
   group: { min: 2, max: 5 },
+  // FR-016: a re-request is a one-to-one call.
+  rerequest: { min: 2, max: 2 },
 };
 
 const CALL_PATHS: readonly CallPath[] = ["direct", "relay"];

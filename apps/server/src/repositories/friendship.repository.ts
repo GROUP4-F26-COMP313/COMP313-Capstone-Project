@@ -44,6 +44,13 @@ export interface FriendshipRepository {
     userId: string,
     otherUserId: string,
   ): Promise<boolean>;
+
+  // Removes a pending request or an accepted friendship,
+  // whichever direction it was sent in.
+  removeBetween(
+    userId: string,
+    otherUserId: string,
+  ): Promise<boolean>;
 }
 
 function duplicate(): ApplicationError {
@@ -188,6 +195,10 @@ export function createMemoryFriendshipRepository(): FriendshipRepository {
       }
 
       return friendships.delete(pair);
+    },
+
+    async removeBetween(userId, otherUserId) {
+      return friendships.delete(key(userId, otherUserId));
     },
   };
 }
@@ -340,6 +351,17 @@ export function createPostgresFriendshipRepository(
              (requester_id = $2 AND addressee_id = $1)
            )`,
         [userId, otherUserId],
+      );
+
+      return (result.rowCount ?? 0) > 0;
+    },
+
+    async removeBetween(userId, otherUserId) {
+      const result = await pool.query(
+        `DELETE FROM friendships
+         WHERE (requester_id = $1 AND addressee_id = $2)
+            OR (requester_id = $2 AND addressee_id = $1)`,
+        [userId.toLowerCase(), otherUserId.toLowerCase()],
       );
 
       return (result.rowCount ?? 0) > 0;

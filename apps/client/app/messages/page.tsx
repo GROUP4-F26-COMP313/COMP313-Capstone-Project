@@ -16,6 +16,7 @@ import {
   createGroupConversation,
   addGroupMember,
   removeGroupMember,
+  leaveGroup,
   promoteGroupMember,
   updateGroupName,
   updateGroupPicture,
@@ -686,6 +687,18 @@ function ConversationSettings({
   const invitees = friends.filter(
     (friend) => !details.members.some((member) => member.user_id === friend.id),
   );
+  // What leaving does here, shown before the member confirms (22.9).
+  const otherAdmins = details.members.some(
+    (member) =>
+      member.role === "admin" &&
+      member.user_id !== details.current_member.user_id,
+  );
+  const leaveNote =
+    details.members.length <= 1
+      ? "You're the last member, so the group and its messages will be deleted."
+      : isAdmin && !otherAdmins
+        ? "You're the only administrator, so the longest-standing member will become one."
+        : "You'll stop seeing this group's messages. An administrator can add you back.";
   const [inviteId, setInviteId] = useState("");
   const [name, setName] = useState(chat.name ?? "");
   const [picture, setPicture] = useState(chat.avatar_url ?? "");
@@ -956,6 +969,23 @@ function ConversationSettings({
           </p>
         )}
       </div>
+      {isGroup && (
+        <div className="messages-settings-section">
+          <h4>Leave group</h4>
+          <p className="messages-muted">{leaveNote}</p>
+          <button
+            type="button"
+            className="messages-secondary messages-remove"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm(`Leave ${chat.name || "this group"}? ${leaveNote}`))
+                void changeSettings(() => leaveGroup(chat.id));
+            }}
+          >
+            Leave group
+          </button>
+        </div>
+      )}
     </section>
   );
 }

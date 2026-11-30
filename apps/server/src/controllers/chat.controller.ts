@@ -154,6 +154,29 @@ export function createChatController(
       }
     },
 
+    // Leave a group (22.9).
+    async leaveGroup(
+      req: Request,
+      res: Response,
+      next: NextFunction,
+    ) {
+      try {
+        const account =
+          res.locals.account as AccountRecord;
+
+        const left = await chats.leaveGroup(
+          account.user.id,
+          req.params.conversationId,
+        );
+
+        res.status(200).json({
+          success: left,
+        });
+      } catch (error) {
+        next(error);
+      }
+    },
+
     // Promote a group member to administrator.
     async promoteGroupMember(
       req: Request,

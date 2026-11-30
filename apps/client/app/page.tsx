@@ -3,13 +3,15 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginIdentifierError } from "@/lib/accountRules";
-import { forgetGoogleSignIn, rememberAccountEmail, rememberGoogleSignIn } from "@/lib/googleSession";
+import { forgetGoogleSignIn, loadGoogleIdentityScript, rememberAccountEmail, rememberGoogleSignIn } from "@/lib/googleSession";
 
 const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+let googleSignInInitialized = false;
 
 export default function SignInPage() {
   const router = useRouter();
   const buttonRef = useRef<HTMLDivElement>(null);
+  const onGoogleCredential = useRef<(credential: string) => void>(() => {});
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -29,55 +31,62 @@ export default function SignInPage() {
     };
   }, [router]);
 
-  useEffect(() => {
-    if (!clientId || !buttonRef.current) {
-      return undefined;
-    }
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.onload = () => {
-      if (!window.google || !buttonRef.current) {
+  onGoogleCredential.current = (credential) => {
+    void (async () => {
+      setError("");
+      const result = await fetch("/api/session/google", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential }),
+      });
+      if (!result.ok) {
+        setError("Google sign-in was rejected. Try again.");
         return;
       }
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        callback: async (response) => {
-          setError("");
-          const result = await fetch("/api/session/google", {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ credential: response.credential }),
-          });
-          if (!result.ok) {
-            setError("Google sign-in was rejected. Try again.");
-            return;
-          }
-          const body = (await result.json().catch(() => null)) as {
-            user?: { email?: unknown };
-          } | null;
-          rememberAccountEmail(body?.user?.email);
-          rememberGoogleSignIn();
-          router.replace("/dashboard");
-        },
-      });
-      buttonRef.current.replaceChildren();
-      window.google.accounts.id.renderButton(buttonRef.current, {
+      const body = (await result.json().catch(() => null)) as {
+        user?: { email?: unknown };
+      } | null;
+      rememberAccountEmail(body?.user?.email);
+      rememberGoogleSignIn();
+      router.replace("/dashboard");
+    })();
+  };
+
+  useEffect(() => {
+    const container = buttonRef.current;
+    if (!clientId || !container) {
+      return undefined;
+    }
+    let cancelled = false;
+    void loadGoogleIdentityScript().then(() => {
+      if (cancelled) {
+        return;
+      }
+      const googleId = window.google?.accounts?.id;
+      if (!googleId) {
+        setError("The Google sign-in script did not load.");
+        return;
+      }
+      if (!googleSignInInitialized) {
+        googleId.initialize({
+          client_id: clientId,
+          callback: (response) => onGoogleCredential.current(response.credential),
+        });
+        googleSignInInitialized = true;
+      }
+      container.replaceChildren();
+      googleId.renderButton(container, {
         theme: "outline",
         size: "large",
         text: "signin_with",
         shape: "pill",
       });
-    };
-    script.onerror = () => {
-      setError("The Google sign-in script did not load.");
-    };
-    document.body.appendChild(script);
+    });
     return () => {
-      script.remove();
+      cancelled = true;
     };
-  }, [router]);
+  }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

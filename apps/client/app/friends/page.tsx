@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import WorkspaceShell from "@/components/WorkspaceShell";
 import DashboardIcon from "@/components/DashboardIcon";
+import ActivityStatus from "@/components/ActivityStatus";
 import { openDirectConversation, ChatApiError } from "@/lib/chat";
 
 import {
@@ -17,11 +18,27 @@ import {
   FriendshipApiError,
   type FriendshipRecord,
 } from "@/lib/friendship";
+import {
+  fetchBlocked,
+  unblockUser,
+  BlockApiError,
+  type BlockedUser,
+} from "@/lib/blocks";
 
 import "../dashboard/dashboard.css";
 import "./friends.css";
 
-type Tab = "friends" | "requests";
+type Tab = "friends" | "requests" | "blocked";
+
+function blockedDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
 
 export default function FriendsPage() {
   return (
@@ -37,6 +54,9 @@ function FriendsContent() {
   const [tab, setTab] = useState<Tab>("friends");
   const [friends, setFriends] = useState<FriendshipRecord[]>([]);
   const [requests, setRequests] = useState<FriendshipRecord[]>([]);
+  const [blocked, setBlocked] = useState<BlockedUser[]>([]);
+  const [blockedError, setBlockedError] = useState("");
+  const [confirmingUnblock, setConfirmingUnblock] = useState("");
   const [currentUserId, setCurrentUserId] = useState("");
 
   const [loading, setLoading] = useState(true);
@@ -52,19 +72,32 @@ function FriendsContent() {
     Promise.all([
       fetchFriends(controller.signal),
       fetchIncomingRequests(controller.signal),
+      // A blocked-list failure stays inside its own tab.
+      fetchBlocked(controller.signal).catch((error: unknown) => {
+        if (error instanceof BlockApiError && error.status === 401) throw error;
+        return null;
+      }),
     ])
-      .then(([friendResult, requestResult]) => {
+      .then(([friendResult, requestResult, blockedResult]) => {
         if (controller.signal.aborted) return;
 
         setFriends(friendResult.friends);
         setRequests(requestResult);
+        setBlocked(blockedResult ?? []);
+        setBlockedError(
+          blockedResult ? "" : "Your blocked list is temporarily unavailable.",
+        );
         setCurrentUserId(friendResult.current_user_id);
         setLoadError("");
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
 
-        if (error instanceof FriendshipApiError && error.status === 401) {
+        if (
+          (error instanceof FriendshipApiError ||
+            error instanceof BlockApiError) &&
+          error.status === 401
+        ) {
           router.replace("/");
           return;
         }
@@ -136,7 +169,11 @@ function FriendsContent() {
       setMessage(successMessage);
       refresh();
     } catch (error) {
-      if (error instanceof FriendshipApiError && error.status === 401) {
+      if (
+        (error instanceof FriendshipApiError ||
+          error instanceof BlockApiError) &&
+        error.status === 401
+      ) {
         router.replace("/");
         return;
       }
@@ -229,6 +266,21 @@ function FriendsContent() {
               <span className="friends-tab-count">{requests.length}</span>
             )}
           </button>
+
+          <button
+            type="button"
+            aria-pressed={tab === "blocked"}
+            className={tab === "blocked" ? "active" : ""}
+            onClick={() => {
+              setTab("blocked");
+              setConfirmingUnblock("");
+            }}
+          >
+            Blocked
+            {countsAvailable && !blockedError && (
+              <span className="friends-tab-count">{blocked.length}</span>
+            )}
+          </button>
         </div>
 
         {message && (
@@ -266,7 +318,95 @@ function FriendsContent() {
           </div>
         )}
 
-        {!loading && !loadError && rows.length === 0 && (
+        {!loading && !loadError && tab === "blocked" && blockedError && (
+          <p className="friends-error" role="alert">
+            {blockedError}
+          </p>
+        )}
+
+        {!loading &&
+          !loadError &&
+          tab === "blocked" &&
+          !blockedError &&
+          blocked.length === 0 && (
+            <div className="friends-empty">
+              <div className="friends-empty-icon">
+                <DashboardIcon name="shield" size={30} />
+              </div>
+
+              <h3>You haven&apos;t blocked anyone.</h3>
+
+              <p>People you block after a call will appear here.</p>
+            </div>
+          )}
+
+        {!loading &&
+          !loadError &&
+          tab === "blocked" &&
+          !blockedError &&
+          blocked.length > 0 && (
+            <ul className="friends-list">
+              {blocked.map((person) => (
+                <li className="friends-row" key={person.user_id}>
+                  <div className="friends-avatar">
+                    {person.display_name.charAt(0).toUpperCase()}
+                  </div>
+
+                  <div className="friends-person">
+                    <strong>{person.display_name}</strong>
+
+                    <small>
+                      {confirmingUnblock === person.user_id
+                        ? `Unblock ${person.display_name}? You may be matched again.`
+                        : `Blocked ${blockedDate(person.blocked_at)}`}
+                    </small>
+                  </div>
+
+                  <div className="friends-actions">
+                    {confirmingUnblock === person.user_id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="friends-accept"
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirmingUnblock("");
+                            void performAction(
+                              () => unblockUser(person.user_id),
+                              `${person.display_name} is unblocked.`,
+                            );
+                          }}
+                        >
+                          Unblock
+                        </button>
+
+                        <button
+                          type="button"
+                          className="friends-secondary"
+                          disabled={busy}
+                          onClick={() => setConfirmingUnblock("")}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="friends-secondary"
+                        disabled={busy}
+                        aria-label={`Unblock ${person.display_name}`}
+                        onClick={() => setConfirmingUnblock(person.user_id)}
+                      >
+                        Unblock
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+        {!loading && !loadError && tab !== "blocked" && rows.length === 0 && (
           <div className="friends-empty">
             <div className="friends-empty-icon">
               <DashboardIcon
@@ -294,7 +434,7 @@ function FriendsContent() {
           </div>
         )}
 
-        {!loading && !loadError && rows.length > 0 && (
+        {!loading && !loadError && tab !== "blocked" && rows.length > 0 && (
           <ul className="friends-list">
             {rows.map((row) => {
               const otherId =
@@ -323,6 +463,11 @@ function FriendsContent() {
                         ? `@${row.partner.username}`
                         : "Language learner"}
                     </small>
+
+                    {tab === "friends" && currentUserId && otherId && (
+                      <ActivityStatus userId={otherId} />
+                    )}
+
                   </div>
 
                   <div className="friends-actions">

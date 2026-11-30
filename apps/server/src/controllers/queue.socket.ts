@@ -6,8 +6,9 @@ import { COOKIE_NAME, cookieValue } from "../utils/sessionCookie";
 import type { CallService } from "../services/call.service";
 import { CALL_RECOVERY_MS } from "../services/call.service";
 import { attachCallSocket, forwardCallEvents } from "./call.socket";
+import type { InviteService } from "../services/invite.service";
 
-export function attachQueueSocket(server: HttpServer, sessionService: SessionService, queueService: QueueService, calls: CallService) {
+export function attachQueueSocket(server: HttpServer, sessionService: SessionService, queueService: QueueService, calls: CallService, invites?: InviteService) {
   const io = new Server(server, {
     addTrailingSlash: false,
     connectionStateRecovery: { maxDisconnectionDuration: CALL_RECOVERY_MS, skipMiddlewares: false },
@@ -55,16 +56,31 @@ export function attachQueueSocket(server: HttpServer, sessionService: SessionSer
   forwardCallEvents(io, calls);
 
   const sendState = (userId: string, state: QueueState) => io.to(`user:${userId}`).emit("queue.state", state);
+  const sendRestriction = (userId: string, reason: { error_code: string; message: string }) => io.to(`user:${userId}`).emit("queue.restricted", reason);
   const sendMatch = (connectionId: string, match: MatchDetails) => io.to(connectionId).emit("match.ready", match);
   const endSession = (token: string) => {
     for (const socket of io.sockets.sockets.values()) {
       if (socket.data.token === token) socket.disconnect(true);
     }
   };
+  queueService.events.on("restricted", sendRestriction);
   queueService.events.on("state", sendState);
   queueService.events.on("match", sendMatch);
   queueService.events.on("logout", endSession);
+  // Re-request invites: the prompt goes to the receiver's tabs, the outcome
+  // only to the tab that sent the invite.
+  const inviteReceived = (userId: string, payload: object) => io.to(`user:${userId}`).emit("invite.received", payload);
+  const inviteClosed = (userId: string, payload: object) => io.to(`user:${userId}`).emit("invite.closed", payload);
+  const inviteResult = (connectionId: string, payload: object) => io.to(connectionId).emit("invite.result", payload);
+  invites?.events.on("received", inviteReceived);
+  invites?.events.on("closed", inviteClosed);
+  invites?.events.on("result", inviteResult);
   server.once("close", () => {
+    invites?.events.off("received", inviteReceived);
+    invites?.events.off("closed", inviteClosed);
+    invites?.events.off("result", inviteResult);
+    invites?.close();
+    queueService.events.off("restricted", sendRestriction);
     queueService.events.off("state", sendState);
     queueService.events.off("match", sendMatch);
     queueService.events.off("logout", endSession);
