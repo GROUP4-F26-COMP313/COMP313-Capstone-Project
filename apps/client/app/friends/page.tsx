@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import WorkspaceShell from "@/components/WorkspaceShell";
 import DashboardIcon from "@/components/DashboardIcon";
+import ActivityStatus from "@/components/ActivityStatus";
 import { openDirectConversation, ChatApiError } from "@/lib/chat";
 
 import {
@@ -323,6 +324,11 @@ function FriendsContent() {
                         ? `@${row.partner.username}`
                         : "Language learner"}
                     </small>
+
+                    {tab === "friends" && currentUserId && otherId && (
+                      <ActivityStatus userId={otherId} />
+                    )}
+
                   </div>
 
                   <div className="friends-actions">
