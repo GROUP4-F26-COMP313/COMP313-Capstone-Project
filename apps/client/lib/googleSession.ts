@@ -68,7 +68,7 @@ export async function clearGoogleClientCredential(email: string | null): Promise
   }
 }
 
-function loadGoogleIdentityScript(): Promise<void> {
+export function loadGoogleIdentityScript(): Promise<void> {
   if (window.google?.accounts?.id) {
     return Promise.resolve();
   }
