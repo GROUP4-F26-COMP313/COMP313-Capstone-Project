@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import DashboardIcon from "@/components/DashboardIcon";
 import MultiSelectMenu from "@/components/MultiSelectMenu";
 import CallSession from "@/components/CallSession";
 import PartnerCard from "@/components/PartnerCard";
+import ReputationScore from "@/components/ReputationScore";
 import { feedbackForEndedCall, type EndedCall } from "@/lib/feedbackScreen";
 import { LANGUAGES, type EditableProfile, type ProficientClaim } from "@/lib/languages";
 
@@ -24,6 +26,7 @@ interface ActiveMatch {
   target_language: string;
   partner: {
     user_id?: string;
+    reputation: number;
     display_name: string;
     username: string;
     native_language: string;
@@ -48,6 +51,7 @@ function languageName(tag: string) {
 }
 
 export default function QueuePanel({ profile, options, onHistoryUpdated }: QueuePanelProps) {
+  const router = useRouter();
   const socketRef = useRef<Socket | null>(null);
   const joinButtonRef = useRef<HTMLButtonElement>(null);
   const leaveButtonRef = useRef<HTMLButtonElement>(null);
@@ -144,6 +148,10 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
       requestSequence++;
       receive(state);
     });
+    socket.on("queue.restricted", (reason: { error_code: string; message: string }) => {
+      setError(reason.message);
+      if (reason.error_code === "GUIDELINES_REQUIRED") router.replace("/guidelines");
+    });
     socket.on("call.history.updated", (payload: { match_id?: unknown; session_id?: unknown }) => {
       onHistoryUpdated();
       if (typeof payload?.match_id === "string" && typeof payload.session_id === "string") {
@@ -167,7 +175,7 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [onHistoryUpdated]);
+  }, [onHistoryUpdated, router]);
 
   useEffect(() => {
     if (!joinedAt) return;
@@ -190,6 +198,10 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
+        if (body?.error_code === "GUIDELINES_REQUIRED") {
+          router.replace("/guidelines");
+          return;
+        }
         await syncRef.current();
         throw new Error(body?.message || "We couldn’t update your status. Please try again.");
       }
@@ -298,6 +310,7 @@ export default function QueuePanel({ profile, options, onHistoryUpdated }: Queue
           <div className="partner-card">
             <div className="partner-heading"><span className="partner-avatar" aria-hidden="true">{Array.from(match.partner.display_name.trim())[0]?.toUpperCase() || "?"}</span><div><span>MEET YOUR PARTNER</span><h3>{match.partner.display_name}</h3></div><button type="button" className="partner-profile-button" aria-label={`View profile of ${match.partner.display_name}`} aria-haspopup="dialog" onClick={() => setProfileFor(match.partner.username)}>View profile</button></div>
             <dl className="partner-details">
+              <div><dt>Reputation</dt><dd><ReputationScore value={match.partner.reputation} /></dd></div>
               <div><dt>Native language</dt><dd>{languageName(match.partner.native_language)}</dd></div>
               <div><dt>Also speaks</dt><dd>{match.partner.proficient.length ? <ul className="partner-proficient">{match.partner.proficient.map(claim => <li key={claim.language}><strong>{languageName(claim.language)}</strong><span>{claim.claimed_cefr}</span><span className={claim.verified ? "partner-verified" : "partner-unverified"}>{claim.verified ? "Verified" : "Unverified"}</span></li>)}</ul> : "N/A"}</dd></div>
               <div><dt>Wants to practice</dt><dd>{match.partner.targets.map(languageName).join(", ") || "N/A"}</dd></div>

@@ -212,7 +212,7 @@ export function createServer(options: CreateAppOptions) {
     });
   }
 
-  server.once("close", () => history.close());
+  server.once("close", () => { history.close(); queueService.close(); });
 
   return server;
 }
@@ -241,7 +241,9 @@ function createApplication({
   const sessionService = createSessionService(repository, sessionSecret);
   const matches = createMatchRepository();
   const profileService = createProfileService(repository, matches, callSessions);
-  const queueService = createQueueService(createQueueRepository(), matches, blockDirectory.isBlocked);
+  const queueService = createQueueService(createQueueRepository(), matches, {
+    accounts: repository, now, isBlocked: blockDirectory.isBlocked,
+  });
   const block = createBlockController(createBlockService(blocks, callSessions, blockDirectory));
   const auth = createAuthController(authService, sessionService);
   const profile = createProfileController(profileService);

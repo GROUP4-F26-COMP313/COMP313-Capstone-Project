@@ -49,6 +49,13 @@ export interface AccountRecord {
   profile: ProfileRecord;
 }
 
+export interface QueueEligibility {
+  user_id: string;
+  weight: number;
+  warning_gate_open: boolean;
+  banned_until: string | null;
+}
+
 export interface ProfileInput {
   native_language: LanguageTag;
   introduction: string;
@@ -97,6 +104,7 @@ export interface NewCertificateInput {
 }
 
 export interface AccountRepository {
+  getQueueEligibility(userIds: string[]): Promise<QueueEligibility[]>;
   findUserByEmail(email: string): Promise<UserRecord | null>;
   findUserByUsername(username: string): Promise<UserRecord | null>;
   findUserByGoogleSubject(subject: string): Promise<UserRecord | null>;

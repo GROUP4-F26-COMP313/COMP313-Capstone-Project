@@ -43,6 +43,7 @@ async function migrate(): Promise<void> {
     await applyFile(pool, "016_report_outcome_notices.sql");
     await applyFile(pool, "017_review_reason.sql");
     await applyFile(pool, "018_blocks.sql");
+    await applyFile(pool, "019_reputation_matchmaking.sql");
   } finally {
     await pool.end();
   }

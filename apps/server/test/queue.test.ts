@@ -357,6 +357,7 @@ test("reciprocal native languages automatically match and only owning sockets re
       "display_name",
       "native_language",
       "proficient",
+      "reputation",
       "targets",
       "user_id",
       "username",
@@ -515,4 +516,28 @@ test("call signaling is restricted to owning tabs and temporary transport loss r
   assert.equal((await first.timeout(3000).emitWithAck("call.hangup", payload)).ok, true);
   assert.equal((await ended as { reason: string }).reason, "left");
   assert.equal((await f.state(bea.cookie)).status, "idle");
+});
+
+
+test("HTTP warning gate requires acceptance and public profile/match responses hide raw weight", async t => {
+  const f = await fixture(t);
+  const user = await f.user("Warning");
+  const socket = await f.connect(user.cookie);
+  await f.repository.acceptGuidelines(user.id, 1);
+  await f.repository.applyWeightDelta(user.id, -25);
+  await error(await f.request("POST", user.cookie, { connection_id: socket.id, target_languages: ["fr"] }), 403, "GUIDELINES_REQUIRED");
+  const profile = await (await f.request("GET", user.cookie, undefined, "/profile")).json() as Record<string, unknown>;
+  assert.equal(profile.reputation, 2.5);
+  assert.equal(profile.guidelines_accepted, false);
+  assert.equal("weight" in profile, false);
+  assert.equal((await f.request("POST", user.cookie, { version: 1 }, "/guidelines/accept")).status, 204);
+  await f.join(user, socket);
+  assert.equal((await f.state(user.cookie)).status, "waiting");
+  const { ada, bea } = await f.pair();
+  for (const person of [ada, bea]) {
+    const state = await f.state(person.cookie);
+    assert.ok(state.status === "matched");
+    assert.equal((state.match.partner as Match["partner"] & { reputation: number }).reputation, 4);
+    assert.equal(JSON.stringify(state).includes('"weight"'), false);
+  }
 });

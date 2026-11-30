@@ -124,6 +124,7 @@ test("a matched signed-in user gets only the public partner fields", async () =>
       "display_name",
       "native_language",
       "proficient",
+      "reputation",
       "targets",
     ]);
     assert.equal(body.display_name, "HiddenPartner");
