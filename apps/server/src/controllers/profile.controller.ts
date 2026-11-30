@@ -10,7 +10,7 @@ export function createProfileController(profileService: ProfileService) {
         const record = res.locals.account as AccountRecord;
         const username = Array.isArray(req.params.username) ? req.params.username[0] ?? "" : req.params.username;
         const partner = await profileService.getPartnerProfile(record.user.id, username);
-        res.status(200).json(partnerCard(partner));
+        res.set("Cache-Control", "no-store").status(200).json(partnerCard(partner, partner.feedback_tags));
       } catch (error) {
         next(error);
       }

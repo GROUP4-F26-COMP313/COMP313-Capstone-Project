@@ -58,6 +58,7 @@ export default function AccountMenu({ name, initials, loggingOut, onLogout }: {
         <div className="account-options" id="account-options" role="menu" aria-label="Your account">
           <div className="account-menu-heading" role="presentation"><span>YOUR SPACE</span><strong>{name}</strong></div>
           <Link href="/profile" role="menuitem" aria-label="Edit profile" onClick={() => setOpen(false)}><DashboardIcon name="language" size={17} /><span>Edit profile<small>Make your profile yours</small></span><DashboardIcon name="arrow" size={14} /></Link>
+          <Link href="/profile/misconducts" role="menuitem" aria-label="Conduct history" onClick={() => setOpen(false)}><DashboardIcon name="shield" size={17} /><span>Conduct history<small>View reports about your account</small></span><DashboardIcon name="arrow" size={14} /></Link>
           <div className="account-menu-divider" role="separator" />
           <button type="button" role="menuitem" className="account-menu-logout" onClick={onLogout} disabled={loggingOut}><DashboardIcon name="arrow" size={17} /><span>{loggingOut ? "Signing out…" : "Log out"}</span></button>
         </div>

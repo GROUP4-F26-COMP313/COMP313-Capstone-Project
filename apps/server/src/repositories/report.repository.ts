@@ -55,8 +55,20 @@ export interface ReportRepository {
   find(id: string): Promise<StoredReport | null>;
   list(): Promise<StoredReport[]>;
   listByReporter(reporterId: string): Promise<StoredReport[]>;
+  listBySubject(subjectId: string, limit: number, before?: ReportHistoryCursor): Promise<ReportHistoryRecord[]>;
   setTranscript(id: string, status: TranscriptStatus, text: string | null): Promise<StoredReport | null>;
   decide(id: string, decision: Exclude<ReportDecision, "open">): Promise<StoredReport | null>;
+}
+
+export interface ReportHistoryCursor {
+  created_at: string;
+  id: string;
+}
+
+export interface ReportHistoryRecord extends ReportHistoryCursor {
+  decision: ReportDecision;
+  outcome: FiledOutcome;
+  weight_delta: number;
 }
 
 export function createMemoryReportRepository(): ReportRepository {
@@ -144,6 +156,12 @@ export function createMemoryReportRepository(): ReportRepository {
     },
     async listByReporter(reporterId) {
       return byNewest([...reports.values()].filter((row) => row.reporter_id === reporterId)).map(copy);
+    },
+    async listBySubject(subjectId, limit, before) {
+      return byNewest([...reports.values()].filter(row => row.subject_id === subjectId))
+        .filter(row => !before || row.created_at < before.created_at || (row.created_at === before.created_at && row.id < before.id))
+        .slice(0, limit)
+        .map(row => ({ id: row.id, created_at: row.created_at, decision: row.decision, outcome: row.consequence.outcome, weight_delta: row.consequence.weight_delta }));
     },
     async setTranscript(id, status, text) {
       assertTranscript(status, text);
@@ -314,6 +332,16 @@ export function createPostgresReportRepository(pool: Pool): ReportRepository {
         [reporterId],
       );
       return result.rows.map(mapRow);
+    },
+    async listBySubject(subjectId, limit, before) {
+      const result = await pool.query<{ id: string; created_at: Date; decision: ReportDecision; filed_outcome: FiledOutcome; filed_weight_delta: number }>(
+        `SELECT id, created_at, decision, filed_outcome, filed_weight_delta FROM misconduct_reports
+         WHERE subject_id = $1
+           AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::uuid))
+         ORDER BY created_at DESC, id DESC LIMIT $4`,
+        [subjectId, before?.created_at ?? null, before?.id ?? null, limit],
+      );
+      return result.rows.map(row => ({ id: row.id, created_at: new Date(row.created_at).toISOString(), decision: row.decision, outcome: row.filed_outcome, weight_delta: row.filed_weight_delta }));
     },
     async setTranscript(id, status, text) {
       assertTranscript(status, text);

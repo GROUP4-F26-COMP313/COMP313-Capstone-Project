@@ -5,6 +5,14 @@ import type { AccountRecord } from "../types";
 
 export function createReportController(reports: ReturnType<typeof createReportService>) {
   return {
+    async ownHistory(req: Request, res: Response, next: NextFunction) {
+      try {
+        const record = requireAccount(res);
+        res.set("Cache-Control", "no-store").status(200).json(await reports.ownHistory(record.user.id, req.query.cursor));
+      } catch (error) {
+        next(error);
+      }
+    },
     async list(_req: Request, res: Response, next: NextFunction) {
       try {
         requireAdmin(res);
