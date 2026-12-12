@@ -31,6 +31,12 @@ The server starts only when these are set:
 
 `.env.example` also names `PORT`, `API_URL`, and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`. With `PORT` unset, the server listens on port 4000. The sign-in page shows the Google button when `NEXT_PUBLIC_GOOGLE_CLIENT_ID` is set. The Next rewrite uses `API_URL` and defaults to `http://127.0.0.1:4000`.
 
+Optional values in the same file:
+
+- `REPUTATION_TEST_DATABASE_URL` — a separate local database for the reputation PostgreSQL tests. Leave it empty to skip that test.
+- `RECORDING_S3_BUCKET`, `RECORDING_AWS_REGION`, and `RECORDING_ALLOW_DEV_UPLOADS` — evidence storage for a confirmed report clip. The in-call buffer works without them. See [recording setup](docs/recording-buffer.md).
+- `TURBOSCRIBE_API_URL` and `TURBOSCRIBE_API_KEY` — transcription of a retained report clip. If either is unset, the transcript stays pending.
+
 Do not add `apps/client/.env` or `apps/client/.env.local`. Next.js would still read a key from those files when the root `.env` does not define that key. Restart `npm run dev` after changing `.env`. Ask the project owner for the secret values.
 
 ## Database
@@ -42,7 +48,7 @@ npm run migrate
 npm run seed
 ```
 
-`npm run migrate` runs the server migrate script. It applies `apps/server/sql` in order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, `005_call_sessions.sql`, `006_guidelines.sql`, `007_certificate_review_reason.sql`, `008_recording_clips.sql`, `009_recording_clips_remove_media_type.sql`, `010_reviews.sql`, `011_misconduct_reports.sql`, `012_report_decisions.sql`, and `013_report_prior_state.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert these accounts.
+`npm run migrate` runs the server migrate script. It applies the files named in `apps/server/src/db/migrate.ts`, in this order: `001_init.sql`, `002_accounts.sql`, `003_user_role.sql`, `004_certificate_submissions.sql`, `005_call_sessions.sql`, `006_guidelines.sql`, `007_certificate_review_reason.sql`, `008_recording_clips.sql`, `009_recording_clips_remove_media_type.sql`, `010_reviews.sql`, `011_misconduct_reports.sql`, `012_friendships.sql`, `013_report_decisions.sql`, `014_conversations.sql`, `015_report_prior_state.sql`, `016_report_outcome_notices.sql`, `017_review_reason.sql`, `018_blocks.sql`, `019_call_kind_rerequest.sql`, `019_reputation_matchmaking.sql`, and `020_reputation_details.sql`. When an older `users` table already exists and has no `email` column, the script skips `001_init.sql` and still applies the later files. Migrate stays schema-only and does not insert accounts. `NUKE.sql` is not part of migrate.
 
 `npm run seed` applies only `apps/server/sql/seed_demo_accounts.sql`. It is for local initiation. Running it again does not duplicate users. The password for every seeded account is `Sup3r-Secret!`, the same password the Playwright happy-path logins use. Display name is the username. Sign in with the email or the username. Google sign-in does not open the admin account.
 
@@ -53,11 +59,7 @@ Learners:
 - `ada.username@example.com` / `AdaByName` — learner
 - `ada.admin@example.com` / `AdaAdmin` — admin. Sign in with the email or the username and `Sup3r-Secret!`.
 
-Admin:
-
-- Email: `ada.admin@example.com`
-- Username: `Admin`
-- Password: `Sup3r-Secret!`
+New profiles, including these seeded ones, start at reputation weight 75. The app shows `Math.round(weight / 10) / 2`, so 75 appears as 4.0. The raw weight is not shown.
 
 ## Run
 
@@ -97,7 +99,7 @@ npx playwright test e2e/signup.spec.ts
 
 Some other files, for example, are `e2e/signup-password.spec.ts`, `e2e/login.spec.ts`, `e2e/login-injection.spec.ts`, `e2e/session.spec.ts`, and `e2e/profile.spec.ts`.
 
-To performe one test by title:
+To run one test by title:
 
 ```bash
 npx playwright test -g "login by email"
@@ -121,29 +123,33 @@ One file:
 node --import tsx --test apps/server/test/accountRules.test.ts
 ```
 
-The test files are `accountRules.test.ts`, `adminGoogle.test.ts`, `profile.test.ts`, and `sessionBinding.test.ts`.
+The suite is every `apps/server/test/*.test.ts` file. `npm run test:server` and `npm test -w @holathere/server` run that same suite. `npm run test:coverage` writes a coverage summary and `coverage/server.lcov`. Set `REPUTATION_TEST_DATABASE_URL` when you want the optional PostgreSQL reputation tests included.
 
 ## Local dashboard
 
-With dependencies installed, the database migrated, and the root .env configured, run `npm run dev` from the repository root. Open https://localhost:3000 and sign in to reach `/dashboard`. Click your name in the top right for **Edit profile** and **Log out**. Edit profile opens the original editor at `/profile`.
+With dependencies installed, the database migrated, and the root .env configured, run `npm run dev` from the repository root. Open https://localhost:3000 and sign in. A learner who has not accepted the current guidelines is sent to `/guidelines` before the rest of the workspace. After that, the app opens `/dashboard`.
 
-The dashboard reads the current account from `/api/profile`. The practice checkboxes contain the account's saved target languages, initially all checked. Choose one or more for each queue attempt. With no saved targets, the selector shows N/A and links to the profile editor.
+The sidebar links to Overview, Conversations, Friends (`/friends`), Messages (`/messages`), and Language stats. The account menu has **Edit profile** (`/profile`), **Conduct history** (`/profile/misconducts`), and **Log out**. An admin session is sent to `/admin` (certificates and misconduct reports) instead of the learner dashboard.
 
-Speaking time and language statistics show N/A because those records are not available yet. Recent conversations and /history use saved call sessions. Ended calls are recorded for both participants, including attempts that did not connect, and the dashboard refreshes after the record is saved. Icebreaker prompts are static conversation suggestions.
+The dashboard reads the current account from `/api/profile`, including the displayed reputation score. The practice checkboxes contain the account's saved target languages, initially all checked. Choose one or more for each queue attempt. With no saved targets, the selector shows N/A and links to the profile editor.
+
+Speaking time and the per-language time bars show N/A. Those totals are not stored yet. Recent conversations and `/history` load saved call sessions from `GET /sessions`. Ended calls are recorded for both participants, including attempts that did not connect, and the dashboard refreshes after the record is saved. The three icebreaker prompts are static text in the dashboard, not a stored catalog.
 
 ## Waiting queue
 
-**Join queue** searches using the checked saved target languages. **Leave queue** cancels waiting. The timer uses the server's join timestamp. Two people match automatically only when each speaks at least one language checked by the other. Native and proficient languages count, verified or not. The oldest compatible partner is selected; compatibility never relaxes with waiting time. The partner card is informational, with no accept or decline step. **Leave match** ends the pair for both users. Audio/video calls are separate work.
+**Join queue** searches using the checked saved target languages. **Leave queue** cancels waiting. The timer uses the server's join timestamp. Two people match only when each offers a language the other checked for this attempt. Offered languages are the native language and every proficient language, verified or not. Compatibility never becomes a one-way match.
+
+Reputation splits waiters into pools: good (weight 80–100), neutral (65–79), and bad (0–64). Same-pool pairs are reserved first, and the oldest compatible pair in that stage wins. After both people have waited 30 seconds, a neutral user may match a good user, then a bad user. Good and bad never match. A block in either direction keeps the pair out of every stage. The rules are in [reputation and matchmaking](docs/reputation-matchmaking.md) and [mutual matchmaking](specs/matchmaking.md).
+
+The partner card appears with no accept or decline step, then the direct peer call opens: microphone, camera, mute, hang-up, and desktop screen share. There is no TURN relay. **Leave match** ends the pair for both users. Call behavior is in [the peer-call note](specs/peer-call.md).
 
 - One active entry per account. The tab that joins owns that entry; another tab can view the status but cannot cancel it.
 - Refreshing, closing, or leaving the dashboard removes that tab's queue entry or ends its active match once its socket disconnect is detected. An unrelated tab disconnect does not cancel it.
-- Reconnection synchronizes the current status without automatically joining again. A backend restart empties the queue.
-- Queue requests reuse the existing session. Joining requires a username, native language, saved target language, and no active ban. Guidelines publishing and acceptance remain a dependency on the separate guidelines feature; this queue does not claim that guidelines were accepted.
-- No queue tables, migrations, Redis, or separate server are required. Run one backend instance.
+- Reconnection synchronizes the current status without automatically joining again. A backend restart empties the queue. Scores and profiles stay in PostgreSQL.
+- Joining requires a connected socket, a username, a native language, one or more saved target languages, and no active suspension. A reputation warning (`warning_gate_open`) returns 403 `GUIDELINES_REQUIRED`. The current guidelines version is the constant `CURRENT_GUIDELINES_VERSION` in `apps/server/src/utils/guidelines.ts` (currently 1). `POST /guidelines/accept` records that version. There is no in-app editor for the guidelines text.
+- Queue entries and active matches stay in memory in the one API process. There is no queue table and no Redis.
 
-HTTP: `GET /queue` reads idle, waiting, or matched state; `POST /queue` joins with `{ "target_languages": ["fr", "es"], "connection_id": "socket-id" }`; `DELETE /queue` leaves waiting; `DELETE /match` ends a match. Both deletes use `{ "connection_id": "socket-id" }`. The browser uses the existing `/api` proxy. Socket.IO at `/socket.io` (browser path `/api/socket.io`) sends private `queue.state` updates and `match.ready` to the two owning sockets.
-
-Run backend tests with `npm test -w @holathere/server`. With the local app running, run browser tests with `npm test` from the repository root.
+HTTP: `GET /queue` reads idle, waiting, or matched state; `POST /queue` joins with `{ "target_languages": ["fr", "es"], "connection_id": "socket-id" }`; `DELETE /queue` leaves waiting; `DELETE /match` ends a match. Both deletes use `{ "connection_id": "socket-id" }`. The browser uses the existing `/api` proxy. Socket.IO at `/socket.io` (browser path `/api/socket.io`) sends private `queue.state` updates and `match.ready` to the two owning sockets. A match payload includes the displayed reputation, not the raw weight.
 
 ## Automatic deployment
 

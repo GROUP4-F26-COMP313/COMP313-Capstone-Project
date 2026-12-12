@@ -18,13 +18,13 @@ Feature #199 now adds the [reputation pool rules](../docs/reputation-matchmaking
 
 ## Implementation boundary
 
-Queue entries and active matches stay in memory in one server process. Profile data and scores stay in PostgreSQL. Match state is cleared on restart. No new tables or dependencies are required. Matching runs when a user joins and on the server's queue timer, with serialized eligibility refreshes. The timer stops when the queue is empty or the server closes.
+Queue entries and active matches stay in memory in one server process. Profile data and scores stay in PostgreSQL. Match state is cleared on restart. No queue table is required. Matching runs when a user joins and on the server's queue timer, with serialized eligibility refreshes. The timer stops when the queue is empty or the server closes.
 
 HTTP uses the existing authenticated session. `POST /queue` accepts `target_languages` and `connection_id`; `GET /queue` returns idle, waiting, or matched state. `DELETE /queue` cancels waiting. `DELETE /match` ends a match and requires the owning `connection_id`.
 
-Socket.IO sends `queue.state` to each user's connections and `match.ready` to the two owning sockets. A match payload includes its `id`, the recipient's `connection_id` and `target_language`, and the partner's public profile. It includes no email, credentials, raw weight, or moderation details.
+Socket.IO sends `queue.state` to each user's connections and `match.ready` to the two owning sockets. A match payload includes its `id`, the recipient's `connection_id` and `target_language`, and the partner's public profile, including displayed reputation. It includes no email, credentials, raw weight, or moderation details.
 
-This feature stops at matching and the partner card. Video/audio signaling, durable call metadata, guidelines publishing/acceptance, blocks, and reputation remain their respective features. Existing ban and profile checks remain in effect.
+A match continues into the direct call in `specs/peer-call.md`. The workspace requires acceptance of the current guidelines before the dashboard. Joining while a reputation warning is open returns `403 GUIDELINES_REQUIRED`. Blocks and the reputation pools above are applied during matching. Existing suspension and profile checks remain in effect. The guidelines text is the page at `/guidelines`; the accepted version is `CURRENT_GUIDELINES_VERSION` in code, not an admin-edited document.
 
 ## Verification
 
