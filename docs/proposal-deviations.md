@@ -2,7 +2,7 @@
 
 This file is the log of build decisions that differ from the submitted proposals in `docs/Project_Proposal.md` and `docs/COMP313 Project Proposal - detailed.md`. The proposals stay as submitted. Add an entry here when a later decision changes them.
 
-Each entry records the date, what the proposal said, what the build does instead, and who decided.
+Each entry records the date, what the proposal said, what the build does instead, and who decided. An entry describes the decision on that date. Where a later entry or the root README covers the same area, follow the later description for the running app.
 
 ## 2026-10-25 — Test templates live in the CEFR module, not a database table
 

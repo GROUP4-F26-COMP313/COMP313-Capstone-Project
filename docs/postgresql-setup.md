@@ -59,34 +59,19 @@ The app expects a database named `holathere` on port 5432. Create it from the se
 
 `holathere` appears under **Databases**. If it does not, right-click **Databases** and choose **Refresh**.
 
-## Create the tables in the Query Tool
+## Create the tables
 
-With `holathere` selected, the Query Tool runs the SQL files already in this repository. Run them in this order:
+Create the empty `holathere` database as above, set `DATABASE_URL` in the root `.env`, install dependencies, then apply the schema from the repository root:
 
-1. `apps/server/sql/001_init.sql`
-2. `apps/server/sql/002_accounts.sql`
-3. `apps/server/sql/003_user_role.sql`
-4. `apps/server/sql/004_certificate_submissions.sql`
-5. `apps/server/sql/005_call_sessions.sql`
+```bash
+npm run migrate
+```
 
-For each file:
+That command is the supported path. It runs every file named in `apps/server/src/db/migrate.ts`, in that order, including friendships, conversations, blocks, reviews, reports, recordings, and reputation indexes. The current list is in the root [README](../README.md#database). Do not stop after `005_call_sessions.sql`, and do not build the tables by hand. `NUKE.sql` is not part of migrate.
 
-1. Right-click **holathere** and choose **Query Tool**. The toolbar must show `holathere`. If it shows `postgres`, close the tool and open it again from `holathere`.
-2. Click **Open File** in the Query Tool toolbar and choose the SQL file.
-3. Click the execute button (the play icon), or press **F5**, to run the whole script.
-4. Open the **Messages** tab and confirm it reports success. If it reports an error, read the message before running the next file.
+After migrate finishes, expand **holathere** → **Schemas** → **public** → **Tables** and choose **Refresh**. The earliest scripts create `users`, `profiles`, `proficient_languages`, `target_languages`, `certificate_submissions`, `call_sessions`, and `call_participants`. Later scripts add the rest.
 
-When all five scripts have succeeded, expand **holathere** → **Schemas** → **public** → **Tables**, then right-click **Tables** and choose **Refresh**. These seven tables should be listed:
-
-- `users`
-- `profiles`
-- `proficient_languages`
-- `target_languages`
-- `certificate_submissions`
-- `call_sessions`
-- `call_participants`
-
-`npm run migrate`, from the repository root after `DATABASE_URL` is set, applies those same five files. Use either the Query Tool or that command, not a hand-built table.
+Use the Query Tool only when you are applying that same full list yourself. For each file: right-click **holathere**, choose **Query Tool** (the toolbar must show `holathere`), open the file, and execute it. Read **Messages** before the next file.
 
 ## Connection string
 
