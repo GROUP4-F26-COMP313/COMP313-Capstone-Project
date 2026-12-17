@@ -51,6 +51,28 @@ export interface GroupInviteResult {
   outcome: GroupInviteOutcome;
 }
 
+// What one browser sends another to set up their direct connection. The
+// server relays it only between participants of a ready group.
+export type GroupSignalPayload =
+  | { type: "offer" | "answer"; sdp: string }
+  | {
+      type: "candidate";
+      candidate: {
+        candidate: string;
+        sdpMid: string | null;
+        sdpMLineIndex: number | null;
+        usernameFragment: string | null;
+      };
+    };
+
+// Sent as "group.signal" with { group_id, to_user_id, payload }. Received as
+// "group.signal" with { group_id, from_user_id, payload }.
+export interface GroupSignalIn {
+  group_id: string;
+  from_user_id: string;
+  payload: GroupSignalPayload;
+}
+
 // Socket.IO events, all delivered to the signed-in user's own sockets.
 export interface GroupSocketEvents {
   "group.invite.received": GroupInviteReceived;
@@ -61,6 +83,7 @@ export interface GroupSocketEvents {
   "group.left": { group_id: string; user_id: string };
   "group.media": { group_id: string; user_id: string } & GroupMediaState;
   "group.ended": { group_id: string; reason: GroupEndReason };
+  "group.signal": GroupSignalIn;
 }
 
 export class GroupCallApiError extends Error {

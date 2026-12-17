@@ -9,15 +9,14 @@ import {
   acceptGroupInvite,
   declineGroupInvite,
   getGroupCall,
-  leaveGroupCall,
   listenToGroupCall,
   sendGroupInvites,
-  setGroupMedia,
   type GroupEndReason,
   type GroupInviteOutcome,
   type GroupInviteReceived,
   type GroupSnapshot,
 } from "@/lib/groupCall";
+import GroupCallScreen from "./GroupCallScreen";
 import "./groupInvitePanel.css";
 
 export interface GroupFriend {
@@ -40,8 +39,9 @@ function secondsLeft(expiresAt: number, now: number) {
   return Math.max(0, Math.ceil((expiresAt - now) / 1000));
 }
 
-// Invites, answers and membership for a group call. It does not carry audio or
-// video: the call screen is not built yet (docs/group-call-handoff.md).
+// Invites, answers and membership for a group call. When the group is ready it
+// opens GroupCallScreen, which carries the audio and video (peer to peer, STUN
+// only, not yet tested on real devices: docs/group-call-handoff.md).
 export default function GroupInvitePanel({
   friends,
   currentUserId,
@@ -174,32 +174,13 @@ export default function GroupInvitePanel({
     }
   }
 
-  async function leave() {
-    if (!group || busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await leaveGroupCall(group.group_id);
-      setGroup(null);
-      setOutgoing(null);
-      setOutcomes({});
-      setEndedMessage("You left the group call.");
-    } catch (caught) {
-      setError(problem(caught));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function toggle(field: "muted" | "camera_off") {
-    const me = group?.participants.find((row) => row.user_id === currentUserId);
-    if (!group || !me || busy) return;
-    setError("");
-    try {
-      setGroup(await setGroupMedia(group.group_id, { [field]: !me[field] }));
-    } catch (caught) {
-      setError(problem(caught));
-    }
+  function onCallEnded(reason: "left" | "ended") {
+    // "ended" is also announced on the panel's own socket, which sets the message.
+    if (reason !== "left") return;
+    setGroup(null);
+    setOutgoing(null);
+    setOutcomes({});
+    setEndedMessage("You left the group call.");
   }
 
   function pick(id: string) {
@@ -216,7 +197,6 @@ export default function GroupInvitePanel({
   const finished = outgoing !== null && !inGroup && endedMessage !== "";
   const invitees = outgoing?.invitees ?? [];
   const left = outgoing ? secondsLeft(outgoing.expiresAt, now) : 0;
-  const me = group?.participants.find((row) => row.user_id === currentUserId);
 
   return (
     <section className="card group-invite-panel" aria-label="Group call">
@@ -300,38 +280,28 @@ export default function GroupInvitePanel({
         </div>
       )}
 
-      {inGroup && group && (
+      {inGroup && group && group.state === "ready" && (
+        <GroupCallScreen
+          key={group.group_id}
+          groupId={group.group_id}
+          initial={group}
+          selfId={currentUserId}
+          nameOf={nameOf}
+          getSocket={() => socketRef.current}
+          onEnded={onCallEnded}
+        />
+      )}
+
+      {inGroup && group && group.state !== "ready" && (
         <div className="group-invite-call">
           <p>
-            {group.state === "ready" ? "Group call ready" : "Inviting"} · {group.participants.length} of{" "}
-            {group.max_participants} people
+            Inviting · {group.participants.length} of {group.max_participants} people
           </p>
           <ul aria-label="Participants">
             {group.participants.map((row) => (
-              <li key={row.user_id}>
-                {nameOf(row.user_id)}: {row.muted ? "muted" : "mic on"}, {row.camera_off ? "camera off" : "camera on"}
-              </li>
+              <li key={row.user_id}>{nameOf(row.user_id)}</li>
             ))}
           </ul>
-          {invitees.some((row) => outcomes[row.userId] === "no_response") && (
-            <ul aria-label="No response">
-              {invitees.filter((row) => outcomes[row.userId] === "no_response").map((row) => (
-                <li key={row.userId}>{nameOf(row.userId)}: no response</li>
-              ))}
-            </ul>
-          )}
-          <p className="group-invite-note">Audio and video are not connected yet.</p>
-          <div className="group-invite-actions">
-            <button type="button" disabled={busy || !me} onClick={() => void toggle("muted")}>
-              {me?.muted ? "Unmute" : "Mute"}
-            </button>
-            <button type="button" disabled={busy || !me} onClick={() => void toggle("camera_off")}>
-              {me?.camera_off ? "Camera on" : "Camera off"}
-            </button>
-            <button type="button" className="group-invite-leave" disabled={busy} onClick={() => void leave()}>
-              Leave
-            </button>
-          </div>
         </div>
       )}
     </section>
