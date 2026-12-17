@@ -18,7 +18,8 @@ import { createQueueController } from "./controllers/queue.controller";
 import { createInviteController } from "./controllers/invite.controller";
 import { createInviteService } from "./services/invite.service";
 import { createGroupInviteController } from "./controllers/groupInvite.controller";
-import { forwardGroupInviteEvents } from "./controllers/groupInvite.socket";
+import { attachGroupSignal, forwardGroupInviteEvents } from "./controllers/groupInvite.socket";
+import { createGroupSignalService } from "./services/groupSignal.service";
 import { createGroupInviteService } from "./services/groupInvite.service";
 import { createBlockController } from "./controllers/block.controller";
 import { createReportController } from "./controllers/report.controller";
@@ -223,6 +224,7 @@ export function createServer(options: CreateAppOptions) {
   // FR-019 group invite events reach each user's room, like the invites above.
   if (groupInviteService) {
     server.once("close", forwardGroupInviteEvents(io, groupInviteService));
+    server.once("close", attachGroupSignal(io, createGroupSignalService(groupInviteService)));
   }
 
   server.once("close", () => { history.close(); queueService.close(); });
