@@ -164,3 +164,15 @@ Each entry records the date, what the proposal said, what the build does instead
 **Status.** Tracked in #241.
 
 **Decided by.** Jumhar, 2026-11-29, while implementing story 19.4.
+
+## 2026-12-17 — Rejoining a group call is not built
+
+**Spec.** FR-019 describes starting a group call by inviting up to four friends. It has no rule for coming back to a group call after leaving it.
+
+**Build instead.** Story #259 (rejoin a group call) is deferred and not built in this iteration. The story says to file it only if rejoining is needed. Starting a group call (#257), leaving it (#258) and the shared mute, camera and hang-up controls (#260) cover the group call feature (#207). A person who leaves a group call is invited again like anyone else.
+
+**Reason.** Rejoin is not part of FR-019, and nothing in the spec says how it should work: how long a seat is held, and whether it counts against the 5-person limit.
+
+**Status.** Tracked in #259 and #207. Revisit if the team decides rejoining is needed.
+
+**Decided by.** Recorded 2026-12-17 while implementing stories #257, #258 and #260.
