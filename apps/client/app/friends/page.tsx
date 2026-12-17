@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import WorkspaceShell from "@/components/WorkspaceShell";
 import DashboardIcon from "@/components/DashboardIcon";
 import ActivityStatus from "@/components/ActivityStatus";
+import GroupInvitePanel from "@/components/GroupInvitePanel";
 import { openDirectConversation, ChatApiError } from "@/lib/chat";
 
 import {
@@ -233,6 +234,16 @@ function FriendsContent() {
           </div>
         </section>
       </div>
+
+      {!loading && !loadError && currentUserId && friends.length > 0 && (
+        <GroupInvitePanel
+          currentUserId={currentUserId}
+          friends={friends.map((row) => {
+            const id = partnerId(row);
+            return { id, name: row.partner?.display_name || row.partner?.username || "Friend" };
+          })}
+        />
+      )}
 
       <section className="card friends-card" aria-busy={loading}>
         <div className="card-heading">
