@@ -160,7 +160,7 @@ test("independent users with reciprocal native languages automatically see their
     }
     await page.getByRole("button", { name: "Leave match", exact: true }).click();
     for (const current of [page, partnerPage]) {
-      await expect(current.getByRole("heading", { name: "Call ended", exact: true })).toBeVisible();
+      await expect(current.getByRole("heading", { name: /^How was your time with .+\?$/ })).toBeVisible();
       await current.getByRole("button", { name: "Back to dashboard" }).click();
       await expect(current.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
       expect(await queueStatus(current)).toEqual({ status: "idle", entry: null });
@@ -191,7 +191,7 @@ test("multiple checked languages can match through a partner's proficient langua
     expect(matched.match.target_language).toBe("es");
     await expect(page.getByRole("button", { name: "I want to practice", exact: true, includeHidden: true })).toBeDisabled();
     await partnerPage.getByRole("button", { name: "Leave match", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Call ended", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^How was your time with .+\?$/ })).toBeVisible();
     await page.getByRole("button", { name: "Back to dashboard" }).click();
     await expect(page.getByRole("button", { name: "Join queue", exact: true })).toBeEnabled();
   } finally {
