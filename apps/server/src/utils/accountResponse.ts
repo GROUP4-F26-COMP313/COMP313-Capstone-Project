@@ -55,9 +55,10 @@ function publicProficient(row: ProficientRow) {
   };
 }
 
-export function partnerCard(record: AccountRecord) {
+export function partnerCard(record: AccountRecord, feedbackTags: Array<{ tag: string; count: number; sentiment: "positive" | "negative" }> = []) {
   return {
     reputation: displayedReputation(record.profile.weight),
+    feedback_tags: feedbackTags,
     display_name: record.user.display_name,
     native_language: record.profile.native_language,
     proficient: record.profile.proficient.map(publicProficient),

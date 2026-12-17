@@ -17,6 +17,10 @@ import { createProfileController } from "./controllers/profile.controller";
 import { createQueueController } from "./controllers/queue.controller";
 import { createInviteController } from "./controllers/invite.controller";
 import { createInviteService } from "./services/invite.service";
+import { createGroupInviteController } from "./controllers/groupInvite.controller";
+import { attachGroupSignal, forwardGroupInviteEvents } from "./controllers/groupInvite.socket";
+import { createGroupSignalService } from "./services/groupSignal.service";
+import { createGroupInviteService } from "./services/groupInvite.service";
 import { createBlockController } from "./controllers/block.controller";
 import { createReportController } from "./controllers/report.controller";
 import { createReviewController } from "./controllers/review.controller";
@@ -114,6 +118,7 @@ export function createServer(options: CreateAppOptions) {
     sessionService,
     queueService,
     inviteService,
+    groupInviteService,
     matches,
     callSessionService,
     recordingSessions,
@@ -216,6 +221,12 @@ export function createServer(options: CreateAppOptions) {
     });
   }
 
+  // FR-019 group invite events reach each user's room, like the invites above.
+  if (groupInviteService) {
+    server.once("close", forwardGroupInviteEvents(io, groupInviteService));
+    server.once("close", attachGroupSignal(io, createGroupSignalService(groupInviteService)));
+  }
+
   server.once("close", () => { history.close(); queueService.close(); });
 
   return server;
@@ -244,7 +255,7 @@ function createApplication({
   const authService = createAuthService({ repository, verifyIdToken });
   const sessionService = createSessionService(repository, sessionSecret);
   const matches = createMatchRepository();
-  const profileService = createProfileService(repository, matches, callSessions);
+  const profileService = createProfileService(repository, matches, callSessions, reviews);
   const block = createBlockController(createBlockService(
     blocks,
     callSessions,
@@ -306,6 +317,20 @@ function createApplication({
       : null;
 
 
+
+  // FR-019 group invites need accepted friends, so they exist only where the
+  // friendship service does (the same condition as the friend routes).
+  const groupInviteService = friendshipService
+    ? createGroupInviteService({
+        areFriends: (userId, otherUserId) =>
+          friendshipService.areFriends(userId, otherUserId),
+        isBlocked: blockDirectory.isBlocked,
+        now,
+      })
+    : null;
+  const groupInvite = groupInviteService
+    ? createGroupInviteController(groupInviteService)
+    : null;
 
   const friendship = friendshipService
     ? createFriendshipController(
@@ -404,6 +429,7 @@ function createApplication({
   app.post("/invites/:id/decline", requireSession, invite.decline);
   app.delete("/blocks/:userId", requireSession, block.unblock);
   app.get("/report-notices", requireSession, report.listNotices);
+  app.get("/profile/misconducts", requireSession, report.ownHistory);
   app.post("/report-notices/:id/read", requireSession, report.acknowledgeNotice);
   app.delete("/match", requireSession, queue.endMatch);
 
@@ -417,6 +443,16 @@ function createApplication({
   app.post("/admin/reports/:id/dismiss", requireSession, report.dismiss);
   app.post("/admin/reports/:id/abusive", requireSession, report.abusive);
   app.get("/admin/reports/:id", requireSession, report.get);
+
+  // FR-019 — Group calls: invites, answers, leave and per-person media state.
+  if (groupInvite) {
+    app.post("/group-calls", requireSession, groupInvite.send);
+    app.post("/group-calls/invites/:inviteId/accept", requireSession, groupInvite.accept);
+    app.post("/group-calls/invites/:inviteId/decline", requireSession, groupInvite.decline);
+    app.get("/group-calls/:groupId", requireSession, groupInvite.get);
+    app.post("/group-calls/:groupId/leave", requireSession, groupInvite.leave);
+    app.put("/group-calls/:groupId/media", requireSession, groupInvite.media);
+  }
 
   // FR-018 — Friendship system.
   if (friendship) {
@@ -561,6 +597,7 @@ function createApplication({
     sessionService,
     queueService,
     inviteService,
+    groupInviteService,
     matches,
     callSessionService,
     recordingSessions,

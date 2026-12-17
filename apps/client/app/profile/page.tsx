@@ -53,7 +53,8 @@ export default function ProfilePage() {
     ]);
     forgetAccountEmail();
     forgetGoogleSignIn();
-    router.replace("/");
+    // Drop cached private pages before a different account signs in.
+    window.location.replace("/");
   }
 
   return (

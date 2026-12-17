@@ -118,6 +118,23 @@ export function createReportService(
   }
 
   return {
+    async ownHistory(userId: string, cursor: unknown) {
+      const before = parseHistoryCursor(cursor);
+      const rows = await reports.listBySubject(userId, 21, before);
+      const page = rows.slice(0, 20);
+      const last = page.at(-1);
+      return {
+        misconducts: page.map(row => ({
+          id: row.id,
+          reported_at: row.created_at,
+          status: row.decision,
+          action: row.decision === "confirmed" ? (row.outcome === "weight" ? (row.weight_delta < 0 ? "reputation" : null) : row.outcome) : null,
+        })),
+        next_cursor: rows.length > 20 && last
+          ? Buffer.from(JSON.stringify({ created_at: last.created_at, id: last.id })).toString("base64url")
+          : null,
+      };
+    },
     async list(): Promise<PublicReport[]> {
       const rows = await reports.list();
       const history = new Map<string, StoredReport[]>();
@@ -341,6 +358,18 @@ function reporterOutcome(report: StoredReport): ReportOutcome | null {
   if (report.decision === "confirmed" && report.consequence.outcome === "warning") return "warned";
   if (report.decision === "confirmed" && report.consequence.outcome === "ban") return "banned";
   return null;
+}
+
+function parseHistoryCursor(value: unknown): { created_at: string; id: string } | undefined {
+  if (value === undefined) return undefined;
+  try {
+    if (typeof value !== "string" || value.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error();
+    const parsed = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+    if (!parsed || typeof parsed.created_at !== "string" || !Number.isFinite(Date.parse(parsed.created_at)) || typeof parsed.id !== "string" || !UUID.test(parsed.id)) throw new Error();
+    return { created_at: new Date(parsed.created_at).toISOString(), id: parsed.id };
+  } catch {
+    throw new ApplicationError("VALIDATION_ERROR", "The history page is invalid. Refresh your history and try again.");
+  }
 }
 
 function parseSubjectId(body: unknown): string {

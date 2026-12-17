@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import SelectMenu from "@/components/SelectMenu";
 import DashboardIcon from "@/components/DashboardIcon";
@@ -26,7 +25,6 @@ function languageName(tag: string | null) {
 }
 
 export default function Dashboard({ profile }: { profile: EditableProfile }) {
-  const router = useRouter();
   const [range, setRange] = useState("week");
   const [promptIndex, setPromptIndex] = useState(0);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -66,7 +64,8 @@ export default function Dashboard({ profile }: { profile: EditableProfile }) {
       await Promise.allSettled([clearGoogleClientCredential(knownAccountEmail())]);
       forgetAccountEmail();
       forgetGoogleSignIn();
-      router.replace("/");
+      // Drop cached private pages before a different account signs in.
+      window.location.replace("/");
     } catch {
       setLogoutError("We couldn’t sign you out. Please try again.");
       setLoggingOut(false);

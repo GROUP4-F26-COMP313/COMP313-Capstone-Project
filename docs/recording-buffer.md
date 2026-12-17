@@ -1,16 +1,16 @@
 # Rolling call recording
 
-Feature #208 / #261; FR-010. Implements the in-call recording buffer and evidence transport, including both participants, the shared screen, private S3 storage and seven-day retention. Post-call buffer handoff, real report creation, moderation, transcription, reputation changes and admin screens remain separate work.
+Feature #208 / #261; FR-010. The browser keeps a rolling minute of the call. Confirming **Report** files a misconduct report, then uploads that clip when evidence storage is configured. Private S3 storage uses seven-day retention. Admin review is `/admin/reports`. Transcription runs only when the TurboScribe settings in the root `.env` are set.
 
 ## Try it locally
 
 1. Install workspace dependencies with `npm install`. For browser tests, install Chromium with `npx playwright install chromium`.
-2. Configure the existing root `.env` and local PostgreSQL as described in the root README. Run `npm run migrate` to apply the recording migrations (`008` and `009`); do not reset the database. Migration `009` removes the redundant `media_type` column from existing recording tables while preserving their rows.
+2. Configure the existing root `.env` and local PostgreSQL as described in the root README. Run `npm run migrate` to apply the full schema, including `008_recording_clips.sql` and `009_recording_clips_remove_media_type.sql`. Do not reset the database. Migration `009` removes the redundant `media_type` column from existing recording tables while preserving their rows.
 3. Run `npm run dev`. Open `https://localhost:3000` in current Chrome or Edge, accept the local certificate, and allow microphone/camera access.
 4. Sign in as different learners in two browser profiles or devices. Save complementary spoken/target languages, accept guidelines, and join the queue on both.
-5. During the call, press **Report** in the top header. This freezes the preceding minute immediately and pauses recording. The dialog contains a short recording disclosure and **Report user** confirmation, with no preview, download, or storage controls. Confirming saves the evidence and displays a success toast. Cancel, close, or successful submission closes the dialog and starts a fresh rolling buffer.
+5. During a connected call, press **Report** in the top header. This freezes the preceding minute and pauses recording. The dialog discloses the recording and asks you to confirm **Report user**. There is no preview or download. Confirming calls `POST /calls/:sessionId/report`, then uploads the clip with `POST /calls/:sessionId/recordings?purpose=report&report_id=...` when storage accepts it. The report is stored even when the clip cannot be prepared or uploaded. Afterward the dialog offers **Block and Leave**, **Leave**, or **Keep talking**. Closing the dialog before confirming starts a fresh buffer.
 
-The current backend saves evidence only; the real misconduct report, reputation changes and moderation remain separate features. The success toast says **Report evidence saved.** The header control is absent from production builds. `RollingCallRecorder.capture()` pauses encoding and captures the click-time window. `useCallRecording.resume()` starts a new recorder after the dialog closes, so later clips contain no report-dialog footage or stitched pre-pause history.
+The toast says **Report evidence saved.** when the clip upload succeeds, and **Report sent. The recording couldn’t be saved.** when it does not. The Report control is on the call header whenever the call is connected and recording is ready. `RollingCallRecorder.capture()` pauses encoding and captures the click-time window. `useCallRecording.resume()` starts a new recorder after the dialog closes, so later clips contain no report-dialog footage or stitched pre-pause history.
 
 ## Recording and memory
 
@@ -24,7 +24,7 @@ Snapshots are anchored synchronously to the Report button press, not dialog rend
 
 Current Chrome/Edge with WebCodecs audio/video encoding and HTTPS are supported. Feature detection reports unsupported encoders without breaking the call. Safari/Firefox and mobile background/screen-lock behavior are not claimed as verified. Browsers can suspend capture in the background. This client-generated recording is the participant's perspective, not tamper-proof server evidence.
 
-Hang-up, navigation, logout, and component disposal stop encoding, disconnect the recording audio graph, release preview elements, and discard the buffer. Post-call buffer ownership and handoff are explicitly deferred. This also means a partner ending the call while the report dialog is open can interrupt submission; the current development action requires an active match.
+When the call ends, the recorder keeps the latest window for the feedback screen. **Report this call** on that screen files the report and uploads the held clip. Leaving the feedback screen discards it. Navigation, logout, or disposal while the call is still connected stops encoding and discards the buffer. The in-call report dialog needs the match to still be active, so a partner hang-up can interrupt that dialog; the feedback screen can still report from the held clip.
 
 ## S3 and local development
 
@@ -40,7 +40,7 @@ Use a developer AWS profile scoped to the dedicated bucket when sharing this wor
 
 Objects use `development/<sessionId>/<clipId>.webm` or `report/<sessionId>/<clipId>.webm`. Public access is blocked; bucket-owner-enforced ownership, SSE-S3 encryption, HTTPS-only access, and a seven-day S3 Lifecycle expiration rule are configured. Versioning is disabled so expiration removes the actual object. S3 processes expiration asynchronously. The API independently refuses playback access at `expires_at`, and caps signed URL lifetime to the remaining retention time. Metadata remains for report/history integration; no cleanup worker is needed for video deletion.
 
-The local opt-in allows the **Report user** confirmation to save synthetic/development evidence without building the report feature. It is ignored when `NODE_ENV=production`. Production uploads require a persisted report verified by an injected server-side `authorizeReport` implementation. Until that is supplied, report uploads fail closed, including when a browser supplies a plausible report UUID.
+`RECORDING_ALLOW_DEV_UPLOADS` allows a `purpose=development` clip without a report. It is ignored when `NODE_ENV=production`. A `purpose=report` upload is authorized against the stored misconduct report (`authorizeReport` in `apps/server/src/app.ts`). `onStored` attaches the clip to that report. A report upload without a matching stored report fails closed.
 
 ## API contract and ownership
 
@@ -53,7 +53,7 @@ The local opt-in allows the **Report user** confirmation to save synthetic/devel
 
 The upload request body is binary `video/webm`, with `X-Recording-Captured-At` in ISO format. The server parses the actual file, checks both audio/video tracks, VP8/Opus codecs, duration ≤60.25 seconds (container timing tolerance), dimensions ≤1280×720, timestamp plausibility and size ≤12 MiB. Client duration/size claims are not trusted. Metadata goes through the repository layer into `recording_clips`; media bytes go only to private S3. The table does not store a media-type column because every recording is WebM; upload validation and S3 playback headers still enforce `video/webm`. A failed database insert cleans up only the object just uploaded.
 
-The reporting team owns `/calls/:sessionId/report`, real report records, deduplication and reputation consequences. Its future authorizer must verify reporter, subject and call against that stored report before calling this transport. `report_id` is an opaque optional UUID here because the report table does not yet exist; add the appropriate foreign key when that feature lands. The admin team owns report listing/player screens and may call the existing authorized media-access operation. There is no new report list, moderation panel, or transcription integration.
+`POST /calls/:sessionId/report` creates the misconduct report. `011_misconduct_reports.sql` creates `misconduct_reports` and `retained_media`. Filing the report applies the existing weight and misconduct-count rules. Admins list and play reports at `/admin/reports` and `/admin/reports/[id]`. `GET /recordings/:id/playback` stays admin-only. Transcription uses `TURBOSCRIBE_API_URL` and `TURBOSCRIBE_API_KEY`; if either is unset, the transcript stays pending.
 
 ## Tests and coverage
 

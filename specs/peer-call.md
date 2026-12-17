@@ -23,7 +23,7 @@ Branch: `peer-to-peer-call`, based on `matchmaking` for a future stacked PR.
 
 ## Boundaries
 
-Existing authenticated Socket.IO connections carry SDP, ICE, media status, and lifecycle events. Audio/video and shared-screen video go directly between the two browsers. The server authorizes every call event against the match and its owning tab. Negotiate audio, camera video, and a dedicated screen-video transceiver when the call starts so sharing needs no new offer/answer exchange. There are no new tables, dependencies, recording, or post-call review features. Screen sharing is offered only on desktop browsers exposing `getDisplayMedia`.
+Existing authenticated Socket.IO connections carry SDP, ICE, media status, and lifecycle events. Audio/video and shared-screen video go directly between the two browsers. The server authorizes every call event against the match and its owning tab. Negotiate audio, camera video, and a dedicated screen-video transceiver when the call starts so sharing needs no new offer/answer exchange. This call path adds no tables of its own. Recording, the post-call review, and misconduct reports were added later; see `docs/recording-buffer.md`. Screen sharing is offered only on desktop browsers exposing `getDisplayMedia`.
 
 These decisions replace the older draft's TURN fallback and immediate teardown on temporary socket loss for this feature.
 

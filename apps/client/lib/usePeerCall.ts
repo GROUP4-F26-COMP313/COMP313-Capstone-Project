@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Socket } from "socket.io-client";
+import { ICE_SERVERS } from "./iceServers";
 
 type Phase = "preparing" | "connecting" | "connected" | "reconnecting" | "ended";
 type Media = { audio: boolean; video: boolean; sharing?: boolean };
@@ -346,7 +347,7 @@ export function usePeerCall(matchId: string, socket: Socket, partnerId?: string)
       if (data.match_id !== matchId || pc || ended || disposed) return;
       initiator = data.initiator;
       setRemoteMedia(data.media);
-      pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] });
+      pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
       if (initiator) {
         for (const kind of ["audio", "video"] as const) {
           const track = stream.getTracks().find(item => item.kind === kind);

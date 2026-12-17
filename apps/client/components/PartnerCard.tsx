@@ -5,6 +5,8 @@ import BlockButton from "@/components/BlockButton";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import type { BlockTarget } from "@/lib/blocks";
 import ReputationScore from "@/components/ReputationScore";
+import FeedbackTags from "@/components/FeedbackTags";
+import type { FeedbackTagSummary } from "@/lib/reputationDetails";
 import { LANGUAGES } from "@/lib/languages";
 
 export interface PartnerProficient {
@@ -15,6 +17,7 @@ export interface PartnerProficient {
 
 export interface PartnerProfile {
   reputation: number;
+  feedback_tags: FeedbackTagSummary[];
   display_name: string;
   native_language: string | null;
   proficient: PartnerProficient[];
@@ -71,6 +74,7 @@ export default function PartnerCard({ username, open, onClose, blockTarget, bloc
     let ignore = false;
     fetch(`/api/partners/${encodeURIComponent(username)}/profile`, {
       credentials: "include",
+      cache: "no-store",
     })
       .then(async (response) => {
         if (!response.ok) {
@@ -102,7 +106,7 @@ export default function PartnerCard({ username, open, onClose, blockTarget, bloc
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      className="w-[min(28rem,calc(100%-2rem))] rounded-2xl border border-[#e3d7c6] bg-[#fffdf8] p-6 text-[#1c1915] shadow-[0_18px_50px_rgba(58,36,16,0.08)] backdrop:bg-[#1c1915]/40"
+      className="max-h-[calc(100dvh_-_2rem)] w-[min(28rem,calc(100%_-_2rem))] overflow-y-auto rounded-2xl border border-[#e3d7c6] bg-[#fffdf8] p-6 text-[#1c1915] shadow-[0_18px_50px_rgba(58,36,16,0.08)] backdrop:bg-[#1c1915]/40"
       onCancel={(event) => event.stopPropagation()}
       onClose={(event) => {
         event.stopPropagation();
@@ -121,6 +125,7 @@ export default function PartnerCard({ username, open, onClose, blockTarget, bloc
       {visible ? (
         <div className="mt-4 grid gap-4">
           <div><ReputationScore value={visible.reputation} /></div>
+          <FeedbackTags tags={visible.feedback_tags ?? []} />
           <div>
             <h2 className="text-sm font-semibold">Native language</h2>
             <p>{visible.native_language ? languageLabel(visible.native_language) : ""}</p>

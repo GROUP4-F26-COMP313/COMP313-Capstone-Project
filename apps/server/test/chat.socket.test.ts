@@ -109,7 +109,7 @@ async function fixture(
 
   for (const file of [
     "001_init.sql",
-    "013_conversations.sql",
+    "014_conversations.sql",
   ]) {
     const sql = readFileSync(
       path.join(__dirname, "..", "sql", file),

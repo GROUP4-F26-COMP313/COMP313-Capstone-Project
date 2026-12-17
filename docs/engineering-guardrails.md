@@ -1,6 +1,6 @@
 # Engineering Guardrails (Constitution)
 
-_Version: 2026-10-17 | Owner: HolaThere team | Applies to: the HolaThere prototype_
+_Version: 2026-12-12 | Owner: HolaThere team | Applies to: the HolaThere prototype_
 
 This document is the shared constitution for every feature spec. `specs/specs.md` references it and adds feature-specific rules.
 
@@ -22,7 +22,7 @@ This document is the shared constitution for every feature spec. `specs/specs.md
 - Google Sign-In is an added way in. It uses the Gmail address on the ID token. One email is one account. A new Google account must save a username before the rest of the app is available. The display name is the username.
 - Every HTTP route that reads or changes a user's data checks the server session.
 - A missing or expired session returns 401. A signed-in user who is not allowed to perform the action returns 403.
-- A block is not revealed as a block. The caller sees the same unavailable result they see when the other person does not answer.
+- The person who saves a block is told that the other person is blocked and that they will not be matched again. The other person is not told in an error. A refused block request does not use the word block. In a group chat, neither side of a block sees the other's messages.
 
 ## 4. Errors and logs
 
@@ -36,7 +36,7 @@ This document is the shared constitution for every feature spec. `specs/specs.md
 - The rolling one-minute buffer is deleted at the end of the call unless a misconduct Report was stored for that call.
 - Only an admin can open a retained file or its transcript.
 - TurboScribe receives a retained file. It is not on the live call path.
-- Profile fields that are not in the spec are not collected. Time zone and a written review note are out.
+- Time zone is not collected. A rating under 3 stores a written reason on the review. A rating of 3 or higher does not.
 
 ## 6. Dependencies and generated code
 

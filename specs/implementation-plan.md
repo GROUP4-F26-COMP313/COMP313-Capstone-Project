@@ -2,7 +2,9 @@
 
 _Version: 0.1 | Status: Pending spec acceptance | Last Updated: 2026-10-17_
 
-This file is the execution plan. It is not authorized for coding while `specs/specs.md` is **Draft**.
+This file is the execution plan. It was written to wait while `specs/specs.md` is **Draft**.
+
+Status note, 2026-12-12: `apps/` is the running prototype. This file was never filled in with task briefs, and the spec status line is still Draft. That banner is not a description of the repository. How to run the app, and what it does now, is the root `README.md` and `docs/`.
 
 Atomic tasks, exact file lists, and wave briefs are written after a person accepts the spec. The traceability map in `specs/specs.md` §15 is the input to that plan. No task in this file may start before that acceptance.
 

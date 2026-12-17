@@ -1,0 +1,8 @@
+.group-invite-panel { margin-top: 1.25rem; }
+.group-invite-friends { border: 0; padding: 0; margin: 0 0 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+.group-invite-friends legend { font-weight: 600; margin-bottom: 0.5rem; }
+.group-invite-friends label { display: inline-flex; align-items: center; gap: 0.4rem; }
+.group-invite-incoming { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+.group-invite-waiting ul, .group-invite-call ul { margin: 0.5rem 0 0.75rem; padding-left: 1.25rem; }
+.group-invite-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.group-invite-note { opacity: 0.7; font-size: 0.9rem; }

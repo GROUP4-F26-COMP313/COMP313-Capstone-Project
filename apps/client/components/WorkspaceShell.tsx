@@ -132,7 +132,8 @@ export default function WorkspaceShell({
       forgetAccountEmail();
       forgetGoogleSignIn();
 
-      router.replace("/");
+      // Drop cached private pages before a different account signs in.
+      window.location.replace("/");
     } catch {
       setLogoutError(
         "We couldn't sign you out. Please try again.",

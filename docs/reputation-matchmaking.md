@@ -1,6 +1,6 @@
 # Reputation and matchmaking — feature #199
 
-The agreed rules for this implementation replace the older two-pool/70-point rules in issues #199 and #212. Tags (#213), misconduct history (#215), rating/report creation and ban policy remain separate work.
+The agreed rules for this implementation replace the older two-pool/70-point rules in issues #199 and #212. Partner feedback tags and conduct history are in [reputation details](reputation-details.md). End-of-call reviews, misconduct reports, and suspensions run beside these pool rules. This document does not change their arithmetic. New accounts start at weight 75, in the neutral pool.
 
 ## Persistent state
 
