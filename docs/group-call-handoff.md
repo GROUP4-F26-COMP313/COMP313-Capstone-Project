@@ -52,23 +52,74 @@ Sent on the existing Socket.IO connection (`io({ path: "/api/socket.io", addTrai
 | `group.left` | people still in | `{ group_id, user_id }` |
 | `group.media` | everyone except the person who changed it | `{ group_id, user_id, muted, camera_off }` |
 | `group.ended` | people still in, or the inviter | `{ group_id, reason }` |
+| `group.signal` | one participant (the target) | `{ group_id, from_user_id, payload }` |
 
 Declined, ignored, late, busy and blocked all show as `no_response` after 30 seconds. A decline only closes the invitee's prompt.
 
+## Signalling: `group.signal`
+
+The one event the client also sends. It carries the WebRTC setup messages between two people in a ready group. The server only relays; it does not look inside an offer or answer beyond the size and shape checks.
+
+Client to server, on the socket, with an ack:
+
+```ts
+socket.emit("group.signal",
+  { group_id: string, to_user_id: string, payload: GroupSignalPayload },
+  (ack: { ok: true } | { ok: false, message: string }) => void)
+
+GroupSignalPayload =
+  | { type: "offer" | "answer", sdp: string }                       // sdp under 65,536 characters
+  | { type: "candidate", candidate: { candidate: string, sdpMid: string | null,
+                                      sdpMLineIndex: number | null, usernameFragment: string | null } }
+```
+
+Server to the target's room (`user:<id>`, so every open tab of that user):
+
+```ts
+{ group_id: string, from_user_id: string, payload: GroupSignalPayload }
+```
+
+- `from_user_id` is the socket's signed-in user. It is never read from the message, so a sender cannot pretend to be someone else.
+- Refused (ack `ok: false`, nothing forwarded): the sender is not in the group; the group is not `ready` (still inviting, or ended); the target is not in the group; the target is the sender; `group_id` is not a string; the payload is malformed or too large.
+- Same pattern as `call.signal` in `call.socket.ts`, but addressed to one participant instead of "the partner". `call.service.ts` is untouched.
+- Server code: `services/groupSignal.service.ts`, `attachGroupSignal` in `controllers/groupInvite.socket.ts`, wired in `app.ts`. Tests: `test/groupSignal.test.ts`.
+
+## How the client builds the mesh
+
+- `lib/groupMesh.ts` (pure, no React or browser types beyond a small connection interface) decides who offers to whom and routes signals. `lib/groupMesh.test.ts` tests it with a fake connection.
+- One `RTCPeerConnection` per other person, so 5 people means 4 connections each and 10 in total.
+- For each pair, only the person with the smaller user id (lowercased string compare) makes the offer. The other side answers. This avoids both sides offering at once. A signal from the wrong side (an offer sent to the offerer, or an answer sent to the answerer) is ignored.
+- Candidates that arrive before the remote description are queued. Signals that arrive before the sender is known as a participant are buffered (up to 50 per person, 8 people) and replayed when they join.
+- `lib/useGroupCall.ts` owns the local camera and microphone, creates the mesh, and listens to `group.signal`, `group.joined`, `group.left`, `group.media` and `group.ended`. A person is added on join and removed on leave. Everything is closed on `group.ended` or on Leave. Mute and camera switch `track.enabled` and are also sent with `setGroupMedia`, so the other tiles show the badges.
+- `components/GroupCallScreen.tsx` is the full-screen grid (up to 5 tiles, name, Muted and Camera off badges, mute, camera and Leave), styled like `CallSession.tsx` (`call.css` plus `groupCallScreen.css`). `GroupInvitePanel.tsx` opens it when the group becomes `ready`.
+- ICE servers are in `lib/iceServers.ts` and are **STUN only** (`stun:stun.cloudflare.com:3478`). There is no TURN, as in `specs/peer-call.md`. Two people behind strict NATs may not connect. `usePeerCall.ts` now reads the same list; behaviour is unchanged.
+
 ## Done
 
-- Server: `groupInvite.service.ts` (rules), `groupInvite.controller.ts` (routes), `groupInvite.socket.ts` (events), wiring in `app.ts`.
-- Server tests: `test/groupInvite.test.ts` (rules) and `test/groupInviteRoutes.test.ts` (routes and sockets).
-- Client: `lib/groupCall.ts` and `components/GroupInvitePanel.tsx`, shown on the friends page. It picks 1 to 4 friends, shows the 30 second countdown and "no response", an incoming invite prompt, and a participant list with mute and camera state, a Mute and Camera toggle for yourself, and Leave. The toggles only update the shown state; nothing is sent or received as media.
+- Server: `groupInvite.service.ts` (rules), `groupInvite.controller.ts` (routes), `groupInvite.socket.ts` (events), `groupSignal.service.ts` (signalling relay), wiring in `app.ts`.
+- Server tests: `test/groupInvite.test.ts` (rules), `test/groupInviteRoutes.test.ts` (routes and sockets) and `test/groupSignal.test.ts` (signalling).
+- Client: `lib/groupCall.ts`, `lib/groupMesh.ts`, `lib/useGroupCall.ts`, `components/GroupInvitePanel.tsx` (invites, countdown, incoming prompt) and `components/GroupCallScreen.tsx` (the call).
+- Client tests: `lib/groupMesh.test.ts`, including a 5-person simulation with a fake connection (10 offers, none doubled).
+
+Built but **never run in a browser**: the hook, the screen and the way the panel opens it. The unit tests cover only the mesh logic with a fake connection.
+
+## Needs a person with real devices
+
+- Real camera and microphone in at least 3 browsers or devices, then 5. Check that every tile shows the right person, audio is heard, and nothing echoes (the local tile is muted on purpose).
+- Allow, deny and no-device cases: a person who refuses the camera or has none should still join with audio, and a notice is shown.
+- Mute and camera toggles show on the other tiles within a moment and match what the other person hears and sees.
+- Leave from one person while others stay (3 or more people), and the call ending when only one person is left.
+- Closing the tab or losing the network. A `pagehide` beacon calls the leave route, but this was not tried.
+- Two people on different networks (home and mobile data), since there is no TURN.
+- Safari and Firefox. Only Chromium-style behaviour was assumed.
+- Load: 5 people means 4 uploads of video per person. Check that a laptop copes.
 
 ## Left to do
 
-- **Multi-peer WebRTC mesh.** `lib/usePeerCall.ts` builds one `RTCPeerConnection` and takes one `partnerId`. A group needs one connection per other person (up to 4 each), with the mute and camera state from `group.media` and `setGroupMedia` applied to the local tracks.
-- **Server signalling for groups.** `call.service.ts` is two-person only (`ready.size === 2`, one partner per `signal`). Groups need `call.signal`-style events addressed to a participant, using the group's participant list.
-- **The group call screen**, beside `components/CallSession.tsx`: a grid of remote videos, the shared controls (mute, camera, hang-up) wired to the group routes, and the end screen.
-- **Relay fallback.** Calls use STUN only today (`stun:stun.cloudflare.com:3478` in `usePeerCall.ts`) and `specs/peer-call.md` says no TURN. FR-019 and DD-004 say TURN for a pair whose direct path fails. A person must decide which applies.
+- **Relay fallback.** Calls use STUN only today and `specs/peer-call.md` says no TURN. FR-019 and DD-004 say TURN for a pair whose direct path fails. A person must decide which applies. Nothing was added.
+- **Connection recovery.** There is no ICE restart or reconnect. A pair that fails stays failed until someone leaves and the call is joined again (which is rejoin, not built).
 - **An online and busy check.** The service only knows groups and blocks. An offline friend or one in a one-to-one call still gets an invite and simply does not answer. The one-to-one invites use `queue.isOnline`, `isBusy` and `inCall`.
 - **Persistence.** Groups and invites are in memory, so a server restart drops them. There is no `call_sessions` row of kind `group` (the database already allows the kind), so a group call is not in history or reports.
-- **Browser-level checks.** Nothing here has been run in a browser. The client has no tests for the new files.
-- **Route names.** `specs/contracts/interfaces.md` describes `POST /invites` with a `kind` and a single `user_id`. Group calls use `/group-calls` and a `user_ids` list instead. The contract file has not been updated.
+- **Screen share, recording and in-call chat** are not part of this.
+- **Route names.** `specs/contracts/interfaces.md` describes `POST /invites` with a `kind` and a single `user_id`. Group calls use `/group-calls` and a `user_ids` list instead. `group.signal` is also not in the contract file. The contract file has not been updated.
 - **Rejoin (#259)** is deferred.
