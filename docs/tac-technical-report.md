@@ -248,7 +248,7 @@ Figure 2 is the same schedule as a position marker.
 | Weeks | Proposal milestone | Result by 12 December 2026 |
 | --- | --- | --- |
 | 1–2 | Approved scope and requirements | Proposal submitted 27 September 2026 |
-| 3–4 | Architecture, database design, repository | Spec, contracts, guardrails, and SQL migrations through `020_reputation_details.sql` are in the repository. The spec status line still says Draft |
+| 3–4 | Architecture, database design, repository | Spec, contracts, guardrails, and SQL migrations through `021_reputation_details.sql` are in the repository. The spec status line still says Draft |
 | 5–6 | Google sign-in, profiles, guidelines | Accounts, profiles, and the guidelines page are in the tree, with the additions in Table 10 |
 | 7–8 | Queue, matching rules, WebRTC signalling | Queue, mutual matchmaking, partner card, and signalling are in the tree. Pools from Release 2.1 now affect who is paired |
 | 9–10 | Call controls, session records, post-call reports, integrated MVP | Call controls, history, and certificate review are in the tree. The rating landed in Iteration 2.1 |
@@ -793,7 +793,7 @@ erDiagram
   users ||--o{ report_outcome_notices : receives
 ```
 
-Figure 13. Entity relationship diagram for the tables created by `apps/server/src/db/migrate.ts`. Queue entries are not a table. `profiles.weight` defaults to 75 after `019_reputation_matchmaking.sql`. `call_sessions.kind` allows `queue`, `friend`, `group`, and `rerequest`. A `group` value is reserved for the extra feature and is not evidence that a group video call exists.
+Figure 13. Entity relationship diagram for the tables created by `apps/server/src/db/migrate.ts`. Queue entries are not a table. `profiles.weight` defaults to 75 after `020_reputation_matchmaking.sql`. `call_sessions.kind` allows `queue`, `friend`, `group`, and `rerequest`. A `group` value is reserved for the extra feature and is not evidence that a group video call exists.
 
 ### A.10 Session rule
 
@@ -941,7 +941,7 @@ Figure A3. Report review. Capture one report and the decision controls.
 
 1. Install dependencies from the repository root, copy `.env.example` to `.env`, create the PostgreSQL database named `holathere`, and run `npm run migrate`. Seed with `npm run seed` only on a development database.
 
-Figure A4. Migrate output. Capture the terminal listing the SQL files through `020_reputation_details.sql`.
+Figure A4. Migrate output. Capture the terminal listing the SQL files through `021_reputation_details.sql`.
 
 2. `npm run dev` starts the API and the HTTPS client together.
 3. `npm run test:server` runs the backend suite. `npm test` runs Playwright and expects the dev servers to be up.

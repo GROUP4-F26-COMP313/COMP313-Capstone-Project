@@ -4,7 +4,7 @@ The agreed rules for this implementation replace the older two-pool/70-point rul
 
 ## Persistent state
 
-PostgreSQL `profiles.weight` is the authoritative integer from 0–100. New accounts start at 75; migration `019_reputation_matchmaking.sql` preserves existing scores and changes the default only. The signup repository, in-memory repository and demo seed use the same initial value.
+PostgreSQL `profiles.weight` is the authoritative integer from 0–100. New accounts start at 75; migration `020_reputation_matchmaking.sql` preserves existing scores and changes the default only. The signup repository, in-memory repository and demo seed use the same initial value.
 
 The existing `warning_gate_open`, `guidelines_version_accepted` and `guidelines_accepted_at` fields hold the warning and acceptance state. An atomic database trigger opens the gate when an update crosses from above 50 to 50 or below. This also covers the existing review repository's transactional updates. Accepting the guidelines clears the gate. Further reductions while still below 50 do not reopen an accepted warning; recovering above 50 and crossing down again does.
 

@@ -21,3 +21,5 @@ DROP TABLE IF EXISTS
   profiles,
   users
 CASCADE;
+
+DROP FUNCTION IF EXISTS open_reputation_warning();

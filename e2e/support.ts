@@ -60,6 +60,13 @@ export async function acceptGuidelinesIfNeeded(page: Page) {
   await expect(page).toHaveURL(dashboardUrl);
 }
 
+// Sign-up lands on the profile, which does not require this step. Log-in already
+// accepts the guidelines when that page is showing.
+export async function acceptGuidelines(page: Page) {
+  if (!guidelinesUrl.test(page.url())) return;
+  await acceptGuidelinesIfNeeded(page);
+}
+
 export async function logIn(page: Page, identifier: string, username: string) {
   await submitLogin(page, identifier);
   await acceptGuidelinesIfNeeded(page);
