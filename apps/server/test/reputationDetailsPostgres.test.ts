@@ -21,7 +21,7 @@ test("PostgreSQL derives live tag counts and isolates paginated subject history"
   try {
     const sql = path.resolve("apps/server/sql");
     for (const file of readdirSync(sql).filter(name => /^\d+.*\.sql$/.test(name)).sort()) await pool.query(readFileSync(path.join(sql, file), "utf8"));
-    await pool.query(readFileSync(path.join(sql, "020_reputation_details.sql"), "utf8"));
+    await pool.query(readFileSync(path.join(sql, "021_reputation_details.sql"), "utf8"));
     const accounts = createPostgresRepository(pool);
     const user = (name: string) => accounts.createUserWithShell({ email: name + "@details.example", username: name, displayName: name, passwordHash: null, googleSubject: null });
     const [owner, partner, outsider] = await Promise.all([user("Owner"), user("Partner"), user("Outsider")]);

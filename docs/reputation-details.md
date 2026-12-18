@@ -18,7 +18,7 @@ Learner logout performs a full navigation after clearing the session, discarding
 
 ## Database and validation
 
-Migration 020_reputation_details.sql adds indexes on review subjects and report subjects/dates. No tables, columns, scoring rules or existing records change.
+Migration 021_reputation_details.sql adds indexes on review subjects and report subjects/dates. No tables, columns, scoring rules or existing records change.
 
 Tests cover account isolation, forged cursors, stable pagination for equal timestamps, live tag removal, private response fields, and PostgreSQL aggregation/selection. Client tests cover tag groups/counts and distinguish pending/closed reports from confirmed actions. Local browser verification and screenshots use synthetic preview accounts only.
 
