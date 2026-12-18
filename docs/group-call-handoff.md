@@ -90,7 +90,8 @@ Server to the target's room (`user:<id>`, so every open tab of that user):
 - One `RTCPeerConnection` per other person, so 5 people means 4 connections each and 10 in total.
 - For each pair, only the person with the smaller user id (lowercased string compare) makes the offer. The other side answers. This avoids both sides offering at once. A signal from the wrong side (an offer sent to the offerer, or an answer sent to the answerer) is ignored.
 - Candidates that arrive before the remote description are queued. Signals that arrive before the sender is known as a participant are buffered (up to 50 per person, 8 people) and replayed when they join.
-- `lib/useGroupCall.ts` owns the local camera and microphone, creates the mesh, and listens to `group.signal`, `group.joined`, `group.left`, `group.media` and `group.ended`. A person is added on join and removed on leave. Everything is closed on `group.ended` or on Leave. Mute and camera switch `track.enabled` and are also sent with `setGroupMedia`, so the other tiles show the badges.
+- `components/GroupInvitePanel.tsx` buffers `group.signal` messages before an invite's accept response returns. `lib/groupSignalInbox.ts` keeps a bounded queue per group and replays it when the call's media and mesh are ready. This prevents a late joiner from losing offers while the call screen mounts or device access is pending.
+- `lib/useGroupCall.ts` owns the local camera and microphone, refreshes membership before creating the mesh, consumes the signal inbox, and listens to `group.joined`, `group.left`, `group.media` and `group.ended`. A person is added on join and removed on leave. Everything is closed on `group.ended` or on Leave. Mute and camera switch `track.enabled` and are also sent with `setGroupMedia`, so the other tiles show the badges.
 - `components/GroupCallScreen.tsx` is the full-screen grid (up to 5 tiles, name, Muted and Camera off badges, mute, camera and Leave), styled like `CallSession.tsx` (`call.css` plus `groupCallScreen.css`). `GroupInvitePanel.tsx` opens it when the group becomes `ready`.
 - ICE servers are in `lib/iceServers.ts` and are **STUN only** (`stun:stun.cloudflare.com:3478`). There is no TURN, as in `specs/peer-call.md`. Two people behind strict NATs may not connect. `usePeerCall.ts` now reads the same list; behaviour is unchanged.
 
@@ -99,9 +100,19 @@ Server to the target's room (`user:<id>`, so every open tab of that user):
 - Server: `groupInvite.service.ts` (rules), `groupInvite.controller.ts` (routes), `groupInvite.socket.ts` (events), `groupSignal.service.ts` (signalling relay), wiring in `app.ts`.
 - Server tests: `test/groupInvite.test.ts` (rules), `test/groupInviteRoutes.test.ts` (routes and sockets) and `test/groupSignal.test.ts` (signalling).
 - Client: `lib/groupCall.ts`, `lib/groupMesh.ts`, `lib/useGroupCall.ts`, `components/GroupInvitePanel.tsx` (invites, countdown, incoming prompt) and `components/GroupCallScreen.tsx` (the call).
-- Client tests: `lib/groupMesh.test.ts`, including a 5-person simulation with a fake connection (10 offers, none doubled).
+- Client tests: `lib/groupMesh.test.ts`, including a 5-person simulation with a fake connection (10 offers, none doubled), and `lib/groupSignalInbox.test.ts` for early delivery, queue bounds, isolation and cleanup.
 
-Built but **never run in a browser**: the hook, the screen and the way the panel opens it. The unit tests cover only the mesh logic with a fake connection.
+## Local browser regression checks
+
+`e2e/groupCall.spec.ts` uses separate signed-in Chromium contexts with synthetic camera/microphone input and real WebRTC connections. It checks groups of 3 and 5, a delayed accept response (offers arrive before the joiner mounts), inbound audio/video and decoded frames for every pair, mute/camera controls, the 5-person cap, leaving while others continue, and ending below 2 participants with media cleanup. Normal mouse clicks and tile/control bounds are checked at desktop, portrait and landscape sizes. The grid uses height-constrained rows so video tiles cannot cover the controls.
+
+With the local API/client running and a migrated **local test database** in the root `.env`, run from the repository root:
+
+```sh
+node --env-file=.env node_modules/@playwright/test/cli.js test e2e/groupCall.spec.ts --workers=1
+```
+
+The test creates local accounts and accepted friendships, saves screenshots and media statistics under `test-results/group-call-fixes`, and refuses non-local application/database URLs. The 3-person and 5-person regressions and the existing one-to-one direct-media regression passed locally. Synthetic input verifies transport and UI behavior; physical microphone quality, echo and different networks still need the device checks below.
 
 ## Needs a person with real devices
 
