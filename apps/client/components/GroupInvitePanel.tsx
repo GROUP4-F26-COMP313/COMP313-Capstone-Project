@@ -17,6 +17,7 @@ import {
   type GroupSnapshot,
 } from "@/lib/groupCall";
 import GroupCallScreen from "./GroupCallScreen";
+import { createGroupSignalInbox } from "@/lib/groupSignalInbox";
 import "./groupInvitePanel.css";
 
 export interface GroupFriend {
@@ -58,6 +59,7 @@ export default function GroupInvitePanel({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [signalInbox] = useState(createGroupSignalInbox);
   const groupId = useRef<string | null>(null);
   const socketRef = useRef<Socket | null>(null);
 
@@ -81,6 +83,7 @@ export default function GroupInvitePanel({
     }
 
     const stop = listenToGroupCall(socket, {
+      "group.signal": (signal) => signalInbox.receive(signal),
       "group.invite.received": (invite) => setIncoming(invite),
       "group.invite.closed": ({ invite_id }) =>
         setIncoming((current) => (current?.invite_id === invite_id ? null : current)),
@@ -103,6 +106,7 @@ export default function GroupInvitePanel({
           },
         ),
       "group.ended": ({ group_id, reason }) => {
+        signalInbox.clear(group_id);
         if (groupId.current !== group_id) return;
         // The sender's list stays on screen, so "no response" can be read.
         setGroup(null);
@@ -114,8 +118,9 @@ export default function GroupInvitePanel({
       stop();
       socket.disconnect();
       socketRef.current = null;
+      signalInbox.dispose();
     };
-  }, []);
+  }, [signalInbox]);
 
   // One clock for both countdowns.
   const counting = (outgoing !== null && !inGroup && !endedMessage) || incoming !== null;
@@ -175,8 +180,11 @@ export default function GroupInvitePanel({
   }
 
   function onCallEnded(reason: "left" | "ended") {
-    // "ended" is also announced on the panel's own socket, which sets the message.
-    if (reason !== "left") return;
+    if (reason === "ended") {
+      setGroup(null);
+      setEndedMessage(current => current || "The group call has ended.");
+      return;
+    }
     setGroup(null);
     setOutgoing(null);
     setOutcomes({});
@@ -288,6 +296,7 @@ export default function GroupInvitePanel({
           selfId={currentUserId}
           nameOf={nameOf}
           getSocket={() => socketRef.current}
+          signalInbox={signalInbox}
           onEnded={onCallEnded}
         />
       )}
