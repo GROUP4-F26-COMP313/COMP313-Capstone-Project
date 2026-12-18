@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { Socket } from "socket.io-client";
 import { MAX_GROUP_PARTICIPANTS, type GroupParticipant } from "@/lib/groupCall";
 import { useGroupCall } from "@/lib/useGroupCall";
+import type { GroupSignalInbox } from "@/lib/groupSignalInbox";
 import "./call.css";
 import "./groupCallScreen.css";
 
@@ -41,16 +42,17 @@ function clock(seconds: number) {
 }
 
 // A full-screen group call for up to 5 people, one tile each. Written
-// against the one-to-one call screen's styles. Not tested in a browser.
-export default function GroupCallScreen({ groupId, initial, selfId, nameOf, getSocket, onEnded }: {
+// against the one-to-one call screen's styles.
+export default function GroupCallScreen({ groupId, initial, selfId, nameOf, getSocket, signalInbox, onEnded }: {
   groupId: string;
   initial: { participants: GroupParticipant[] };
   selfId: string;
   nameOf: (userId: string) => string;
   getSocket: () => Socket | null;
+  signalInbox: GroupSignalInbox;
   onEnded: (reason: "left" | "ended") => void;
 }) {
-  const call = useGroupCall({ groupId, initial, selfId, getSocket, onEnded });
+  const call = useGroupCall({ groupId, initial, selfId, getSocket, signalInbox, onEnded });
   const dialog = useRef<HTMLDialogElement>(null);
   const [seconds, setSeconds] = useState(0);
 
@@ -72,7 +74,7 @@ export default function GroupCallScreen({ groupId, initial, selfId, nameOf, getS
   const self = selfId.toLowerCase();
   const tiles = [...call.participants].sort((a, b) => Number(b.user_id.toLowerCase() === self) - Number(a.user_id.toLowerCase() === self));
 
-  return createPortal(<dialog ref={dialog} className="call-screen" aria-labelledby="group-call-title" onCancel={(event) => event.preventDefault()}>
+  return createPortal(<dialog ref={dialog} className="call-screen group-call-screen" aria-labelledby="group-call-title" onCancel={(event) => event.preventDefault()}>
     <div className="call-shell">
       <header className="call-header">
         <span className="call-brand">hola<span>there.</span></span>
